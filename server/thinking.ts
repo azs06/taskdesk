@@ -29,3 +29,9 @@ export function thinkingEvent(text: unknown, ms?: number | null): { kind: 'tool'
   const time = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? Math.round(ms) : undefined;
   return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: JSON.stringify(time ? { ms: time } : {}), result: capThought(text) };
 }
+
+/** The step of a thought that still runs (an engine that says when one starts: Codex's app-server): no result yet, so
+ *  the apps show it as running; thinkingEvent's fields replace it when it ends. */
+export function runningThought(): { kind: 'tool'; name: string; summary: string; input: string } {
+  return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: '{}' };
+}

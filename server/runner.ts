@@ -27,7 +27,8 @@ import { nonBotScheduleNote } from './straycron.ts';
 import { agentAppend, engineWords, type EngineWords, cardNudge, careNightlyNote, careRepairPrompt, claudeMemoryNote, freshRunNote, inboxManagerNote, inboxThreadNote, memoryNote, openStepsNote, orchestratorSystem, otherEngineNote, privateNote, STEP_LIST_NOTE, stepListReminder, whatsappNote } from './prompts.ts';
 import { planOf } from '../web/plan.ts';
 import { isThinking, toolItem } from '../web/toolitem.ts';
-import { thinkingEvent } from './thinking.ts';
+import { runningThought, thinkingEvent } from './thinking.ts';
+import { AppServerMapper, AppServerUnavailable, appServerThread, codexTransport, serverRequestAnswer, type CodexTurnEvent } from './codexturn.ts';
 import { stepSubOf } from '../web/stepsub.ts';
 import { codexChangeStats, diffStats, toolStats } from './editstats.ts';
 export { toolStats };
@@ -2718,9 +2719,12 @@ function codexTurnHome({ account, sharedFrom }: CodexAccount): CodexTurnHome {
   return { account: sharedFrom ? ['shared', sharedFrom, account].filter(Boolean).join('-') : account };
 }
 
-/** The Codex SDK for a task. On a shared server the CLI runs as the task's owner (codexas.ts through the run-as
- *  wrapper, in the unit `unit`), with the selected key or ChatGPT sign-in; elsewhere as this user. */
-function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {}, unit = unitForTask(task.id), relay = false, selected = codexAccount(task, p), broker?: { path: string; token: string }) {
+/** How the Codex CLI starts for a task: the program (codexas.ts as the owner on a shared server, codexlaunch.ts on
+ *  another place, codexlocal.ts with Taskdesk's hooks, else the CLI; null: the SDK's own), its env, the API key and the
+ *  config. The SDK's turns (codexClient) and the app-server's (codexturn.ts) start it the same way. On a shared server
+ *  the CLI runs as the task's owner in the unit `unit` (codexas.ts through the run-as wrapper), with the selected key or
+ *  ChatGPT sign-in; elsewhere as this user. */
+function codexLaunch(task: Task, p: Provider, extra: Record<string, unknown> = {}, unit = unitForTask(task.id), relay = false, selected = codexAccount(task, p), broker?: { path: string; token: string }) {
   // The target may have changed while a turn or a one-shot was preparing its prompt.
   if (blocksReloginProvider(task, p)) throw new Error(`${p.name} is being repaired by this re-login task. The task needs another provider.`);
   const { owner, key, sharedFrom, account } = selected;
@@ -2728,8 +2732,7 @@ function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {
   if (broker) {
     // Another place (codexAwayFor): the SDK starts codexlaunch.ts, which hands its CLI call to the broker; the CLI runs
     // there with that machine's own Codex and sign-in. Nothing of this service's Codex home or hooks goes along.
-    const client = new Codex({ codexPathOverride: CODEX_LAUNCH, ...(p.baseUrl ? { baseUrl: p.baseUrl } : {}), env: { ...env, TASKDESK_CODEX_LAUNCH: broker.path, TASKDESK_CODEX_LAUNCH_TOKEN: broker.token }, config: extra as never });
-    return { client, metered: !!key };
+    return { bin: CODEX_LAUNCH as string | null, env: { ...env, TASKDESK_CODEX_LAUNCH: broker.path, TASKDESK_CODEX_LAUNCH_TOKEN: broker.token }, key: null as string | null, config: extra, metered: !!key };
   }
   if (owner && task.incognito) {
     // Incognito (incognito.ts): Codex in the task's box with only the provider's API key; its ChatGPT sign-in is never
@@ -2754,14 +2757,20 @@ function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {
   const real = codexBin();
   if (hooked) env.TASKDESK_CODEX_HOOKS = '1';
   if (hooked && !owner && real) env.TASKDESK_CODEX_REAL = real;
+  return { bin: owner ? CODEX_AS : hooked && real ? CODEX_LOCAL : real, env, key, config: extra, metered: !!key };
+}
+
+/** The Codex SDK for a task (codexLaunch says how its CLI starts). */
+function codexClient(task: Task, p: Provider, extra: Record<string, unknown> = {}, unit = unitForTask(task.id), relay = false, selected = codexAccount(task, p), broker?: { path: string; token: string }) {
+  const l = codexLaunch(task, p, extra, unit, relay, selected, broker);
   const client = new Codex({
-    codexPathOverride: owner ? CODEX_AS : hooked && real ? CODEX_LOCAL : (real ?? undefined),
-    ...(key ? { apiKey: key } : {}),
+    ...(l.bin ? { codexPathOverride: l.bin } : {}),
+    ...(l.key ? { apiKey: l.key } : {}),
     ...(p.baseUrl ? { baseUrl: p.baseUrl } : {}),
-    env,
-    config: extra as never,
+    env: l.env,
+    config: l.config as never,
   });
-  return { client, metered: !!key };
+  return { client, metered: l.metered, launch: l };
 }
 
 /** A person's own Codex ChatGPT sign-in ran out: their "Codex re-login" task signs it in again (relogin.ts). Not for an
@@ -2940,7 +2949,7 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
     if (reasoning?.type === 'select') reasoningEffort = pick(reasoning.options.find(o => o.isDefault)?.id);
   }
   const serviceTier = pick(task.traits?.serviceTier);
-  const { client: codex, metered } = codexClient(task, provider, {
+  const { client: codex, metered, launch } = codexClient(task, provider, {
     ...(shared ? {} : { developer_instructions: instructions }),
     ...(serviceTier && serviceTier !== 'default' ? { service_tier: serviceTier } : {}),
     // The repository's instructions for every engine: a folder with only a CLAUDE.md (no AGENTS.md) gives Codex the
@@ -2971,16 +2980,37 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
     // Any level the model lists (Codex's own `none` too, which the SDK's type leaves out).
     ...(reasoningEffort ? { modelReasoningEffort: reasoningEffort as ThreadOptions['modelReasoningEffort'] } : {}),
   };
+  // The app-server (codexturn.ts): the agent's text streams word by word and a running thought shows. Not with an
+  // OpenAI API key (the app-server reads no CODEX_API_KEY; exec does) nor in an incognito box (always a key), and not
+  // where its last start failed (appServerDown), for a while: those run `codex exec` through the SDK as before.
+  const where = `${launch.bin ?? 'sdk'}|${placeOf(task).id}|${task.owner ?? ''}|${selected.account ?? ''}`;
+  let viaAppServer = codexTransport() === 'appserver' && !metered && !incog && !launch.env.OPENAI_API_KEY && !!launch.bin && !appServerDown(where);
   const toolEvents = new Map<string, string>();
   run.toolEvents = toolEvents;
   for (let attempt = 0; ; attempt++) {
-    const thread = task.sessionId ? codex.resumeThread(task.sessionId, opts) : codex.startThread(opts);
+    const as = viaAppServer
+      ? appServerThread(() => spawn(launch.bin!, ['app-server', '--listen', 'stdio://'], { env: launch.env, stdio: ['pipe', 'pipe', 'pipe'] }), {
+          threadId: task.sessionId,
+          model: task.model || undefined,
+          cwd: opts.workingDirectory!,
+          // What the SDK puts into `--config` arguments, here as the thread's config (JSON-RPC, not argv).
+          config: {
+            ...launch.config,
+            ...(provider.baseUrl ? { openai_base_url: provider.baseUrl } : {}),
+            'sandbox_workspace_write.network_access': true,
+            web_search: 'live',
+            ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
+          },
+        })
+      : null;
+    const thread = as ?? (task.sessionId ? codex.resumeThread(task.sessionId, opts) : codex.startThread(opts));
+    const live = as ? codexLive(task.id) : undefined;
     let seen = false;
-    // Lines of the CLI's output handled here (one event per line): after a restart the reattach reads the relay from
-    // the start and skips them.
+    // Lines of the CLI's output handled here (one event per line; the app-server's own count): after a restart the
+    // reattach reads the relay from the start and skips them.
     let lines = 0;
     // Before its first event the CLI may not run yet (nothing to let go): such a turn drains the old way.
-    if (relayed) run.engine = { snap: () => (seen ? { kind: 'codex', lines, metered, home } : null) };
+    if (relayed) run.engine = { snap: () => (seen ? { kind: 'codex', lines: as ? as.lines : lines, metered, home, ...(as ? { proto: 'appserver' as const } : {}) } : null) };
     try {
       const { events } = await thread.runStreamed(message, { signal: run.abort.signal });
       for await (const e of events) {
@@ -2988,7 +3018,7 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
         if (run.detaching) await new Promise<never>(() => {});
         seen = true;
         lines++;
-        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run));
+        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run), live);
       }
       return { metered, history };
     } catch (e) {
@@ -3000,10 +3030,20 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
         await stopRunAs(run.unit).catch(() => {});
         continue;
       }
+      // The app-server did not run the turn (missing, too old, no answer): the same turn through the SDK.
+      if (as && e instanceof AppServerUnavailable && !as.started) {
+        console.error(`[${task.id}] codex app-server unavailable, using exec: ${exit.slice(0, 300)}`);
+        markAppServerDown(where);
+        viaAppServer = false;
+        if (shared && !away) await stopRunAs(run.unit).catch(() => {});
+        continue;
+      }
       const failure = codexExitFailure(run.outcome, exit, provider, ownerName(task));
       // There it is that machine's own sign-in, not the one Taskdesk keeps here.
       const signedOutThere = away && failure === codexSignedOut(provider, ownerName(task));
       return { metered, history, ...(failure && { failed: new Error(signedOutThere ? codexSignedOutThere(away.place.name) : failure) }) };
+    } finally {
+      if (live) endCodexLive(live, run);
     }
   }
   } finally {
@@ -3219,6 +3259,15 @@ async function runCodex(task: Task, run: Run, provider: Provider, message: strin
   }
 }
 
+/** An event the service before the restart already handled: only what it says about the turn's outcome counts again
+ *  (the chat and tool events are there already). */
+function replayCodexOutcome(outcome: TurnOutcome, e: CodexTurnEvent) {
+  if (e.type === 'turn.started') outcome.codexStarted = true;
+  if (e.type !== 'thread.started') outcome.read = true;
+  if (e.type === 'error' || e.type === 'turn.failed') codexStreamFailure(outcome, e.type === 'error' ? e.message : e.error.message);
+  if (e.type === 'item.completed' && e.item.type === 'error' && CODEX_SIGNED_OUT.test(e.item.message)) outcome.codexSignedOut = true;
+}
+
 /**
  * The second half of a Codex turn a restart interrupted: the CLI went on under the relay. The relay still has its
  * output from the start; the lines the old service handled are skipped, the rest go on as in codexTurn, until the CLI
@@ -3242,6 +3291,10 @@ async function codexReattach(task: Task, run: Run, provider: Provider, snap: Rel
     run.engine = { snap: () => ({ ...eng, lines }) };
     const onAbort = () => child.kill('SIGTERM');
     run.abort.signal.addEventListener('abort', onAbort, { once: true });
+    // A turn on the app-server (codexturn.ts): its lines are JSON-RPC, read with the same mapper as the live turn (the
+    // lines handled before rebuild its state). It does not end by itself: its stdin closes once the turn ended.
+    const mapper = eng.proto === 'appserver' ? new AppServerMapper() : null;
+    const live = mapper ? codexLive(task.id) : undefined;
     try {
       for await (const line of readline.createInterface({ input: child.stdout, crlfDelay: Infinity })) {
         run.lastMsgAt = Date.now();
@@ -3249,6 +3302,24 @@ async function codexReattach(task: Task, run: Run, provider: Provider, snap: Rel
         while (run.detaching && !run.parked) await wait(50);
         if (run.parked) await new Promise<never>(() => {});
         lines++;
+        if (mapper) {
+          let m: Parameters<AppServerMapper['feed']>[0];
+          try {
+            m = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          const fresh = lines > eng.lines;
+          // A request of the app-server (none should come): refused, as the live turn does; once only.
+          const reply = fresh ? serverRequestAnswer(m) : null;
+          if (reply) child.stdin.write(`${JSON.stringify(reply)}\n`);
+          for (const e of mapper.feed(m)) {
+            if (fresh) handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run), live);
+            else replayCodexOutcome(run.outcome, e);
+          }
+          if (mapper.ended) child.stdin.end();
+          continue;
+        }
         let e: ThreadEvent;
         try {
           e = JSON.parse(line) as ThreadEvent;
@@ -3256,15 +3327,12 @@ async function codexReattach(task: Task, run: Run, provider: Provider, snap: Rel
           continue;
         }
         if (lines <= eng.lines) {
-          // Rebuild the outcome from the stream without showing chat and tool events a second time.
-          if (e.type === 'turn.started') run.outcome.codexStarted = true;
-          if (e.type !== 'thread.started') run.outcome.read = true;
-          if (e.type === 'error' || e.type === 'turn.failed') codexStreamFailure(run.outcome, e.type === 'error' ? e.message : e.error.message);
-          if (e.type === 'item.completed' && e.item.type === 'error' && CODEX_SIGNED_OUT.test(e.item.message)) run.outcome.codexSignedOut = true;
+          replayCodexOutcome(run.outcome, e);
           continue;
         }
         handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run));
       }
+      if (mapper && !mapper.ended && !run.abort.signal.aborted && !child.gone && !run.parked) child.stdin.end();
       const code = await ended;
       if (child.gone || run.parked) return;
       const stopped = run.abort.signal.aborted;
@@ -3279,6 +3347,7 @@ async function codexReattach(task: Task, run: Run, provider: Provider, snap: Rel
       if (failure) throw new Error(failure);
     } finally {
       run.abort.signal.removeEventListener('abort', onAbort);
+      if (live) endCodexLive(live, run);
     }
   } finally {
     if (!run.parked) endEngineTurn(task, run);
@@ -3484,7 +3553,40 @@ const ENGINE_TURNS: Record<Engine, (task: Task, run: Run, provider: Provider, me
 /** When each Codex reasoning item started (item.started), until it completes. */
 const codexThoughtFrom = new Map<string, number>();
 
-export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, outcome: TurnOutcome, toolEvents: Map<string, string>, counts?: (evId: string, paths: string[]) => void) {
+/** How long a thought runs before its step shows (running) in the chat: the app-server reports many short reasoning
+ *  items without a summary, which would only flicker. A summary piece shows it at once. */
+const THOUGHT_SHOW_MS = 1000;
+
+/** A Codex turn's live part over the app-server (codexturn.ts): the agent's text pieces go to the apps as `delta`, like
+ *  Claude Code's, and a thought that runs shows as a running thinking step (`thoughts`: its event, or the timer that
+ *  adds it). Null for a turn through the SDK, which sends neither. */
+type CodexLive = { taskId: string; streamed: Streamed; thoughts: Map<string, { ev?: string; timer?: NodeJS.Timeout }> };
+
+function codexLive(taskId: string): CodexLive {
+  return { taskId, streamed: { events: 0, pieces: 0, chars: 0 }, thoughts: new Map() };
+}
+
+/** The turn ended (or stopped, or let go): no thought runs any more. One that never completed goes without a trace, as a
+ *  thought without text does; the text the apps were sent goes too, and the turn logs what it streamed. */
+function endCodexLive(live: CodexLive, run?: Pick<Run, 'detaching' | 'parked' | 'reattached'>) {
+  for (const [id, t] of live.thoughts) {
+    clearTimeout(t.timer);
+    // Also when the service lets go of the turn: the next one does not know this step, and adds the thought anew.
+    if (t.ev) patchEvent(live.taskId, t.ev, { hidden: 'replaced' });
+    live.thoughts.delete(id);
+  }
+  if (run?.detaching || run?.parked) return;
+  broadcast({ type: 'delta-clear', taskId: live.taskId });
+  console.log(streamedLine(live.taskId, { streamed: live.streamed, reattached: run?.reattached }));
+}
+
+/** Where the app-server last failed to start (codexTurn's `where`): those turns use the SDK until then. */
+const appServerDownUntil = new Map<string, number>();
+const APP_SERVER_RETRY_MS = 30 * 60_000;
+const appServerDown = (where: string) => (appServerDownUntil.get(where) ?? 0) > Date.now();
+const markAppServerDown = (where: string) => appServerDownUntil.set(where, Date.now() + APP_SERVER_RETRY_MS);
+
+export function handleCodexEvent(taskId: string, provider: Provider, e: CodexTurnEvent, outcome: TurnOutcome, toolEvents: Map<string, string>, counts?: (evId: string, paths: string[]) => void, live?: CodexLive) {
   if (e.type === 'thread.started') {
     if (running.get(taskId)?.fresh) {
       saveSession(taskId, { sessionId: e.thread_id, sessionProvider: provider.id });
@@ -3501,6 +3603,20 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
     codexStreamFailure(outcome, e.type === 'error' ? e.message : e.error.message);
     return;
   }
+  // The agent's text as it is written (app-server): to the apps, like Claude Code's text pieces. The message itself
+  // comes with its item.completed below.
+  if (e.type === 'agent_message.delta') {
+    if (!live) return;
+    live.streamed.events++;
+    live.streamed.pieces++;
+    live.streamed.chars += e.delta.length;
+    broadcast({ type: 'delta', taskId, text: e.delta });
+    return;
+  }
+  if (e.type === 'reasoning.delta') {
+    if (live) showThought(live, e.item_id, toolEvents);
+    return;
+  }
   if (e.type !== 'item.started' && e.type !== 'item.updated' && e.type !== 'item.completed') return;
   const item = e.item;
   const done = e.type === 'item.completed';
@@ -3511,6 +3627,8 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
   };
   switch (item.type) {
     case 'agent_message':
+      // The streamed pieces of this message give way to the message itself (or to nothing, when it is left out below).
+      if (done && live) broadcast({ type: 'delta-clear', taskId });
       // Codex sometimes sends the same message twice in one turn (two items, same text): show it once. After ask_user
       // or report_done it often says the card again (its question, the done summary in other words): the card shows
       // that already (cardecho.ts). A message with new content after a card still shows.
@@ -3562,16 +3680,31 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
       if (!known) upsert({ kind: 'tool', name: 'WebSearch', summary: item.query.slice(0, 160), input: JSON.stringify({ query: item.query }) });
       return;
     case 'reasoning': {
-      // Codex's reasoning summary as a thinking step (thinking.ts), timed from its start when that came first.
+      // Codex's reasoning summary as a thinking step (thinking.ts), timed from its start when that came first. Over the
+      // app-server (live) the step shows while the thought runs (no result yet: running), once it ran THOUGHT_SHOW_MS
+      // or its first summary piece came; it gets its text and time when the item completes. A short thought without a
+      // summary shows nothing, as before.
       if (!done) {
         if (codexThoughtFrom.size > 200) codexThoughtFrom.clear(); // items that never completed (a stopped turn)
         if (!codexThoughtFrom.has(item.id)) codexThoughtFrom.set(item.id, Date.now());
+        if (live && !live.thoughts.has(item.id) && !known) live.thoughts.set(item.id, { timer: setTimeout(() => showThought(live, item.id, toolEvents), THOUGHT_SHOW_MS) });
         return;
       }
       const from = codexThoughtFrom.get(item.id);
       codexThoughtFrom.delete(item.id);
+      const t = live?.thoughts.get(item.id);
+      if (t) {
+        clearTimeout(t.timer);
+        live!.thoughts.delete(item.id);
+      }
+      const ms = from ? Date.now() - from : undefined;
+      const step = thinkingEvent(item.text, ms);
+      if (t?.ev) {
+        // A thought that showed while it ran stays, as "Thought for 3 s", also without a summary (no row that vanishes).
+        patchEvent(taskId, t.ev, step ? { input: step.input, result: step.result } : { input: JSON.stringify(ms ? { ms: Math.round(ms) } : {}), result: '' });
+        return;
+      }
       if (known) return;
-      const step = thinkingEvent(item.text, from ? Date.now() - from : undefined);
       if (step) toolEvents.set(item.id, addEvent(taskId, step).id);
       return;
     }
@@ -3591,6 +3724,18 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
     default:
       return;
   }
+}
+
+/** A running thought's step (no text yet), once per reasoning item. */
+function showThought(live: CodexLive, itemId: string, toolEvents: Map<string, string>) {
+  const t = live.thoughts.get(itemId) ?? {};
+  clearTimeout(t.timer);
+  t.timer = undefined;
+  if (!t.ev && !toolEvents.has(itemId)) {
+    t.ev = addEvent(live.taskId, runningThought()).id;
+    toolEvents.set(itemId, t.ev);
+  }
+  live.thoughts.set(itemId, t);
 }
 
 /** systemd-run's refusal when a unit of that name still exists. */
@@ -6313,7 +6458,7 @@ type RunSnap = {
 /** A Codex or agy turn under the relay, for the reattach: Codex's lines the service handled; agy's session, the id of
  *  its prompt request, the next request id, the text not in the chat yet, and its connectors. */
 type EngineSnap =
-  | { kind: 'codex'; lines: number; metered?: boolean; home?: CodexTurnHome }
+  | { kind: 'codex'; lines: number; metered?: boolean; home?: CodexTurnHome; /** The turn runs on the app-server (codexturn.ts): its lines are JSON-RPC. */ proto?: 'appserver' }
   | { kind: 'antigravity' | 'acp'; sessionId: string; promptId: number; nextId: number; text: string; servers: string[]; compactBefore?: number; /** An ACP agent's id (acp kind); unset: agy */ agent?: string };
 type RelaySnap = Omit<NonNullable<Task['relay']>, 'run' | 'engine'> & { run: RunSnap; engine?: EngineSnap };
 
