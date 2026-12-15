@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"thr-sdk-1"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"rsn-sdk","type":"reasoning","text":""}}
+{"type":"item.completed","item":{"id":"rsn-sdk","type":"reasoning","text":"SECRET_THOUGHT_TOKEN: check git status"}}
+{"type":"item.started","item":{"id":"cmd-sdk","type":"command_execution","command":"git status","aggregated_output":"","status":"in_progress"}}
+{"type":"turn.failed","error":{"message":"Authentication expired; please sign in again."}}

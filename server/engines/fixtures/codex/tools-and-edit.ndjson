@@ -1,0 +1,17 @@
+{"id":1,"result":{"userAgent":"taskdesk/0.177.1 (Linux; x86_64)"}}
+{"id":2,"result":{"thread":{"id":"thr-2"}}}
+{"id":3,"result":{"turn":{"id":"turn-2","items":[],"status":"inProgress"}}}
+{"method":"turn/started","params":{"threadId":"thr-2","turn":{"id":"turn-2","status":"inProgress"}}}
+{"method":"item/started","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"reasoning","id":"rsn-1","summary":[]}}}
+{"method":"item/reasoning/summaryTextDelta","params":{"threadId":"thr-2","turnId":"turn-2","itemId":"rsn-1","delta":"SECRET_THOUGHT_TOKEN: inspect failing build."}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"reasoning","id":"rsn-1","summary":["SECRET_THOUGHT_TOKEN: inspect failing build."]}}}
+{"method":"item/started","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"commandExecution","id":"cmd-1","command":"pytest tests/test_math.py","status":"inProgress","aggregatedOutput":""}}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"commandExecution","id":"cmd-1","command":"pytest tests/test_math.py","status":"failed","exitCode":1,"aggregatedOutput":"AssertionError: 2 != 3"}}}
+{"method":"item/started","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"fileChange","id":"fc-1","status":"inProgress","changes":[{"path":"src/math.py","kind":{"type":"update"}}]}}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"fileChange","id":"fc-1","status":"completed","changes":[{"path":"src/math.py","kind":{"type":"update"},"diff":"@@ -1,1 +1,1 @@\n-return 2\n+return 3\n"}]}}}
+{"method":"item/started","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"mcpToolCall","id":"mcp-1","server":"linear","tool":"get_issue","arguments":{"id":"LIN-42"},"status":"inProgress"}}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"mcpToolCall","id":"mcp-1","server":"linear","tool":"get_issue","arguments":{"id":"LIN-42"},"status":"completed","result":{"content":[{"type":"text","text":"Issue LIN-42 open"}]}}}}
+{"method":"item/started","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"webSearch","id":"ws-1","query":"python pytest exit codes"}}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"webSearch","id":"ws-1","query":"python pytest exit codes"}}}
+{"method":"item/completed","params":{"threadId":"thr-2","turnId":"turn-2","item":{"type":"agentMessage","id":"msg-2","text":"Fixed src/math.py and checked LIN-42.","phase":"final_answer"}}}
+{"method":"turn/completed","params":{"threadId":"thr-2","turn":{"id":"turn-2","status":"completed"}}}

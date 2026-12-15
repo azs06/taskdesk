@@ -1,0 +1,5 @@
+{"type":"thought.start","id":"loop-th-err"}
+{"type":"thought.delta","id":"loop-th-err","delta":"SECRET_THOUGHT_TOKEN: calling external API."}
+{"type":"thought","id":"loop-th-err","text":"SECRET_THOUGHT_TOKEN: calling external API.","durationMs":900}
+{"type":"tool.start","id":"call_open_1","name":"Bash","input":{"command":"curl -s https://example.invalid"}}
+{"type":"error","id":"loop-err-1","text":"HTTP 429: Rate limit exceeded","failure":"limit","retry":true}

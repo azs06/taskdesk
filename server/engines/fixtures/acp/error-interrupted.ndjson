@@ -1,0 +1,3 @@
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"SECRET_THOUGHT_TOKEN: starting deploy check."}}
+{"sessionUpdate":"tool_call","toolCallId":"acp-cmd-open","kind":"execute","title":"./check.sh","rawInput":{"command":"./check.sh"},"status":"in_progress"}
+{"sessionUpdate":"error","message":"Agent process exited unexpectedly."}
