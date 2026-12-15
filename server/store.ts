@@ -20,7 +20,7 @@ import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
 import { QUIET_TOOLS, toolItem, type ToolItem } from '../web/toolitem.ts';
 import type { StepSub } from '../web/stepsub.ts';
-import { noteItem, type NoteItem } from '../web/noteitem.ts';
+import { noteDef, noteItem, type NoteItem } from '../web/noteitem.ts';
 import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
 import { activityItem, ACTIVITY_FIELDS, type ActivityItem } from '../web/activityitem.ts';
 import type { ItemStatus, Origin, Phase } from '../shared/contracts/chatitem.gen.ts';
@@ -992,9 +992,24 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
     if (branch !== undefined) input = { ...input, branch };
     input = { ...input, ...toolItem(input) };
   }
-  if (isNoteInput(input)) input = { ...noteItem(input), ...input } as EventInput;
+  if (isNoteInput(input)) {
+    const rec = input as Record<string, unknown>;
+    if (typeof rec.labelKey === 'string') {
+      const def = noteDef(rec.labelKey);
+      const isErr = input.kind === 'error';
+      const tone = rec.tone ?? (isErr ? 'danger' : def?.tone ?? 'info');
+      const rawIcon = rec.icon ?? def?.icon ?? (isErr ? 'danger' : input.kind === 'user' ? 'retry' : 'info');
+      const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+      input = { tone, icon, ...input } as EventInput;
+    } else {
+      input = { ...noteItem(input), ...input } as EventInput;
+    }
+  }
   else if (isStepInput(input)) input = { ...input, ...stepNote(input as Parameters<typeof stepNote>[0]) } as EventInput;
-  else if (input.kind === 'activity') input = { ...input, ...activityItem(input) } as EventInput;
+  else if (input.kind === 'activity') {
+    const rec = input as Record<string, unknown>;
+    if (typeof rec.labelKey !== 'string') input = { ...input, ...activityItem(input) } as EventInput;
+  }
   const ev = { id: randomUUID().slice(0, 12), at: Date.now(), ...input } as ChatEvent;
   if (deleted.has(taskId)) return ev;
   storedEvents(taskId).push(ev);
@@ -1402,6 +1417,17 @@ const NOTE_KEYS_OF = ['labelKey', 'labelVars', 'labelSubs'] as const;
 /** The note item by the current rules: the key and vars from the text (old events have none, and the table grows),
  *  the tone and icon as stored when the event has them (set where it was made). */
 function withCurrentNote(ev: ChatEvent): ChatEvent {
+  const rec = ev as unknown as Record<string, unknown>;
+  // New events written by key at the call site already carry their labelKey: resolve tone/icon by key without regex backfill.
+  if (typeof rec.labelKey === 'string') {
+    const def = noteDef(rec.labelKey);
+    const isErr = ev.kind === 'error';
+    const tone = rec.tone ?? (isErr ? 'danger' : def?.tone ?? 'info');
+    const rawIcon = rec.icon ?? def?.icon ?? (isErr ? 'danger' : ev.kind === 'user' ? 'retry' : 'info');
+    const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+    if (rec.tone === tone && rec.icon === icon) return ev;
+    return { ...rec, tone, icon } as unknown as ChatEvent;
+  }
   const text = (ev as { text?: string }).text ?? '';
   let c = noteCache.get(ev);
   if (!c || c.text !== text) {
@@ -1409,7 +1435,6 @@ function withCurrentNote(ev: ChatEvent): ChatEvent {
     noteCache.set(ev, c);
   }
   const item = c.item;
-  const rec = ev as unknown as Record<string, unknown>;
   const want: Record<string, unknown> = { labelKey: item.labelKey, labelVars: item.labelVars, labelSubs: item.labelSubs, tone: rec.tone ?? item.tone, icon: rec.icon ?? item.icon };
   if ([...NOTE_KEYS_OF, 'tone', 'icon'].every((k) => sameJson(rec[k], want[k]))) return ev;
   const out: Record<string, unknown> = { ...rec };

@@ -5,12 +5,12 @@
 // activityItem, the same rules as the older fields); new events also carry what the engines say where they are made
 // (a tool's `status`, a command's `exitCode`, an agent text's `phase`, a message's `origin`). A kind it does not know
 // (an old `mail` row) gives null: no item, the apps skip it as before.
-import type { ChatItem, ItemStatus, Origin, OriginKind, Part, Phase, RequestStatus, Tone } from '../contracts/chatitem.gen.ts';
-import { ITEM_STATUS_VALUES, ORIGIN_KIND_VALUES, PHASE_VALUES, TONE_VALUES } from '../contracts/chatitem.gen.ts';
+import type { Action, ChatItem, ItemStatus, Origin, OriginKind, Part, Phase, RequestStatus, Tone } from '../contracts/chatitem.gen.ts';
+import { ACTION_KEY_VALUES, ITEM_STATUS_VALUES, ORIGIN_KIND_VALUES, PHASE_VALUES, TONE_VALUES } from '../contracts/chatitem.gen.ts';
 import { parseInput, splitMcp, toolArgs, toolItem, type ToolItem } from './toolitem.ts';
-import { noteItem, type NotePart } from './noteitem.ts';
+import { noteDef, noteItem, type NotePart } from './noteitem.ts';
 import { stepNote } from './stepnote.ts';
-import { activityItem } from './activityitem.ts';
+import { actIcon, activityItem } from './activityitem.ts';
 
 /** What toItem reads: any stored (or served) event. Every field is checked before use. */
 export type ItemEvent = { id?: unknown; at?: unknown; kind?: unknown } & Record<string, unknown>;
@@ -76,11 +76,14 @@ const clean = <T extends Record<string, unknown>>(o: T): T => {
 };
 const valid = <T extends string>(values: readonly T[], x: unknown): T | undefined => (typeof x === 'string' && (values as readonly string[]).includes(x) ? (x as T) : undefined);
 
-/** The exit code Claude Code writes at the start of a failed shell command's result ("Exit code 2\n…"); null when the
- *  text does not say one. */
+/** The exit code a shell command wrote in its result (Claude Code: "Exit code 2\n…", built-in loop: "…\n[exit code 2]");
+ *  null when the text does not say one. */
 export function exitCodeOf(text: unknown): number | null {
-  const m = typeof text === 'string' ? /^Exit code (-?\d{1,4})\b/.exec(text.trimStart()) : null;
-  return m ? Number(m[1]) : null;
+  if (typeof text !== 'string') return null;
+  const head = /^Exit code (-?\d{1,4})\b/.exec(text.trimStart());
+  if (head) return Number(head[1]);
+  const tail = /\[exit code (-?\d{1,4})\]\s*$/.exec(text);
+  return tail ? Number(tail[1]) : null;
 }
 
 /** An engine's status word of a tool call (Codex item.status, ACP tool_call status) as the item's status; undefined for
@@ -209,16 +212,33 @@ function toolEventItem(ev: ItemEvent, o: ToItemOptions): ChatItem {
   }
 }
 
-/** The label fields of a note (status line, error, Taskdesk's message): as stored, else from its text. */
+/** The label fields of a note (status line, error, Taskdesk's message): by key when stored (direct tone/icon lookup,
+ *  no English regex), else English-match backfill (`noteItem`) for old stored events. */
 function noteLabel(ev: ItemEvent) {
   const text = str(ev.text) ?? '';
-  const n = typeof ev.labelKey === 'string' || typeof ev.tone === 'string' ? null : noteItem({ kind: String(ev.kind), text, by: str(ev.by) });
-  const labelKey = n ? n.labelKey : str(ev.labelKey);
-  const vars = n ? n.labelVars : strMap(ev.labelVars);
-  const subs = partMap(n ? (n.labelSubs as Record<string, NotePart> | undefined) : ev.labelSubs);
-  const tone: Tone = n ? n.tone : (valid(TONE_VALUES, ev.tone) ?? (ev.kind === 'error' ? 'danger' : 'info'));
-  const icon = n ? n.icon : (str(ev.icon) ?? (ev.kind === 'error' ? 'danger' : 'info'));
-  return { tone, label: clean({ labelKey, vars: vars && Object.keys(vars).length ? vars : undefined, subs, label: text || undefined, icon }) };
+  const isErr = ev.kind === 'error';
+  if (typeof ev.labelKey === 'string') {
+    const def = noteDef(ev.labelKey);
+    const vars = strMap(ev.vars) ?? strMap(ev.labelVars);
+    const subs = partMap(ev.subs) ?? partMap(ev.labelSubs);
+    const tone: Tone = valid(TONE_VALUES, ev.tone) ?? (isErr ? 'danger' : def?.tone ?? 'info');
+    const rawIcon = str(ev.icon) ?? def?.icon ?? (isErr ? 'danger' : 'info');
+    const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+    return { tone, label: clean({ labelKey: ev.labelKey, vars: vars && Object.keys(vars).length ? vars : undefined, subs, label: text || undefined, icon }) };
+  }
+  const n = noteItem({ kind: String(ev.kind), text, by: str(ev.by) });
+  const tone: Tone = valid(TONE_VALUES, ev.tone) ?? (isErr ? 'danger' : n.tone);
+  const icon = str(ev.icon) ?? n.icon;
+  return { tone, label: clean({ labelKey: n.labelKey, vars: n.labelVars && Object.keys(n.labelVars).length ? n.labelVars : undefined, subs: partMap(n.labelSubs as Record<string, NotePart> | undefined), label: text || undefined, icon }) };
+}
+
+/** A notice's optional button action, validated against the contract. */
+function actionOf(x: unknown): Action | undefined {
+  if (!isObj(x)) return undefined;
+  const key = valid(ACTION_KEY_VALUES, x.key);
+  if (!key) return undefined;
+  const arg = str(x.arg);
+  return arg !== undefined ? { key, arg } : { key };
 }
 
 /** Who made a user message: as stored, else from `by`. */
@@ -284,11 +304,11 @@ function itemOf(ev: ItemEvent, o: ToItemOptions): ChatItem | null {
     }
     case 'status': {
       const n = noteLabel(ev);
-      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '' });
+      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '', action: actionOf(ev.action) });
     }
     case 'error': {
       const n = noteLabel(ev);
-      return clean({ ...base(ev, 'error', 'completed'), ...n.label, text: str(ev.text) ?? '' });
+      return clean({ ...base(ev, 'error', 'completed'), ...n.label, text: str(ev.text) ?? '', failure: str(ev.failure), retry: typeof ev.retry === 'boolean' ? ev.retry : undefined });
     }
     case 'compact': {
       const step = typeof ev.labelKey === 'string' ? { labelKey: ev.labelKey, icon: str(ev.icon), sizeKey: str(ev.sizeKey), sizeVars: strMap(ev.sizeVars) } : stepNote(ev as Parameters<typeof stepNote>[0]);
@@ -306,8 +326,10 @@ function itemOf(ev: ItemEvent, o: ToItemOptions): ChatItem | null {
       });
     }
     case 'activity': {
-      const has = typeof ev.icon === 'string';
-      const a = has ? { icon: str(ev.icon)!, labelKey: str(ev.labelKey), labelVars: strMap(ev.labelVars), labelSubs: ev.labelSubs, whoKey: str(ev.whoKey), whoVars: strMap(ev.whoVars) } : activityItem({ act: str(ev.act), text: str(ev.text), who: str(ev.who) });
+      const has = typeof ev.icon === 'string' || typeof ev.labelKey === 'string';
+      const a = has
+        ? { icon: str(ev.icon) ?? actIcon(str(ev.act)), labelKey: str(ev.labelKey), labelVars: strMap(ev.vars) ?? strMap(ev.labelVars), labelSubs: ev.subs ?? ev.labelSubs, whoKey: str(ev.whoKey), whoVars: strMap(ev.whoVars) }
+        : activityItem({ act: str(ev.act), text: str(ev.text), who: str(ev.who) });
       const ref = isObj(ev.ref) && typeof ev.ref.id === 'string' && typeof ev.ref.title === 'string' ? { id: ev.ref.id, title: ev.ref.title } : undefined;
       return clean({
         ...base(ev, 'activity', 'completed'),

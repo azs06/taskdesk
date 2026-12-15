@@ -3503,7 +3503,7 @@ async function runLoopTurn(task: Task, run: Run, provider: Provider, message: st
           summary: summarizeInput(display, input),
           input: JSON.stringify(input, null, 2).slice(0, display === 'TodoWrite' ? 20000 : 4000),
           ...toolStats(display, input),
-          ...(result ? { result: result.text.slice(0, 4000), isError: !!result.isError } : {}),
+          ...(result ? { result: result.text.slice(0, 4000), isError: !!result.isError, status: result.isError ? ('failed' as const) : ('completed' as const), ...(result.exitCode !== undefined ? { exitCode: result.exitCode } : {}) } : { status: 'running' as const }),
         };
         const known = toolEvents.get(id);
         if (known) patchEvent(task.id, known, ev);

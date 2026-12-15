@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { ACT_ICONS, ACT_ICON_NAMES, activityItem, type ActivityItem } from './activityitem.ts';
+import { ACT_ICONS, ACT_ICON_NAMES, activityByKey, activityItem, type ActivityItem } from './activityitem.ts';
 import { partText } from './noteitem.ts';
 import { translate, type Lang } from '../../web/i18n.ts';
 import { DE } from '../../web/i18n/de.ts';
@@ -65,4 +65,16 @@ test('fuzz: never throws, a known icon, keys from the tables, vars are strings, 
   }
   // Odd inputs.
   for (const ev of [{}, { act: 'archive' }, { text: 5 as unknown as string }, { who: null as unknown as string }]) assert.doesNotThrow(() => activityItem(ev));
+});
+
+test('activityByKey: builds activity directly from keys and vars without English-match regex', () => {
+  const a = activityByKey('split', 'Split off: {title}', { title: 'Fix docs' }, { whoKey: 'by {name}', whoVars: { name: 'Ana' } });
+  assert.equal(a.act, 'split');
+  assert.equal(a.icon, 'split');
+  assert.equal(a.text, 'Split off: Fix docs');
+  assert.equal(a.labelKey, 'Split off: {title}');
+  assert.deepEqual(a.labelVars, { title: 'Fix docs' });
+  assert.equal(a.who, 'by Ana');
+  assert.equal(a.whoKey, 'by {name}');
+  assert.deepEqual(a.whoVars, { name: 'Ana' });
 });

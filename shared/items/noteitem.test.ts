@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { NOTE_ICONS, NOTE_KEYS, NOTE_PARTS, NOTE_TONES, noteItem, noteStays, noteText, type NoteItem } from './noteitem.ts';
+import { NOTE_ICONS, NOTE_KEYS, NOTE_PARTS, NOTE_TONES, noteByKey, noteDef, noteItem, noteStays, noteText, type NoteItem } from './noteitem.ts';
 import { translate } from '../../web/i18n.ts';
 import { keyText } from '../../web/keys.ts';
 import { DE } from '../../web/i18n/de.ts';
@@ -82,4 +82,20 @@ test('tones: warnings and errors stay in sight, notes and retries fold', () => {
   assert.equal(noteItem({ kind: 'status', text: 'Taskdesk is choosing the folder…' }).tone, 'info');
   // A system message is never a status line: its own table.
   assert.equal(noteItem({ kind: 'user', by: 'system', text: 'Taskdesk is choosing the folder…' }).labelKey, undefined);
+});
+
+test('noteDef and noteByKey: direct key lookup without English-match regex', () => {
+  assert.deepEqual(noteDef('The agent did not get your last message. Send it again.'), { tone: 'warn', icon: 'warn' });
+  assert.deepEqual(noteDef('{provider} stopped shortly after Taskdesk started. Trying again.'), { tone: 'retry', icon: 'retry' });
+  assert.equal(noteDef('not a known key'), null);
+
+  const n = noteByKey('{provider}: {text} Trying again in {s} s ({tries}/{max}).', { provider: 'Codex', text: 'Busy.', s: '15', tries: '1', max: '3' });
+  assert.equal(n.tone, 'retry');
+  assert.equal(n.icon, 'retry');
+  assert.equal(n.text, 'Codex: Busy. Trying again in 15 s (1/3).');
+  assert.equal(n.labelKey, '{provider}: {text} Trying again in {s} s ({tries}/{max}).');
+
+  const err = noteByKey('Refused {tool}: {why}', { tool: 'Bash', why: 'blocked' }, { kind: 'error' });
+  assert.equal(err.tone, 'danger');
+  assert.equal(err.icon, 'lock');
 });

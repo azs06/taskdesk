@@ -27,7 +27,7 @@ export type Session = { id: string; messages: Msg[]; updatedAt: number };
 
 /** A tool the runner hands in (taskdesk tools, connectors). `name` is the function name the model sees. */
 export type ExternalTool = { name: string; description: string; parameters: Record<string, unknown>; call: (args: Record<string, unknown>) => Promise<ToolResult> };
-export type ToolResult = { text: string; isError?: boolean };
+export type ToolResult = { text: string; isError?: boolean; exitCode?: number };
 
 /** One model call's usage (OpenAI fields, normalized). */
 export type LoopUsage = { id: string; model: string; prompt: number; completion: number; cached: number; cost?: number };
@@ -457,7 +457,7 @@ export async function runBuiltin(name: string, a: Record<string, unknown>, o: { 
       const timeoutMs = Math.min(Math.max(Number(a.timeout) || 120_000, 1000), 600_000);
       const r = await runCommand('bash', ['-c', command], { cwd: o.cwd, env: o.env, timeoutMs, signal: o.signal });
       const tail = r.timedOut ? `\n[timed out after ${timeoutMs} ms]` : r.code === null ? `\n[${r.signal ?? 'cancelled'}]` : r.code ? `\n[exit code ${r.code}]` : '';
-      return { text: commandText(r.out, r.dropped, tail) || '(no output)', isError: r.timedOut || r.code !== 0 };
+      return { text: commandText(r.out, r.dropped, tail) || '(no output)', isError: r.timedOut || r.code !== 0, ...(r.code !== null ? { exitCode: r.code } : {}) };
     }
     case 'Read': {
       const file = abs(a.file_path);

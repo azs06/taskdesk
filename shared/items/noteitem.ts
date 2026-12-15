@@ -135,6 +135,43 @@ const PART_DEFS: Def[] = [
 /** Every key a note can have (each needs German on the web, iOS and Android). */
 export const NOTE_KEYS: readonly string[] = [...STATUS, ...ERRORS, ...SYSTEM, ...PART_DEFS].map((d) => d[0]);
 
+const DEF_BY_KEY = new Map<string, Def>([...STATUS, ...ERRORS, ...SYSTEM, ...PART_DEFS].map((d) => [d[0], d]));
+
+/** Direct tone and icon lookup for a known note key (no English-match regex). Null for an unknown key. */
+export function noteDef(labelKey: string): { tone: NoteTone; icon: NoteIcon } | null {
+  const d = DEF_BY_KEY.get(labelKey);
+  return d ? { tone: d[1], icon: d[2] } : null;
+}
+
+/** Render an English template with `{name}` placeholders (used when building a note directly from a key). */
+function fillEnglish(key: string, vars?: Record<string, string>, subs?: Record<string, NotePart>): string {
+  const all: Record<string, string> = { ...(vars ?? {}) };
+  for (const [k, sub] of Object.entries(subs ?? {})) all[k] = fillEnglish(sub.key, sub.vars, sub.subs);
+  return key.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(all, k) ? all[k] : m));
+}
+
+/** Build a status, error or system note directly from its key and vars (no English-match backfill needed). */
+export function noteByKey(
+  labelKey: string,
+  labelVars?: Record<string, string>,
+  opts: { kind?: 'status' | 'error' | 'user'; labelSubs?: Record<string, NotePart>; tone?: NoteTone; icon?: NoteIcon } = {},
+): { text: string; labelKey: string; labelVars?: Record<string, string>; labelSubs?: Record<string, NotePart>; tone: NoteTone; icon: NoteIcon } {
+  const def = noteDef(labelKey);
+  const isErr = opts.kind === 'error';
+  const tone: NoteTone = opts.tone ?? (isErr ? 'danger' : def?.tone ?? 'info');
+  const rawIcon: NoteIcon = opts.icon ?? def?.icon ?? (isErr ? 'danger' : opts.kind === 'user' ? 'retry' : 'info');
+  const icon: NoteIcon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+  const text = fillEnglish(labelKey, labelVars, opts.labelSubs);
+  return {
+    text,
+    labelKey,
+    ...(labelVars && Object.keys(labelVars).length ? { labelVars } : {}),
+    ...(opts.labelSubs && Object.keys(opts.labelSubs).length ? { labelSubs: opts.labelSubs } : {}),
+    tone,
+    icon,
+  };
+}
+
 /** The vars whose value may itself be a line or phrase of this table. */
 const DEEP = new Set(['reason', 'why', 'text', 'error', 'code']);
 /** Longest text matched (a status line is at most a few hundred characters; an error can be long, its start is kept). */

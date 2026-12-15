@@ -21,9 +21,39 @@ export const ACT_ICON_NAMES: ActIcon[] = [...new Set([...Object.values(ACT_ICONS
 
 export type ActivityItem = { icon: ActIcon; labelKey?: string; labelVars?: Record<string, string>; labelSubs?: Record<string, NotePart>; whoKey?: string; whoVars?: Record<string, string> };
 
-/** The item of an activity row. Never throws. */
+/** The icon of an act (clock when unknown). */
+export function actIcon(act: string | undefined): ActIcon {
+  return typeof act === 'string' && Object.hasOwn(ACT_ICONS, act) ? ACT_ICONS[act] : 'clock';
+}
+
+function fillActivityEnglish(key: string, vars?: Record<string, string>, subs?: Record<string, NotePart>): string {
+  const all: Record<string, string> = { ...(vars ?? {}) };
+  for (const [k, sub] of Object.entries(subs ?? {})) all[k] = fillActivityEnglish(sub.key, sub.vars, sub.subs);
+  return key.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(all, k) ? all[k] : m));
+}
+
+/** Build an activity row directly from its act, label key and vars (no English-match backfill needed). */
+export function activityByKey(
+  act: string,
+  labelKey: string,
+  labelVars?: Record<string, string>,
+  opts: { labelSubs?: Record<string, NotePart>; whoKey?: string; whoVars?: Record<string, string> } = {},
+): { act: string; text: string; icon: ActIcon; labelKey: string; labelVars?: Record<string, string>; labelSubs?: Record<string, NotePart>; who?: string; whoKey?: string; whoVars?: Record<string, string> } {
+  const who = opts.whoKey ? fillActivityEnglish(opts.whoKey, opts.whoVars) : undefined;
+  return {
+    act,
+    text: fillActivityEnglish(labelKey, labelVars, opts.labelSubs),
+    icon: actIcon(act),
+    labelKey,
+    ...(labelVars && Object.keys(labelVars).length ? { labelVars } : {}),
+    ...(opts.labelSubs && Object.keys(opts.labelSubs).length ? { labelSubs: opts.labelSubs } : {}),
+    ...(who ? { who, whoKey: opts.whoKey, ...(opts.whoVars && Object.keys(opts.whoVars).length ? { whoVars: opts.whoVars } : {}) } : {}),
+  };
+}
+
+/** The item of an activity row (English-match backfill for old stored events without keys). Never throws. */
 export function activityItem(ev: { act?: string; text?: string; who?: string }): ActivityItem {
-  const icon = typeof ev.act === 'string' && Object.hasOwn(ACT_ICONS, ev.act) ? ACT_ICONS[ev.act] : 'clock';
+  const icon = actIcon(ev.act);
   const out: ActivityItem = { icon };
   const p = typeof ev.text === 'string' ? serverPart(ev.text) : null;
   if (p) {
