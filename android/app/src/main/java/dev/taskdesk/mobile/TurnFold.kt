@@ -22,7 +22,8 @@ object TurnFold {
     }
 
     /** What the fold reads of a chat row (web FoldRow): its kind (`tools` for a group of tool calls), when it
-     *  happened (a group: its first call, `end` its last), and for messages who sent them. */
+     *  happened (a group: the agent's first call, `end` its last; `by = "you"` for a group of only the person's
+     *  commands), for messages who sent them, and for an activity row its act and text. */
     @Serializable
     data class Row(
         val id: String,
@@ -31,6 +32,7 @@ object TurnFold {
         val end: Double? = null,
         val by: String? = null,
         val act: String? = null,
+        val text: String? = null,
         val queued: Boolean? = null,
         val cardQ: Boolean? = null,
     )
@@ -44,10 +46,39 @@ object TurnFold {
     private val STEP_KINDS = setOf("tool", "command", "tools", "orchestrator")
     private val CARD_KINDS = setOf("ask", "done", "stack")
     fun isStep(r: Row) = r.kind in STEP_KINDS
+    /** A grey line Hide steps leaves out too: the context compaction. */
+    private fun quietOut(r: Row) = isStep(r) || r.kind == "compact"
     private fun startsTurn(r: Row) = r.kind == "user" && r.by != "orchestrator" && r.queued != true && r.cardQ != true
-    private fun isStop(r: Row) = r.kind == "activity" && r.act == "stop"
-    private fun folds(r: Row) = isStep(r) || r.kind == "status" || isStop(r)
+    /** "Sent now: the current step was stopped": a queued message went in at once; the turn goes on. */
+    private fun isSentNow(r: Row) = r.kind == "activity" && r.act == "stop" && (r.text ?: "").startsWith("Sent now")
+    /** The person (or another task's agent) stopped the turn. */
+    private fun isStop(r: Row) = r.kind == "activity" && r.act == "stop" && !isSentNow(r)
+    private fun folds(r: Row) = isStep(r) || r.kind == "status" || isStop(r) || isSentNow(r)
     private fun lastAt(r: Row) = r.end ?: r.at ?: 0.0
+    /** A row of the agent's work, for the turn's time (web turnfold.ts `works`). */
+    private fun works(r: Row) = r.kind != "user" && r.kind != "status" && r.kind != "command" && !(r.kind == "activity" && !isStop(r)) && !(r.kind == "tools" && r.by == "you")
+
+    /** How long the agent worked in a turn (web turnfold.ts workTime): a question on a card starts the clock again. */
+    private fun workTime(rows: List<Row>, idx: List<Int>, start: Double): Double? {
+        if (!(start > 0)) return null
+        var total = 0.0
+        var from = start
+        var to = start
+        for (i in idx.drop(1)) {
+            val r = rows[i]
+            val at = r.at ?: 0.0
+            if (r.kind == "user" && r.cardQ == true && at > to) {
+                total += to - from
+                from = at
+                to = at
+            }
+            if (!works(r)) continue
+            val t = lastAt(r)
+            if (t > to) to = t
+        }
+        total += to - from
+        return if (total >= 0) total else null
+    }
 
     /** The mode in effect: the person's choice, else by the Developer switch (off: Hide steps; on or unknown: Fold). */
     fun mode(saved: String?, developer: Boolean?): Mode = Mode.of(saved) ?: if (developer == false) Mode.HIDE else Mode.FOLD
@@ -66,25 +97,28 @@ object TurnFold {
         }
         if (from < rows.size) turns.add(from until rows.size)
         val out = mutableListOf<Out>()
+        var lastEnd = 0.0
         turns.forEachIndexed { t, range ->
             val idx = range.toList()
             val running = live && (t == turns.lastIndex || (liveSince != null && idx.any { lastAt(rows[it]) >= liveSince }))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
-            if (running) { idx.filter { mode != Mode.HIDE || !isStep(rows[it]) }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
-            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it.
+            if (running) { idx.filter { mode != Mode.HIDE || !quietOut(rows[it]) }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
+            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
+            // keeps the last text before a Stop: it shows no fold line where the text could open again.
             var final = -1
             for (i in idx) {
-                if (rows[i].kind == "assistant") final = i else if (rows[i].kind in CARD_KINDS || isStop(rows[i])) final = -1
+                if (rows[i].kind == "assistant") final = i else if (rows[i].kind in CARD_KINDS || (isStop(rows[i]) && mode != Mode.HIDE)) final = -1
             }
+            val startAt = maxOf(rows[range.first].at ?: 0.0, if (rows[range.first].kind == "user") lastEnd else 0.0)
+            for (i in idx) if (works(rows[i])) lastEnd = maxOf(lastEnd, lastAt(rows[i]))
             val held = idx.filter { folds(rows[it]) || (rows[it].kind == "assistant" && it != final) }
             val heldSet = held.toHashSet()
             // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows
             // such as "You stopped the agent"); no steps, no texts on the way, no fold line.
-            if (mode == Mode.HIDE) { idx.filter { it !in heldSet || isStop(rows[it]) }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
-            if (held.none { isStep(rows[it]) || isStop(rows[it]) }) { idx.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
-            val start = rows[range.first].at ?: 0.0
-            val end = idx.maxOf { lastAt(rows[it]) }
-            val ms = if (start > 0 && end >= start) end - start else null
+            if (mode == Mode.HIDE) { idx.filter { (it !in heldSet || isStop(rows[it])) && rows[it].kind != "compact" }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
+            // Nothing of the agent's to fold (no step of its own, no Stop): as it is.
+            if (held.none { (isStep(rows[it]) && works(rows[it])) || isStop(rows[it]) }) { idx.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
+            val ms = workTime(rows, idx, startAt)
             val stopped = held.any { isStop(rows[it]) }
             for (i in idx) {
                 if (i == held[0]) out.add(Out.Fold("fold-" + rows[i].id, held, ms, stopped))
@@ -121,8 +155,15 @@ object TurnFold {
         if (mode == Mode.ALL) return rows.map { Shown.One(it) }
         val read = rows.map { e ->
             val run = runs[e.id]
-            if (run != null) Row(e.id, "tools", run.first().at, run.last().at)
-            else Row(e.id, e.kind, e.at, null, e.by, if (e.kind == "activity") e.act else null, e.queued == true, e.cardQ != null)
+            if (run != null) {
+                // The agent's calls give the group's time; a group of only commands the person ran is theirs.
+                val calls = run.filter { it.kind == "tool" }
+                if (calls.isEmpty()) Row(e.id, "tools", run.first().at, run.last().at, by = "you")
+                else Row(e.id, "tools", calls.first().at, calls.last().at)
+            } else {
+                val activity = e.kind == "activity"
+                Row(e.id, e.kind, e.at, null, e.by, if (activity) e.act else null, if (activity && e.act == "stop") e.text else null, e.queued == true, e.cardQ != null)
+            }
         }
         return fold(read, mode, live, liveSince).map {
             when (it) {

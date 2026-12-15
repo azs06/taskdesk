@@ -27,6 +27,7 @@ enum TurnFold {
         var end: Double?
         var by: String?
         var act: String?
+        var text: String?
         var queued: Bool?
         var cardQ: Bool?
     }
@@ -40,10 +41,40 @@ enum TurnFold {
     static let stepKinds: Set<String> = ["tool", "command", "tools", "orchestrator"]
     static let cardKinds: Set<String> = ["ask", "done", "stack"]
     static func isStep(_ r: Row) -> Bool { stepKinds.contains(r.kind) }
+    /// A grey line Hide steps leaves out too: the context compaction.
+    private static func quietOut(_ r: Row) -> Bool { isStep(r) || r.kind == "compact" }
     private static func startsTurn(_ r: Row) -> Bool { r.kind == "user" && r.by != "orchestrator" && r.queued != true && r.cardQ != true }
-    private static func isStop(_ r: Row) -> Bool { r.kind == "activity" && r.act == "stop" }
-    private static func folds(_ r: Row) -> Bool { isStep(r) || r.kind == "status" || isStop(r) }
+    /// "Sent now: the current step was stopped": a queued message went in at once; the turn goes on.
+    private static func isSentNow(_ r: Row) -> Bool { r.kind == "activity" && r.act == "stop" && (r.text ?? "").hasPrefix("Sent now") }
+    /// The person (or another task's agent) stopped the turn.
+    private static func isStop(_ r: Row) -> Bool { r.kind == "activity" && r.act == "stop" && !isSentNow(r) }
+    private static func folds(_ r: Row) -> Bool { isStep(r) || r.kind == "status" || isStop(r) || isSentNow(r) }
     private static func lastAt(_ r: Row) -> Double { r.end ?? r.at ?? 0 }
+    /// A row of the agent's work, for the turn's time (web turnfold.ts `works`).
+    private static func works(_ r: Row) -> Bool {
+        r.kind != "user" && r.kind != "status" && r.kind != "command" && !(r.kind == "activity" && !isStop(r)) && !(r.kind == "tools" && r.by == "you")
+    }
+
+    /// How long the agent worked in a turn (web turnfold.ts workTime): a question on a card starts the clock again.
+    private static func workTime(_ rows: [Row], _ idx: [Int], start: Double) -> Double? {
+        guard start > 0 else { return nil }
+        var total = 0.0
+        var from = start
+        var to = start
+        for i in idx.dropFirst() {
+            let r = rows[i]
+            let at = r.at ?? 0
+            if r.kind == "user", r.cardQ == true, at > to {
+                total += to - from
+                from = at
+                to = at
+            }
+            guard works(r) else { continue }
+            to = max(to, lastAt(r))
+        }
+        total += to - from
+        return total >= 0 ? total : nil
+    }
 
     /// The mode in effect: the person's choice, else by the Developer switch (off: Hide steps; on or unknown: Fold).
     static func mode(_ saved: String?, developer: Bool?) -> ChatSteps {
@@ -63,25 +94,28 @@ enum TurnFold {
         }
         if from < rows.count { turns.append(from..<rows.count) }
         var out: [Out] = []
+        var lastEnd = 0.0
         for (t, range) in turns.enumerated() {
             let idx = Array(range)
             let running = live && (t == turns.count - 1 || (liveSince.map { s in idx.contains { lastAt(rows[$0]) >= s } } ?? false))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
-            if running { out += idx.filter { mode != .hide || !isStep(rows[$0]) }.map { Out.row($0) }; continue }
-            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it.
+            if running { out += idx.filter { mode != .hide || !quietOut(rows[$0]) }.map { Out.row($0) }; continue }
+            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
+            // keeps the last text before a Stop: it shows no fold line where the text could open again.
             var final = -1
             for i in idx {
-                if rows[i].kind == "assistant" { final = i } else if cardKinds.contains(rows[i].kind) || isStop(rows[i]) { final = -1 }
+                if rows[i].kind == "assistant" { final = i } else if cardKinds.contains(rows[i].kind) || (isStop(rows[i]) && mode != .hide) { final = -1 }
             }
+            let startAt = max(rows[range.lowerBound].at ?? 0, rows[range.lowerBound].kind == "user" ? lastEnd : 0)
+            for i in idx where works(rows[i]) { lastEnd = max(lastEnd, lastAt(rows[i])) }
             let held = idx.filter { folds(rows[$0]) || (rows[$0].kind == "assistant" && $0 != final) }
             let heldSet = Set(held)
             // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows
             // such as "You stopped the agent"); no steps, no texts on the way, no fold line.
-            if mode == .hide { out += idx.filter { !heldSet.contains($0) || isStop(rows[$0]) }.map { Out.row($0) }; continue }
-            guard held.contains(where: { isStep(rows[$0]) || isStop(rows[$0]) }) else { out += idx.map { Out.row($0) }; continue }
-            let start = rows[range.lowerBound].at ?? 0
-            let end = idx.map { lastAt(rows[$0]) }.max() ?? 0
-            let ms: Double? = start > 0 && end >= start ? end - start : nil
+            if mode == .hide { out += idx.filter { (!heldSet.contains($0) || isStop(rows[$0])) && rows[$0].kind != "compact" }.map { Out.row($0) }; continue }
+            // Nothing of the agent's to fold (no step of its own, no Stop): as it is.
+            guard held.contains(where: { (isStep(rows[$0]) && works(rows[$0])) || isStop(rows[$0]) }) else { out += idx.map { Out.row($0) }; continue }
+            let ms = workTime(rows, idx, start: startAt)
             let stopped = held.contains { isStop(rows[$0]) }
             for i in idx {
                 if i == held[0] { out.append(.fold(id: "fold-" + rows[i].id, rows: held, ms: ms, stopped: stopped)) }
@@ -111,9 +145,13 @@ enum TurnFold {
     static func row(_ r: ChatRow) -> Row {
         switch r {
         case let .event(e):
-            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: e.kind == "activity" ? e.act : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
+            let activity = e.kind == "activity"
+            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : nil, text: activity && e.act == "stop" ? e.text : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
         case let .tools(list):
-            return Row(id: r.id, kind: "tools", at: list.first?.at, end: list.last?.at)
+            // The agent's calls give the group's time; a group of only commands the person ran is theirs.
+            let calls = list.filter { $0.kind == "tool" }
+            if calls.isEmpty { return Row(id: r.id, kind: "tools", at: list.first?.at, end: list.last?.at, by: "you") }
+            return Row(id: r.id, kind: "tools", at: calls.first?.at, end: calls.last?.at)
         case .turn:
             return Row(id: r.id, kind: "turn")
         }

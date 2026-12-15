@@ -489,6 +489,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var label: String?
     var command: String?
     var exitCode: Int?
+    /// A command run from a card: "mac" when it ran on the person's computer (the group line says so, as on the web).
+    var `where`: String?
     /// Multiplayer: who typed a message (a person id).
     var person: String?
     /// A reply sent while the agent works that it has not read yet ("Queued": Send now or Cancel).

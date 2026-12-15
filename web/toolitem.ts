@@ -47,7 +47,7 @@ export const TOOL_LABEL_KEYS = [
   'Answered a dialog', 'Read the console', 'Read network requests', 'Went back', 'Went forward', 'Reloaded the page',
   'Used the browser: {what}', 'Opened {app}', 'Quit {app}', 'Listed windows', 'Checked the window', '{sub} and {n} more steps', '{sub} and 1 more step',
   'Did {n} steps on the computer', 'Used the computer', 'Used the computer: {what}', 'Copied to the clipboard', 'Read the clipboard', 'Moved a window',
-  'Started a subagent: {what}', 'Started a subagent', 'Used the {name} skill', 'Used a skill', 'Ran /{name}',
+  'Started a subagent: {what}', 'Started a subagent', 'Messaged a subagent: {what}', 'Messaged a subagent', 'Used the {name} skill', 'Used a skill', 'Ran /{name}',
   'Updated the plan', 'Added a step: {what}', 'Read the plan', 'Proposed a plan', 'Asked you',
   'Loaded tools', 'Used {server}: {what}', 'Used {server}', '{what}', '{what}: {detail}',
   'Reported done', 'Saved a memory', 'Searched memory', 'Read a memory', 'Forgot a memory', 'Renamed the task', 'Scheduled a run',
@@ -158,9 +158,20 @@ export function shellUnwrap(command: string): string {
 
 const codeLines = (s: string) => s.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
 
-/** The command a person would recognise: wrappers dropped (shellUnwrap), first line only. */
+/** A line that only sets the scene for the next ones (`cd x`, `export A=…`, `set -e`, `source f`, `A=1`). */
+const PREAMBLE = /^(?:cd\s+(?:"[^"]*"|'[^']*'|\S+)|export\s+[A-Za-z_]\w*=.*|set\s+[-+][a-zA-Z]+(?:\s+-o\s+\w+)*|(?:source|\.)\s+\S+|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*))\s*;?$/;
+
+/** The lines that do the work: wrappers dropped (shellUnwrap), and scene-setting lines before the first real one. */
+function workLines(command: string): string[] {
+  const lines = codeLines(shellUnwrap(command));
+  let i = 0;
+  while (i < lines.length - 1 && PREAMBLE.test(lines[i])) i++;
+  return i ? [shellUnwrap(lines[i]), ...lines.slice(i + 1)] : lines;
+}
+
+/** The command a person would recognise: wrappers dropped (shellUnwrap), first working line only. */
 export function shellCore(command: string): string {
-  return (codeLines(shellUnwrap(command))[0] ?? '').replace(/\s*\\$/, '').trim();
+  return (workLines(command)[0] ?? '').replace(/\s*\\$/, '').trim();
 }
 
 function unquote(s: string): string {
@@ -260,19 +271,40 @@ export function toolItem(ev: ToolLike): ToolItem {
   }
 }
 
-function draft(ev: ToolLike): Draft {
+function draft(ev: ToolLike, depth = 0): Draft {
   const name = ev.name || '';
   const parsed = parseInput(ev.input);
   const o: Record<string, unknown> = Array.isArray(parsed) ? {} : parsed;
+  const inner = wrapped(name, o);
+  if (inner && depth < 3) return draft({ name: inner.name, input: inner.input, summary: ev.summary }, depth + 1);
   const mcp = splitMcp(name);
   if (mcp) return mcpDraft(mcp.server, mcp.tool, o);
+  const bare = name.match(/^mcp__(.+?)__$/);
+  if (bare) return mcpDraft(bare[1], '', o);
   // Antigravity's taskdesk tools come as mcp_taskdesk_<tool> (the engine skips them; old events may have them).
   const td = name.match(/^mcp_taskdesk_(.+)$/) ?? name.match(/^taskdesk__(.+)$/);
   if (td) return taskdeskDraft(td[1], o);
-  const known = builtin(name, o, parsed, ev);
+  const known = builtin(name, o, parsed, ev) ?? (typeof o.variant === 'string' && o.variant !== name ? builtin(o.variant, o, parsed, ev) : null);
   if (known) return known;
   if (TASKDESK_TOOLS[name]) return taskdeskDraft(name, o);
   return byShape(name, o, ev);
+}
+
+/** A tool that only carries another one: the connector gateway's `call_tool` ({server, tool, arguments}) and a model's
+ *  `use_tool` ({tool_name, tool_input}). The step is the inner tool. */
+function wrapped(name: string, o: Record<string, unknown>): { name: string; input: unknown } | null {
+  const gate = splitMcp(name);
+  if (gate && /^connectors?$/i.test(gate.server) && gate.tool === 'call_tool') {
+    const server = str(o.server);
+    const tool = str(o.tool);
+    if (!server) return null;
+    return { name: tool ? `mcp__${server}__${tool}` : `mcp__${server}__`, input: isObj(o.arguments) ? o.arguments : {} }; // i18n-ignore: a tool id, never shown
+  }
+  if (name === 'use_tool' || o.variant === 'UseTool') {
+    const inner = str(o.tool_name) || str(o.name);
+    if (inner && inner !== name) return { name: inner, input: isObj(o.tool_input) ? o.tool_input : isObj(o.input) ? o.input : {} };
+  }
+  return null;
 }
 
 /** Claude Code's own tools (and the names the other engines map theirs to). */
@@ -285,10 +317,17 @@ function builtin(name: string, o: Record<string, unknown>, parsed: Record<string
     case 'exec_command':
       return commandDraft(o);
     case 'BashOutput':
+    case 'TaskOutput':
+    case 'get_command_or_subagent_output':
       return { act: 'command', key: 'Read the output of a command' };
     case 'KillShell':
     case 'KillBash':
+    case 'TaskStop':
       return { act: 'command', key: 'Stopped a command' };
+    case 'SendMessage': {
+      const d = sfield(o, 'summary');
+      return d ? { act: 'agent', key: 'Messaged a subagent: {what}', vars: { what: v(d) } } : { act: 'agent', key: 'Messaged a subagent' };
+    }
     case 'Read':
     case 'NotebookRead': {
       const f = file();
@@ -334,6 +373,7 @@ function builtin(name: string, o: Record<string, unknown>, parsed: Record<string
       return c ? { act: 'skill', key: 'Ran /{name}', vars: { name: v(c, 40) } } : { act: 'skill', key: 'Used a skill' };
     }
     case 'TodoWrite':
+    case 'todo_write':
     case 'TaskUpdate':
       return { act: 'plan', key: 'Updated the plan' };
     case 'TaskCreate': {
@@ -358,7 +398,7 @@ function commandDraft(o: Record<string, unknown>, onComputer = false): Draft {
   const raw = sfield(o, 'command', 'CommandLine', 'cmd', 'script');
   const core = raw ? shellCore(raw) : '';
   if (!core) return { act: 'command', key: 'Ran a command' };
-  const multi = codeLines(shellUnwrap(raw)).length > 1;
+  const multi = workLines(raw).length > 1;
   const shown = v(core, 100);
   return { act: 'command', key: onComputer ? 'Ran {command} on the computer' : 'Ran {command}', vars: { command: multi && !shown.endsWith('…') ? `${shown} …` : shown } };
 }
@@ -401,7 +441,9 @@ function byShape(name: string, o: Record<string, unknown>, ev: ToolLike): Draft 
     return { act: 'read', key: 'Read {file}', vars: { file: v(baseName(path)) } };
   }
   const words = cap(humanize(name)) || 'Tool';
-  const detail = detailOf(o) || (ev.summary && !/^[[{]/.test(ev.summary.trim()) && one(ev.summary) !== name ? one(ev.summary) : '');
+  const summary = ev.summary ? one(ev.summary) : '';
+  const rawId = (t: string) => !!name && (t === name || t.split(/[\s:]+/).includes(name));
+  const detail = one(detailOf(o)) || (summary && !/^[[{]/.test(summary) && !rawId(summary) ? summary : '');
   return detail && detail.toLowerCase() !== words.toLowerCase()
     ? { act: 'tool', key: '{what}: {detail}', vars: { what: v(words, 40), detail: v(detail, 70) } }
     : { act: 'tool', key: '{what}', vars: { what: v(words, 60) } };
@@ -409,17 +451,23 @@ function byShape(name: string, o: Record<string, unknown>, ev: ToolLike): Draft 
 
 /** The one field that says what a tool call is about (for a label's tail). */
 function detailOf(o: Record<string, unknown>): string {
-  return sfield(o, 'description', 'title', 'subject', 'name', 'query', 'text', 'prompt', 'summary', 'toolSummary', 'message', 'id');
+  return sfield(o, 'description', 'title', 'subject', 'name', 'query', 'text', 'prompt', 'summary', 'toolSummary', 'message', 'action', 'id');
 }
 
 // ---- MCP ----
 
 function mcpDraft(server: string, tool: string, o: Record<string, unknown>): Draft {
+  // No tool named (a gateway call that only names its server): the integration alone.
+  if (!tool) {
+    if (server === 'taskdesk') return { act: 'tool', key: 'Used {server}', vars: { server: 'Taskdesk' }, icon: 'sparkle' };
+    if (COMPUTER_SERVER.test(server)) return { act: 'computer', key: 'Used the computer', source: prettyServer(server) };
+    if (BROWSER_SERVER.test(server)) return { act: 'browser', key: 'Opened a page', source: prettyServer(server) };
+  }
   if (server === 'taskdesk') return taskdeskDraft(tool, o);
   if (COMPUTER_SERVER.test(server)) return computerDraft(tool, o, prettyServer(server));
   if (BROWSER_SERVER.test(server) || /browser|chrome|playwright|puppeteer/i.test(server)) return browserDraft(tool, o, prettyServer(server));
   const source = prettyServer(server);
-  const what = humanize(tool, server);
+  const what = tool ? humanize(tool, server) : '';
   if (!what) return { act: 'tool', key: 'Used {server}', vars: { server: source }, source };
   return { act: 'tool', key: 'Used {server}: {what}', vars: { server: source, what: v(what, 60) }, source };
 }
@@ -447,9 +495,12 @@ function keyOf(o: Record<string, unknown>): string {
 }
 
 function browserDraft(tool: string, o: Record<string, unknown>, source: string, act: 'browser' | 'computer' = 'browser'): Draft {
-  const t = tool.toLowerCase().replace(/^browser_/, '').replace(/^(?:tabs?_)/, (m) => m);
+  const t = tool.toLowerCase().replace(/^browser_/, '').replace(/^mac_/, '').replace(/_mcp$/, '');
   const base = { act, source } as const;
   const where = act === 'browser';
+  // One tool for every action ({action: "left_click" | "type" | "screenshot" | …}): the action is the step.
+  const action = sfield(o, 'action').toLowerCase();
+  if (t === 'computer' && action && action !== 'computer' && /^[a-z_]+$/.test(action)) return browserDraft(action === 'left_click_drag' ? 'drag' : action === 'mouse_move' ? 'hover' : action, o, source, act);
   if (/^(?:navigate(?:_page|_to)?|goto|go_to|open(?:_url|_page)?|new_page|new_tab|tabs_create|visit)$/.test(t)) {
     const kind = sfield(o, 'type', 'direction', 'action').toLowerCase();
     if (kind === 'back') return { ...base, key: 'Went back' };
@@ -461,7 +512,7 @@ function browserDraft(tool: string, o: Record<string, unknown>, source: string, 
   if (/^(?:go_?back|back)$/.test(t)) return { ...base, key: 'Went back' };
   if (/^(?:go_?forward|forward)$/.test(t)) return { ...base, key: 'Went forward' };
   if (/^(?:reload|refresh)(?:_page)?$/.test(t)) return { ...base, key: 'Reloaded the page' };
-  if (/(?:^|_)(?:click|double_click|right_click|left_click|tap|press_element)$/.test(t) || t === 'click') {
+  if (/(?:^|_)(?:click|double_click|right_click|left_click|middle_click|triple_click|tap|press_element)$/.test(t) || t === 'click') {
     const target = targetOf(o);
     if (target) return { ...base, key: 'Clicked “{target}”', vars: { target: v(target, 60) } };
     const app = appOf(o);
@@ -474,7 +525,7 @@ function browserDraft(tool: string, o: Record<string, unknown>, source: string, 
     return { ...base, key: where ? 'Typed in the page' : 'Typed in a window' };
   }
   if (/^(?:press_key|press|hotkey|key|keypress|key_press|send_keys)$/.test(t)) {
-    const k = keyOf(o);
+    const k = keyOf(o) || (t === 'key' ? sfield(o, 'text') : '');
     return k ? { ...base, key: 'Pressed {key}', vars: { key: v(k, 30) } } : { ...base, key: 'Pressed {key}', vars: { key: '…' } };
   }
   if (/(?:screenshot|zoom|capture)/.test(t)) return { ...base, key: 'Took a screenshot' };
@@ -493,13 +544,16 @@ function browserDraft(tool: string, o: Record<string, unknown>, source: string, 
   if (/^(?:close_page|close_tab|tabs_close)$/.test(t)) return { ...base, key: 'Closed a tab' };
   if (/^(?:resize(?:_page|_window)?|set_viewport)$/.test(t)) return { ...base, key: 'Resized the page' };
   if (/(?:upload_file|set_input_files|file_upload)/.test(t)) {
-    const f = sfield(o, 'file_path', 'path', 'paths', 'files', 'file');
+    const fv = field(o, 'file_path', 'path', 'paths', 'files', 'file', 'file_paths');
+    const f = Array.isArray(fv) ? str(fv.find((x) => typeof x === 'string')) : str(fv);
     return f ? { ...base, key: 'Uploaded {file}', vars: { file: v(baseName(f), 50) } } : { ...base, key: 'Uploaded {file}', vars: { file: '…' } };
   }
   if (/dialog/.test(t)) return { ...base, key: 'Answered a dialog' };
   if (/console/.test(t)) return { ...base, key: 'Read the console' };
   if (/network/.test(t)) return { ...base, key: 'Read network requests' };
-  return { ...base, key: where ? 'Used the browser: {what}' : 'Used the computer: {what}', vars: { what: v(humanize(tool) || tool, 50) } };
+  const what = v(humanize(tool.replace(/_mcp$/i, '')) || tool, 50);
+  if (!what) return where ? { ...base, key: 'Opened a page' } : { ...base, key: 'Used the computer' };
+  return { ...base, key: where ? 'Used the browser: {what}' : 'Used the computer: {what}', vars: { what } };
 }
 
 /** cua_mac / computer use: the browser rules (click, type, keys, screenshots) on windows, plus apps and run_steps. */
@@ -510,7 +564,7 @@ function computerDraft(tool: string, o: Record<string, unknown>, source: string,
     const steps = (Array.isArray(o.steps) ? o.steps : []).filter(isObj);
     if (steps.length < 2 && (!steps.length || depth > 1)) return { ...base, key: 'Used the computer' };
     if (depth > 1) return { ...base, key: 'Did {n} steps on the computer', vars: { n: String(steps.length) } };
-    const parts = steps.map((s) => computerDraft(str(s.tool) || str(s.name) || str(s.action), isObj(s.args) ? s.args : isObj(s.input) ? s.input : s, source, depth + 1));
+    const parts = steps.map((s) => computerDraft(stepTool(s), stepInput(s), source, depth + 1));
     // The step that says most: the first click or typing on a named element, else the first step.
     const main = parts.find((p) => p.vars?.target) ?? parts.find((p) => /^(?:Clicked|Typed|Opened|Pressed)/.test(p.key)) ?? parts[0];
     if (steps.length === 1) return main;
@@ -597,8 +651,21 @@ export function emptyArg(val: unknown): boolean {
   return false;
 }
 
-const stepTool = (s: Record<string, unknown>) => str(s.tool) || str(s.action) || (isObj(s.args) || isObj(s.input) || isObj(s.arguments) ? str(s.name) : '');
-const stepInput = (s: Record<string, unknown>) => (isObj(s.args) ? s.args : isObj(s.input) ? s.input : isObj(s.arguments) ? s.arguments : s);
+/** A step written as its tool's name holding its arguments ({ click: { element_token } }): that one key. */
+const soleKey = (s: Record<string, unknown>) => {
+  const keys = Object.keys(s);
+  return keys.length === 1 && /^[a-z][a-z_]*$/i.test(keys[0]) && (isObj(s[keys[0]]) || s[keys[0]] === null) ? keys[0] : '';
+};
+function stepTool(s: Record<string, unknown>): string {
+  return str(s.tool) || str(s.action) || (isObj(s.args) || isObj(s.input) || isObj(s.arguments) ? str(s.name) : '') || soleKey(s);
+}
+function stepInput(s: Record<string, unknown>): Record<string, unknown> {
+  if (isObj(s.args)) return s.args;
+  if (isObj(s.input)) return s.input;
+  if (isObj(s.arguments)) return s.arguments;
+  const k = !str(s.tool) && !str(s.action) ? soleKey(s) : '';
+  return k ? ((s[k] as Record<string, unknown> | null) ?? {}) : s;
+}
 
 /** A list of steps, each `{tool, args}` (cua_mac's run_steps, batch tools). */
 export function isStepList(val: unknown): val is Record<string, unknown>[] {

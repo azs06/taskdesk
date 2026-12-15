@@ -46,9 +46,15 @@ export type ChatItem = Item | TurnItem;
 
 /** What the turn fold reads of an item. */
 export function foldRowOf(it: Item): FoldRow {
-  if (it.type === 'tools') return { id: it.id, kind: 'tools', at: it.tools[0]?.at, end: it.tools[it.tools.length - 1]?.at };
-  const e = it.ev as ChatEvent & { by?: string; act?: string; queued?: boolean; cardQ?: unknown };
-  return { id: e.id, kind: e.kind, at: e.at, by: e.by, act: e.kind === 'activity' ? e.act : undefined, queued: !!e.queued, cardQ: !!e.cardQ };
+  if (it.type === 'tools') {
+    // The agent's calls give the group's time; a group of only commands the person ran from a card is theirs.
+    const calls = it.tools.filter((t) => t.kind === 'tool');
+    if (!calls.length) return { id: it.id, kind: 'tools', at: it.tools[0]?.at, end: it.tools[it.tools.length - 1]?.at, by: 'you' };
+    return { id: it.id, kind: 'tools', at: calls[0].at, end: calls[calls.length - 1].at };
+  }
+  const e = it.ev as ChatEvent & { by?: string; act?: string; text?: string; queued?: boolean; cardQ?: unknown };
+  const activity = e.kind === 'activity';
+  return { id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : undefined, ...(activity && e.act === 'stop' ? { text: e.text } : {}), queued: !!e.queued, cardQ: !!e.cardQ };
 }
 
 /** The chat's items in the person's "Steps in the chat" mode: finished turns folded, or steps left out. */

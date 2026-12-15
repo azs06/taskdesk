@@ -27,8 +27,9 @@ export function chatStepsMode(saved: unknown, developer: boolean | undefined | n
 }
 
 /** What the fold reads of a chat row: its kind (`tools` for a group of tool calls), when it happened (for a group:
- *  its first call, `end` its last), and for messages who sent them. */
-export type FoldRow = { id: string; kind: string; at?: number; end?: number; by?: string; act?: string; queued?: boolean; cardQ?: boolean };
+ *  the agent's first call, `end` its last; `by: "you"` when the group holds only commands the person ran from a card),
+ *  for messages who sent them, and for an activity row its act and text. */
+export type FoldRow = { id: string; kind: string; at?: number; end?: number; by?: string; act?: string; text?: string; queued?: boolean; cardQ?: boolean };
 
 /** One row of what the chat shows: a row of the input (its index) or a fold holding some of them. */
 export type FoldOut = { type: 'row'; i: number } | { type: 'fold'; id: string; rows: number[]; ms: number | null; stopped: boolean };
@@ -37,10 +38,45 @@ const STEP_KINDS = new Set(['tool', 'command', 'tools', 'orchestrator']);
 const CARD_KINDS = new Set(['ask', 'done', 'stack']);
 /** A row that is a step: hidden by Hide steps, folded by Fold. */
 export const isStep = (r: FoldRow) => STEP_KINDS.has(r.kind);
+/** A grey line Hide steps leaves out too: the context compaction ("368k → 44k tokens"). */
+const quietOut = (r: FoldRow) => isStep(r) || r.kind === 'compact';
 const startsTurn = (r: FoldRow) => r.kind === 'user' && r.by !== 'orchestrator' && !r.queued && !r.cardQ;
-const isStop = (r: FoldRow) => r.kind === 'activity' && r.act === 'stop';
-const folds = (r: FoldRow) => isStep(r) || r.kind === 'status' || isStop(r);
+/** "Sent now: the current step was stopped": a queued message went in at once; the turn goes on, nobody stopped it. */
+const isSentNow = (r: FoldRow) => r.kind === 'activity' && r.act === 'stop' && (r.text ?? '').startsWith('Sent now');
+/** The person (or another task's agent) stopped the turn. */
+const isStop = (r: FoldRow) => r.kind === 'activity' && r.act === 'stop' && !isSentNow(r);
+const folds = (r: FoldRow) => isStep(r) || r.kind === 'status' || isStop(r) || isSentNow(r);
 const lastAt = (r: FoldRow) => r.end ?? r.at ?? 0;
+/** A row of the agent's work, for the turn's time: not the person's own commands, not Taskdesk's status lines (a
+ *  usage limit, a folder choice) or activity rows (a reminder, a rename, a reply hours later), not messages. A Stop
+ *  counts: the turn ended there. */
+const works = (r: FoldRow) => r.kind !== 'user' && r.kind !== 'status' && r.kind !== 'command' && !(r.kind === 'activity' && !isStop(r)) && !(r.kind === 'tools' && r.by === 'you');
+
+/**
+ * How long the agent worked in a turn (its rows `idx`, starting at `start`): from the message to the agent's last work.
+ * Time it waited on the person does not count: a question on a card (asked while the agent waited at the card) starts
+ * the clock again from the agent's last work before it; a turn whose message came while the last one still ran starts
+ * when that one ended.
+ */
+function workTime(rows: FoldRow[], idx: number[], start: number): number | null {
+  if (!(start > 0)) return null;
+  let total = 0;
+  let from = start;
+  let to = start;
+  for (const i of idx.slice(1)) {
+    const r = rows[i];
+    // A question on a card: the agent had stopped at the card and works again from here.
+    if (r.kind === 'user' && r.cardQ && (r.at ?? 0) > to) {
+      total += to - from;
+      from = to = r.at!;
+    }
+    if (!works(r)) continue;
+    const t = lastAt(r);
+    if (t > to) to = t;
+  }
+  total += to - from;
+  return total >= 0 ? total : null;
+}
 
 /**
  * The chat's rows in `mode`. `live`: the agent works now; `liveSince`: when its turn started (task.turnStartedAt):
@@ -62,29 +98,36 @@ export function foldTurns(rows: FoldRow[], o: { mode: ChatSteps; live?: boolean;
   if (from < rows.length) turns.push([from, rows.length]);
   const out: FoldOut[] = [];
   const one = (i: number) => out.push({ type: 'row', i });
+  let lastEnd = 0;
   turns.forEach(([a, b], t) => {
     const idx = Array.from({ length: b - a }, (_, k) => a + k);
     const running = o.live && (t === turns.length - 1 || (o.liveSince != null && idx.some((i) => lastAt(rows[i]) >= o.liveSince!)));
     // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
-    if (running) return idx.forEach((i) => (o.mode === 'hide' && isStep(rows[i]) ? null : one(i)));
-    // The final answer: the last agent text with no card (it is the answer then) and no Stop after it.
+    if (running) return idx.forEach((i) => (o.mode === 'hide' && quietOut(rows[i]) ? null : one(i)));
+    // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
+    // keeps the last text before a Stop: it shows no fold line where the text could open again.
     let final = -1;
     for (const i of idx) {
       if (rows[i].kind === 'assistant') final = i;
-      else if (CARD_KINDS.has(rows[i].kind) || isStop(rows[i])) final = -1;
+      else if (CARD_KINDS.has(rows[i].kind) || (isStop(rows[i]) && o.mode !== 'hide')) final = -1;
     }
+    const startAt = Math.max(rows[a].at ?? 0, rows[a].kind === 'user' ? lastEnd : 0);
+    for (const i of idx) if (works(rows[i])) lastEnd = Math.max(lastEnd, lastAt(rows[i]));
     const held = idx.filter((i) => folds(rows[i]) || (rows[i].kind === 'assistant' && i !== final));
     // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows such
     // as "You stopped the agent"); no steps, no texts on the way, no fold line.
-    if (o.mode === 'hide') return idx.forEach((i) => (held.includes(i) && !isStop(rows[i]) ? null : one(i)));
-    if (!held.some((i) => isStep(rows[i]) || isStop(rows[i]))) return idx.forEach(one);
-    const start = rows[a].at ?? 0;
-    const end = Math.max(...idx.map((i) => lastAt(rows[i])));
-    const ms = start > 0 && end >= start ? end - start : null;
+    if (o.mode === 'hide') {
+      const hidden = new Set(held);
+      return idx.forEach((i) => ((hidden.has(i) && !isStop(rows[i])) || rows[i].kind === 'compact' ? null : one(i)));
+    }
+    // Nothing of the agent's to fold (no step of its own, no Stop; a command the person ran is theirs): as it is.
+    if (!held.some((i) => (isStep(rows[i]) && works(rows[i])) || isStop(rows[i]))) return idx.forEach(one);
+    const ms = workTime(rows, idx, startAt);
     const stopped = held.some((i) => isStop(rows[i]));
+    const heldSet = new Set(held);
     for (const i of idx) {
       if (i === held[0]) out.push({ type: 'fold', id: `fold-${rows[i].id}`, rows: held, ms, stopped });
-      else if (!held.includes(i)) one(i);
+      else if (!heldSet.has(i)) one(i);
     }
   });
   return out;
