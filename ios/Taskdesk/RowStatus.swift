@@ -113,7 +113,7 @@ extension TaskItem {
     var rowText: String {
         switch RowStatus.word(rowInput) {
         case .room: return tr("Waiting for room")
-        case .now: return now?.text ?? tr("Working")
+        case .now: return now?.shown() ?? tr("Working")
         case .passkey: return tr("Passkey")
         case .back: return remindAt.map { tr("Back {when}", ["when": RemindTime.text($0)]) } ?? tr("Later")
         case .later: return tr("Later")

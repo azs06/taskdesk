@@ -85,6 +85,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var doneTodos: [DoneTodo]?
     /// While the agent works: what it does right now (server/now.ts), e.g. "Running the tests", step 4 of 6.
     var now: NowLine?
+    /// The agent's step list in work order (server/store.ts syncPlan; nil: none, or an older server).
+    var plan: [PlanItem]?
     /// A priority task (server: `priority`, ms epoch): pinned on top of its list, an amber ⚡, its cards push as
     /// time-sensitive. `until`: when it ends by itself, nil = until the person turns it off.
     var priority: Priority?
@@ -131,10 +133,20 @@ struct TaskItem: Codable, Identifiable, Equatable {
     struct PlaceWait: Codable, Equatable { var since: Double; var reason: String }
     struct OpenTodo: Codable, Equatable { var i: Int; var text: String; var due: String?; var remind: [Int]?; var group: String?; var agentTask: String? }
     struct DoneTodo: Codable, Equatable { var i: Int; var text: String; var at: Double }
+    /// `text` in English; a step's line also has its label `key` with `vars` (+ `sub`), shown in the app's language.
     struct NowLine: Codable, Equatable {
         var text: String; var step: Int?; var of: Int?
-        /// "step 4 of 6", nil without a plan.
-        var stepText: String? { if let step, let of, of > 0 { return "step \(step) of \(of)" }; return nil }
+        var key: String?; var vars: [String: String]?; var sub: ChatEvent.LabelPart?
+        /// "Step 4 of 6", nil without a plan.
+        var stepText: String? { if let step, let of, of > 0 { return tr("Step {n} of {of}", ["n": step, "of": of]) }; return nil }
+        /// The line in the app's language (web api.ts nowText): a step's key with its vars, else the text (a plan
+        /// step's words are the agent's own).
+        func shown(_ t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {
+            guard let key else { return text }
+            var v: [String: Any] = vars ?? [:]
+            if let sub { v["sub"] = t(sub.key, sub.vars ?? [:]) }
+            return t(key, v)
+        }
     }
 
     struct RemindThen: Codable, Equatable { var reply: String; var askId: String? }
@@ -513,13 +525,16 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     /// An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server.
     var whoKey: String?
     var whoVars: [String: String]?
+    /// A page the agent opened (act "page") or a visual it made (act "widget", its title in `title` below): its
+    /// address, a visual's page in the task's preview (`/preview/…`) (LinkCard.swift).
+    var url: String?
     /// A compaction of the session (kind "compact", server/runner.ts): the summary the agent keeps from now on, the
     /// size before and after it, and whether the person asked for it ("manual") or Claude Code compacted by itself.
     var before: Int?
     var after: Int?
     var trigger: String?
     /// The step list's tools (TaskCreate, TaskUpdate, TodoWrite) keep their input and result (server/mobile.ts
-    /// slimEvents), so the phone builds the same steps as the web (Plan.swift).
+    /// slimEvents) for older apps; this one shows Task.plan.
     var args: String?
     var result: String?
     /// Tool events: the one item model the server sets (web/toolitem.ts): `act` (above, shared with activity rows),
@@ -550,6 +565,10 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var running: Bool?
     var added: Int?
     var removed: Int?
+    /// A subagent's step: its progress (StepSub.swift, web/stepsub.ts).
+    var sub: StepSub?
+    /// The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat.
+    var quiet: Bool?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
     /// A part of a note (web/noteitem.ts NotePart): its key, vars and subs.
     struct NotePart: Codable, Equatable { var key: String; var vars: [String: String]? = nil; var subs: [String: NotePart]? = nil }
@@ -562,7 +581,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         var label: RowLabel?
         struct RowLabel: Codable, Equatable { var key: String; var vars: [String: String]?; var sub: LabelPart? }
     }
-    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards. `closed` says why it closed.
+    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards (a visual's title too,
+    /// LinkCard.swift). `closed` says why it closed.
     var title: String?
     var cards: [StackCard]?
     struct TaskRef: Codable, Equatable { var id: String; var title: String }

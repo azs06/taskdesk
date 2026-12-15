@@ -71,3 +71,14 @@ test('slimEvents: the phone gets the model, short args, the command and the outp
   assert.equal(c.args, JSON.stringify({ subject: 'A' }), 'the step list keeps its input');
   assert.equal(c.kv, undefined);
 });
+
+test('slimEvents: a visual comes without its HTML (the phones open its page), a page card whole', () => {
+  const evs = [
+    { id: 'w', at: 1, kind: 'activity', act: 'widget', text: 'Made a visual: Plan', title: 'Plan', html: '<p>x</p>'.repeat(5000), url: '/preview/t/w' },
+    { id: 'p', at: 2, kind: 'activity', act: 'page', text: 'Opened a page', url: 'https://example.com', label: 'Docs' },
+  ] as unknown as ChatEvent[];
+  const [w, p] = slimEvents(evs) as Record<string, unknown>[];
+  assert.equal(w.html, undefined);
+  assert.deepEqual([w.title, w.url, w.act], ['Plan', '/preview/t/w', 'widget']);
+  assert.deepEqual(p, evs[1]);
+});

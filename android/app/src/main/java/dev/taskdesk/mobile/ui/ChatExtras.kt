@@ -259,8 +259,8 @@ fun WorkingLine(
         Text(
             when {
                 wait != null -> if (wait.reason.isBlank()) tr("Waiting for room") else tr("Waiting for room: {reason}", "reason" to wait.reason)
-                now != null && step != null && of != null && of > 0 -> now.text + " · " + tr("step {step} of {of}", "step" to step, "of" to of)
-                now != null -> now.text
+                now != null && step != null && of != null && of > 0 -> now.shown() + " · " + tr("step {step} of {of}", "step" to step, "of" to of)
+                now != null -> now.shown()
                 else -> tr("Working…")
             },
             style = MaterialTheme.typography.bodySmall,

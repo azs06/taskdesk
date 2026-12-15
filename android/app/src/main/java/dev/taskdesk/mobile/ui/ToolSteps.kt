@@ -10,6 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +57,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import dev.taskdesk.mobile.I18n
+import dev.taskdesk.mobile.StepSub
 import dev.taskdesk.mobile.ToolGroups
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.tr
@@ -87,6 +95,20 @@ private fun Modifier.live(on: Boolean): Modifier {
     return this.alpha(a)
 }
 
+/** A subagent's progress after its step's label; its time goes on each second while it runs. */
+@Composable
+private fun SubMeta(sub: StepSub) {
+    var now by remember { mutableStateOf(System.currentTimeMillis().toDouble()) }
+    if (sub.status == "running") LaunchedEffect(sub) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis().toDouble()
+        }
+    }
+    val text = StepSub.meta(sub, now) { k, v -> tr(k, *v.toList().toTypedArray()) }
+    if (text.isNotEmpty()) Text(text, style = MaterialTheme.typography.labelSmall, color = LocalPalette.current.inkFaint, maxLines = 1, softWrap = false)
+}
+
 /** One step: closed, its icon and label; tap to see its arguments, command and output. */
 @Composable
 fun ToolStepRow(e: ChatEvent, live: Boolean = false) {
@@ -102,6 +124,7 @@ fun ToolStepRow(e: ChatEvent, live: Boolean = false) {
             Icon(if (e.kind == "orchestrator") Glyphs.Repeat else toolIcon(if (e.kind == "command") "terminal" else e.icon), contentDescription = null, tint = if (failed) p.danger else p.inkFaint, modifier = Modifier.size(14.dp))
             Text(text, style = MaterialTheme.typography.bodyLarge, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).live(live && ToolGroups.running(e)))
             DiffStat(e.added ?: 0, e.removed ?: 0)
+            e.sub?.let { SubMeta(it) }
             if (failed) Dot(DotTone.bad, PartSize.sm, label = tr("A step failed"))
         }
         if (open && e.kind == "orchestrator") OrchestratorDetail(e, Modifier.padding(start = 20.dp))
@@ -142,6 +165,16 @@ private fun OrchestratorDetail(e: ChatEvent, modifier: Modifier) {
 @Composable
 private fun StepDetail(e: ChatEvent, modifier: Modifier) {
     val p = LocalPalette.current
+    if (e.act == "think") {
+        // The agent's thinking: its text as written, no arguments (web/toolitem.ts THINKING_TOOL).
+        SelectionContainer(modifier) {
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                Box(Modifier.width(2.dp).fillMaxHeight().background(p.line))
+                Text(e.result?.takeIf { it.isNotEmpty() } ?: tr("(no output)"), style = MaterialTheme.typography.bodyMedium, color = p.inkMuted, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+        return
+    }
     val block = Modifier.fillMaxWidth().background(p.surfaceStrong.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(8.dp)
     SelectionContainer(modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -151,6 +184,11 @@ private fun StepDetail(e: ChatEvent, modifier: Modifier) {
             }
             val cmd = if (e.kind == "command") e.command else e.cmd
             if (!cmd.isNullOrEmpty()) Text("$ $cmd", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = p.ink, modifier = block)
+            val summary = e.sub?.summary
+            if (!summary.isNullOrEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tr("Subagent result"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
+                Text(summary, style = MaterialTheme.typography.labelSmall, color = p.inkMuted)
+            }
             if (ToolGroups.running(e)) Text(tr("Running…"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
             else {
                 val out = (if (e.kind == "command") e.output else e.result)?.takeIf { it.isNotEmpty() } ?: tr("(no output)")

@@ -368,3 +368,27 @@ test('guardedPermission allows a checked call once, so the next one is asked (an
   // Only "always" offered: it is taken, the call is allowed.
   assert.deepEqual(await guardedPermission({ ...bash, options: [{ optionId: 'always', kind: 'allow_always' }] }, async () => null), { outcome: { outcome: 'selected', optionId: 'always' } });
 });
+
+test('edits carry their lines added and removed: from the diffs, else from the text they send', () => {
+  const write = toolEvent({ name: 'write_file', kind: 'edit', status: 'completed', rawInput: { Path: '/w/notes.md', Content: 'x\n' }, content: [{ type: 'diff', path: '/w/notes.md', newText: 'x\ny\n' }] });
+  assert.deepEqual([write?.added, write?.removed], [2, 0], 'the diff wins over Content');
+  const whole = toolEvent({ kind: 'edit', status: 'completed', locations: [{ path: '/w/a.ts' }], content: [{ type: 'diff', path: '/w/a.ts', oldText: 'a\nb\nc\nd\n', newText: 'A\nb\nc\nD\n' }] });
+  assert.deepEqual([whole?.added, whole?.removed], [2, 2], 'a whole file with two changed lines');
+  const agy = toolEvent({ name: 'edit_file', kind: 'edit', status: 'in_progress', locations: [{ path: '/w/a.ts' }], rawInput: { Target: 'x', Replacement: 'y\nz' } });
+  assert.deepEqual([agy?.added, agy?.removed], [2, 1]);
+  const grok = toolEvent({ kind: 'edit', status: 'completed', rawInput: { file_path: '/w/a.txt', old_string: 'hello', new_string: 'bye' } });
+  assert.deepEqual([grok?.added, grok?.removed], [1, 1]);
+  const none = toolEvent({ kind: 'edit', status: 'completed', locations: [{ path: '/w/a.txt' }] });
+  assert.deepEqual([none?.added, none?.removed], [undefined, undefined], 'nothing known: no counts');
+});
+
+test("agy's subagent is an Agent step, and its state comes after the step", () => {
+  const order: string[] = [];
+  const u = new Updates({ text: () => {}, tool: (id, ev) => order.push(`tool ${id} ${ev.name}`), context: () => {}, subagent: (id, info) => order.push(`sub ${id} ${info.status}`) });
+  u.on({ sessionUpdate: 'tool_call', toolCallId: 's1', name: 'invoke_subagent', status: 'in_progress', rawInput: { Role: 'Check the docs', Prompt: 'Read docs/', TypeName: 'research' } });
+  u.on({ sessionUpdate: 'tool_call_update', toolCallId: 's1', status: 'completed', rawOutput: { output: 'Found 3 pages' } });
+  assert.deepEqual(order, ['tool s1 Agent', 'sub s1 running', 'tool s1 Agent', 'sub s1 completed']);
+  const ev = toolEvent({ name: 'invoke_subagent', status: 'completed', rawInput: { Role: 'Check the docs', Prompt: 'Read docs/', TypeName: 'research' }, rawOutput: { output: 'ok' } });
+  assert.deepEqual(JSON.parse(ev!.input), { description: 'Check the docs', prompt: 'Read docs/', subagent_type: 'research' });
+  assert.equal(ev?.result, 'ok');
+});

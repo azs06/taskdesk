@@ -1,0 +1,294 @@
+{
+  "about": "The working line and the step list as the server sends them (Task.now: server/now.ts, web/toolitem.ts nowItem; Task.plan: server/store.ts syncPlan, web/plan.ts). `now`: each line in English and German (a step's key with its vars, else the text). `plan`: whether it shows, its head and each step's words. Run by web/workline.test.ts, ios TaskdeskTests/PlanTests.swift and android PlanRulesTest.kt. Regenerate only from the web code.",
+  "now": [
+    {
+      "name": "a shell command",
+      "now": {
+        "text": "Running pnpm test",
+        "key": "Running {command}",
+        "vars": {
+          "command": "pnpm test"
+        }
+      },
+      "en": "Running pnpm test",
+      "de": "Führt pnpm test aus"
+    },
+    {
+      "name": "a command without words",
+      "now": {
+        "text": "Running a command",
+        "key": "Running a command"
+      },
+      "en": "Running a command",
+      "de": "Führt einen Befehl aus"
+    },
+    {
+      "name": "a file read",
+      "now": {
+        "text": "Reading notes.md",
+        "key": "Reading {file}",
+        "vars": {
+          "file": "notes.md"
+        }
+      },
+      "en": "Reading notes.md",
+      "de": "Liest notes.md"
+    },
+    {
+      "name": "an edit",
+      "now": {
+        "text": "Editing Chat.tsx",
+        "key": "Editing {file}",
+        "vars": {
+          "file": "Chat.tsx"
+        }
+      },
+      "en": "Editing Chat.tsx",
+      "de": "Bearbeitet Chat.tsx"
+    },
+    {
+      "name": "a new file",
+      "now": {
+        "text": "Creating README.md",
+        "key": "Creating {file}",
+        "vars": {
+          "file": "README.md"
+        }
+      },
+      "en": "Creating README.md",
+      "de": "Erstellt README.md"
+    },
+    {
+      "name": "a search",
+      "now": {
+        "text": "Searching “nowOf”",
+        "key": "Searching “{query}”",
+        "vars": {
+          "query": "nowOf"
+        }
+      },
+      "en": "Searching “nowOf”",
+      "de": "Sucht „nowOf“"
+    },
+    {
+      "name": "a web search",
+      "now": {
+        "text": "Searching the web for “node 22 release”",
+        "key": "Searching the web for “{query}”",
+        "vars": {
+          "query": "node 22 release"
+        }
+      },
+      "en": "Searching the web for “node 22 release”",
+      "de": "Sucht im Web nach „node 22 release“"
+    },
+    {
+      "name": "a page opened",
+      "now": {
+        "text": "Opening example.com",
+        "key": "Opening {host}",
+        "vars": {
+          "host": "example.com"
+        }
+      },
+      "en": "Opening example.com",
+      "de": "Öffnet example.com"
+    },
+    {
+      "name": "a subagent",
+      "now": {
+        "text": "Running a subagent: Check the tests",
+        "key": "Running a subagent: {what}",
+        "vars": {
+          "what": "Check the tests"
+        }
+      },
+      "en": "Running a subagent: Check the tests",
+      "de": "Führt einen Subagenten aus: Check the tests"
+    },
+    {
+      "name": "an integration",
+      "now": {
+        "text": "Using Linear: list issues",
+        "key": "Using {server}: {what}",
+        "vars": {
+          "server": "Linear",
+          "what": "list issues"
+        }
+      },
+      "en": "Using Linear: list issues",
+      "de": "Nutzt Linear: list issues"
+    },
+    {
+      "name": "a step with its own words",
+      "now": {
+        "text": "Saved a memory",
+        "key": "Saved a memory"
+      },
+      "en": "Saved a memory",
+      "de": "Erinnerung gespeichert"
+    },
+    {
+      "name": "a plan step: the agent's words",
+      "now": {
+        "text": "Writing the README",
+        "step": 2,
+        "of": 3
+      },
+      "en": "Writing the README",
+      "de": "Writing the README"
+    },
+    {
+      "name": "an older server: text only",
+      "now": {
+        "text": "Running the tests"
+      },
+      "en": "Running the tests",
+      "de": "Running the tests"
+    }
+  ],
+  "plan": [
+    {
+      "name": "none",
+      "plan": null,
+      "show": false,
+      "head": null,
+      "text": []
+    },
+    {
+      "name": "one step: not shown",
+      "plan": [
+        {
+          "id": "1",
+          "content": "Write calc.py",
+          "status": "in_progress",
+          "activeForm": "Writing calc.py"
+        }
+      ],
+      "show": false,
+      "head": {
+        "done": 0,
+        "of": 1,
+        "index": 0
+      },
+      "text": [
+        "Writing calc.py"
+      ]
+    },
+    {
+      "name": "one done, one running, one open",
+      "plan": [
+        {
+          "id": "1",
+          "content": "Write calc.py",
+          "status": "completed",
+          "activeForm": "Writing calc.py"
+        },
+        {
+          "id": "2",
+          "content": "Write README",
+          "status": "in_progress",
+          "activeForm": "Writing the README"
+        },
+        {
+          "id": "3",
+          "content": "Add .gitignore",
+          "status": "pending"
+        }
+      ],
+      "show": true,
+      "head": {
+        "done": 1,
+        "of": 3,
+        "index": 1
+      },
+      "text": [
+        "Write calc.py",
+        "Writing the README",
+        "Add .gitignore"
+      ]
+    },
+    {
+      "name": "nothing taken up yet",
+      "plan": [
+        {
+          "id": "1",
+          "content": "A",
+          "status": "pending"
+        },
+        {
+          "id": "2",
+          "content": "B",
+          "status": "pending"
+        }
+      ],
+      "show": true,
+      "head": {
+        "done": 0,
+        "of": 2,
+        "index": 0
+      },
+      "text": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "name": "all done",
+      "plan": [
+        {
+          "id": "1",
+          "content": "A",
+          "status": "completed"
+        },
+        {
+          "id": "2",
+          "content": "B",
+          "status": "completed"
+        }
+      ],
+      "show": true,
+      "head": {
+        "done": 2,
+        "of": 2,
+        "index": -1
+      },
+      "text": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "name": "two running: the newest",
+      "plan": [
+        {
+          "id": "1",
+          "content": "A",
+          "status": "in_progress",
+          "activeForm": "Doing A"
+        },
+        {
+          "id": "2",
+          "content": "B",
+          "status": "in_progress"
+        },
+        {
+          "id": "3",
+          "content": "C",
+          "status": "pending"
+        }
+      ],
+      "show": true,
+      "head": {
+        "done": 0,
+        "of": 3,
+        "index": 1
+      },
+      "text": [
+        "Doing A",
+        "B",
+        "C"
+      ]
+    }
+  ]
+}

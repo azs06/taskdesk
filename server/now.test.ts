@@ -14,7 +14,7 @@ process.env.TASKDESK_MOBILE = '0';
 process.env.TASKDESK_CLAUDE = path.join(dir, 'no-claude');
 
 const store = await import('./store.ts');
-const { nowOf, applyPlan, stepLabel, openTodosOf } = await import('./now.ts');
+const { nowOf, applyPlan, openTodosOf } = await import('./now.ts');
 const { withNote } = await import('./asks.ts');
 
 const tool = (name: string, input: unknown, result?: string) => ({ id: 'x', at: 0, kind: 'tool' as const, name, summary: '', input: JSON.stringify(input), result });
@@ -31,16 +31,23 @@ test('TaskCreate and TaskUpdate build the plan like the web PlanCard', () => {
   assert.deepEqual(nowOf(plan, null), { text: 'Doing two', step: 2, of: 2 });
 });
 
-test('without a plan the last step says what happens', () => {
-  assert.equal(nowOf(null, tool('Bash', { command: 'pnpm test', description: 'Run the tests' }))?.text, 'Run the tests');
-  assert.equal(stepLabel(tool('Edit', { file_path: '/a/web/Chat.tsx' })), 'Editing web/Chat.tsx');
+test('without a plan the last step says what happens, in present tense, with its key for the apps', () => {
+  assert.deepEqual(nowOf(null, tool('Bash', { command: 'cd /w && pnpm test', description: 'Run the tests' })), { text: 'Running pnpm test', key: 'Running {command}', vars: { command: 'pnpm test' } });
+  assert.deepEqual(nowOf(null, tool('Edit', { file_path: '/a/web/Chat.tsx', old_string: 'a', new_string: 'b' })), { text: 'Editing Chat.tsx', key: 'Editing {file}', vars: { file: 'Chat.tsx' } });
+  assert.equal(nowOf(null, tool('mcp__linear__create_issue', { title: 'x' }))?.key, 'Using {server}: {what}');
+  // A key without a present tense keeps its own words.
+  assert.deepEqual(nowOf(null, tool('mcp__taskdesk__memory_save', {})), { text: 'Saved a memory', key: 'Saved a memory' });
   assert.equal(nowOf(null, null), null);
+  // With a plan whose step is not taken up: the last step, and where the plan is.
+  const plan = applyPlan(null, tool('TodoWrite', { todos: [{ content: 'A', status: 'completed' }, { content: 'B', status: 'pending' }] }));
+  assert.deepEqual(nowOf(plan, tool('Read', { file_path: '/x/notes.md' })), { text: 'Reading notes.md', key: 'Reading {file}', vars: { file: 'notes.md' }, step: 2, of: 2 });
 });
 
 test('a connector tool names its connector as the chat does, also a claude.ai connector or a plugin', () => {
-  assert.equal(stepLabel(tool('mcp__browser-mac__navigate', {})), 'navigate (Browser)');
-  assert.equal(stepLabel(tool('mcp__claude_ai_Gmail__search_threads', {})), 'search threads (Gmail)');
-  assert.equal(stepLabel(tool('mcp__plugin_vercel-plugin_vercel__authenticate', {})), 'authenticate (Vercel)');
+  // The Now line comes from the step's item (web/toolitem.ts nowItem): a browser tool reads as what it does.
+  assert.equal(nowOf(null, tool('mcp__browser-mac__navigate', {}))?.text, 'Opening a page');
+  assert.equal(nowOf(null, tool('mcp__claude_ai_Gmail__search_threads', {}))?.text, 'Using Gmail: search threads');
+  assert.equal(nowOf(null, tool('mcp__plugin_vercel-plugin_vercel__authenticate', {}))?.text, 'Using Vercel: authenticate');
 });
 
 test('the store keeps Task.now while the agent works and drops it when it stops', () => {

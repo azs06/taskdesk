@@ -13,7 +13,7 @@ import { ariaKeys } from "./keys.ts";
 import { DatePick, TimePick } from "./DatePick.tsx";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { agoText } from "./ago.ts";
-import { api, type Issue, type IssueFields, type IssueGroup, type IssueList, type IssueStatus, type Task } from "./api.ts";
+import { api, nowText, type Issue, type IssueFields, type IssueGroup, type IssueList, type IssueStatus, type Task } from "./api.ts";
 import { fold, hasFolded } from "./find.ts";
 import { I } from "./icons.tsx";
 import { Badge, Button, Chip, Dot, Empty, IconButton, Segmented, Select, Kbd, SkeletonRows } from "./ui.tsx";
@@ -739,7 +739,7 @@ export function IssuesPage({ tasks, multi, onOpenTask, flash, onBack, side = fal
         {i.assignee === "agent" && t && i.status !== "done" && (
           <div className="is-card-now">
             <AgentState task={t} />
-            {t.now?.text && (t.busy || t.status === "working") && <span className="is-now">{serverText(t.now.text)}</span>}
+            {t.now?.text && (t.busy || t.status === "working") && <span className="is-now">{nowText(t.now)}</span>}
           </div>
         )}
         {((shows("labels") && i.labels.length > 0) || (shows("due") && i.due) || (shows("task") && i.card && taskOf(i.taskId)) || (shows("status") && i.status !== "backlog" && i.status !== "todo" && i.status !== "done" && i.assignee !== "agent")) && (
@@ -1725,7 +1725,7 @@ function Detail({
                 {tr("Agent chat")}
                 <AgentState task={task} />
               </div>
-              <p>{task.now?.text && (task.busy || task.status === "working") ? serverText(task.now.text) : serverText(task.title)}</p>
+              <p>{task.now?.text && (task.busy || task.status === "working") ? nowText(task.now) : serverText(task.title)}</p>
               <Button size="sm" onClick={() => onOpenTask(task)}>
                 {tr("Open the chat")}
               </Button>

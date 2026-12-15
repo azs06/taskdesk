@@ -17,7 +17,7 @@ import { isMine } from './team.ts';
 import { JobButtons, pausedTip } from './jobs.tsx';
 import { ArtifactsPanel } from './Artifacts.tsx';
 import { WorkPanel } from './WorkList.tsx';
-import { planOfList, showPlan } from './plan.ts';
+import { showPlan } from './plan.ts';
 import { StepsPanel } from './Steps.tsx';
 import { t, uiLocale, useT } from './i18n.ts';
 import { cronText } from './cron.ts';
@@ -544,7 +544,8 @@ export function JobsPanel({ task }: { task: Task }) {
 export function Panel({ task, events, info, onConnectors, onPreview, fullContext = false }: PanelProps) {
   const tr = useT();
   const outputs = useMemo(() => collectOutputs(events ?? []).reverse(), [events]);
-  const steps = useMemo(() => planOfList(events ?? []), [events]);
+  // The step list as the server keeps it (Task.plan, server/store.ts syncPlan).
+  const steps = task.plan ?? null;
   const linear = useLinear(task.id, events?.length ?? 0);
   const [filter, setFilter] = useState('all');
   const kinds = FILTERS.find((f) => f.id === filter)?.kinds ?? [];

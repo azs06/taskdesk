@@ -53,8 +53,6 @@ struct ChatDerived: Equatable {
     /// The messages a reply can quote (their long-press menu has Reply).
     var quotable: Set<String> = []
     var replyCount = 0
-    /// The agent's step list (Plan.swift).
-    var steps: [PlanItem]?
     /// The task's prompt as the first message while the server's chat has none of the person yet.
     var firstMessage: ChatEvent?
     /// This task's voice messages that the chat from Taskdesk does not show yet, by their chat event's id.
@@ -500,8 +498,8 @@ final class ChatModel: ObservableObject {
             if picks.contains(e.id), e.queued != true { continue }
             // A question on a card (CardQA.swift): the card shows it with its answer, not a bubble.
             if e.kind == "user", e.cardQ != nil, e.queued != true { continue }
-            // The step list's own tool calls: the steps line above the reply box shows them (Steps.swift).
-            if e.kind == "tool", Plan.tools.contains(e.name ?? "") { continue }
+            // The step list's own tool calls and tool loading (`quiet`): the steps line above the reply box shows the list.
+            if e.kind == "tool", e.quiet == true { continue }
             // Status lines and Taskdesk's messages in the person's place show as notes (NoteRow.swift), like on the web.
             guard !pinned.contains(e.id) else { continue }
             // Someone else's Bot takeover offer: not even folded (the activity row says what happened).
@@ -558,7 +556,6 @@ final class ChatModel: ObservableObject {
         out.rows = TurnFold.rows(rows, mode: ChatSteps(rawValue: store.me?.chatSteps ?? "") ?? .fold, live: Self.live(task), liveSince: task?.turnStartedAt)
 
         out.replyCount = events.filter { $0.kind == "user" && $0.by != "orchestrator" && $0.by != "system" }.count
-        out.steps = Plan.of(events)
         out.lastIsAssistant = events.last(where: { ["user", "ask", "done", "assistant"].contains($0.kind) })?.kind == "assistant"
         out.turnStarting = events.last(where: { ["user", "assistant", "ask", "done", "tool"].contains($0.kind) }).map { $0.kind == "user" } ?? true
         out.sentAfterCard = out.openCardId.map { CardFold.sentAfter(events, card: $0) } ?? 0

@@ -222,8 +222,11 @@ targets:
         buildPhase: resources
       - path: ../web/picker.cases.json  # elements picked in the preview, the same cases as web/picker.test.ts
         buildPhase: resources
-      - path: ../web/plan.cases.json  # the step list's cases (web/plan.test.ts)
+      - path: ../web/workline.cases.json  # the working line and the step list, the same cases as web/workline.test.ts
+        buildPhase: resources
       - path: ../web/toolgroup.cases.json  # the chat's step groups, the same cases as web/toolgroup.test.ts
+        buildPhase: resources
+      - path: ../web/linkcard.cases.json  # the card of a page or a visual, the same cases as web/linkcard.test.ts
         buildPhase: resources
       - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
         buildPhase: resources
@@ -233,6 +236,7 @@ targets:
         buildPhase: resources
       - path: ../web/stepnote.cases.json  # orchestrator notes, commands and compactions, the same cases as web/stepnote.test.ts
       - path: ../web/activityitem.cases.json  # activity rows, the same cases as web/activityitem.test.ts
+      - path: ../web/stepsub.cases.json  # a subagent's progress on its step, the same cases as web/stepsub.test.ts
         buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources

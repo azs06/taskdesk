@@ -105,3 +105,29 @@ export function parseRestore(out: string): Restore {
   const stat = /^stat (\d+) (\d+)$/.exec(ls.find((l) => l.startsWith('stat ')) ?? '');
   return { canRewind: true, filesChanged: files, insertions: stat ? Number(stat[1]) : 0, deletions: stat ? Number(stat[2]) : 0 };
 }
+
+/** The lines one Codex file change added and removed (its item names only the paths): the changed paths are put on
+ *  top of `base` (the turn's snapshot, the tree after the change before, or HEAD) in a temporary index, and git counts
+ *  the difference. Prints `TDSNAP stat <ins> <del>` and `TDSNAP tree <tree>` (the next change's base), or `nogit`.
+ *  Runs in the task's folder, where Codex's relative paths start; HEAD, the index and the working tree stay as they are. */
+export function changeStatsScript(dir: string, base: string, paths: string[]): string {
+  const b = /^[0-9a-f]{40,64}$/.test(base) ? base : 'HEAD';
+  const ps = paths.filter((p) => typeof p === 'string' && p && !p.includes('\n')).slice(0, 200);
+  if (!ps.length) throw new Error('No paths.');
+  const list = ps.map(sq).join(' ');
+  return [
+    `cd ${sq(dir)} 2>/dev/null || { echo "${MARK} nogit"; exit 0; }`,
+    `git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "${MARK} nogit"; exit 0; }`,
+    `export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0`,
+    // An unknown base (a snapshot that is gone, a checkout without commits) counts from the empty tree.
+    `base=$(git rev-parse -q --verify ${sq(`${b}^{tree}`)} 2>/dev/null) || base=$(git hash-object -t tree /dev/null)`,
+    `idx=$(mktemp) || exit 1`,
+    `trap 'rm -f "$idx"' EXIT`,
+    `GIT_INDEX_FILE="$idx" git read-tree "$base" || { echo "${MARK} failed read"; exit 0; }`,
+    // One path at a time: a path git does not know and cannot find (a deleted untracked file) fails alone.
+    `for p in ${list}; do GIT_INDEX_FILE="$idx" git add -A -- "$p" >/dev/null 2>&1; done`,
+    `new=$(GIT_INDEX_FILE="$idx" git write-tree) || { echo "${MARK} failed tree"; exit 0; }`,
+    `git diff --no-renames --numstat "$base" "$new" -- ${list} | awk -v m=${MARK} '{ if ($1 != "-") { i += $1; d += $2 } } END { printf "%s stat %d %d\\n", m, i, d }'`,
+    `printf '%s tree %s\\n' ${MARK} "$new"`,
+  ].join('\n');
+}

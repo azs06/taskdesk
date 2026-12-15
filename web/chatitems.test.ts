@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatEvent } from './api.ts';
 import { toItems, type Item } from './chatitems.ts';
+import { toolItem } from './toolitem.ts';
 
 let n = 0;
 const ev = (e: Record<string, unknown>): ChatEvent => ({ id: `e${++n}`, at: n, ...e }) as ChatEvent;
 const user = (text: string) => ev({ kind: 'user', text, by: 'person', mode: 'continue' });
 const said = (text: string) => ev({ kind: 'assistant', text });
-const tool = (name: string) => ev({ kind: 'tool', name, summary: name, input: '{}' });
+const tool = (name: string) => ev({ kind: 'tool', name, summary: name, input: '{}', ...toolItem({ name, input: '{}' }) });
 const ask = (extra: Record<string, unknown> = {}) => ev({ kind: 'ask', question: 'Which model?', options: [{ label: 'A' }], links: [], commands: [], ...extra });
 const done = () => ev({ kind: 'done', summary: 'Done.', links: [], nextSteps: [] });
 const orch = () => ev({ kind: 'orchestrator', action: 'escalate', text: '', reason: 'needs Tim' });

@@ -83,7 +83,7 @@ object RowStatus {
     /** The status line's text, in the app's language (the agent's own Now line stays as it wrote it). */
     fun text(t: TaskItem, v: View): String = when (word(input(t, v))) {
         Word.ROOM -> tr("Waiting for room")
-        Word.NOW -> t.now?.text?.takeIf { it.isNotBlank() } ?: tr("Working")
+        Word.NOW -> t.now?.takeIf { it.text.isNotBlank() }?.shown() ?: tr("Working")
         Word.PASSKEY -> "Passkey"
         Word.BACK -> t.remindAt?.let { tr("Back {when}", "when" to RemindTimes.text(it.toLong())) } ?: tr("Later")
         Word.LATER -> tr("Later")

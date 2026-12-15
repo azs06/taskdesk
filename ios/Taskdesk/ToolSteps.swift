@@ -7,7 +7,7 @@ import SwiftUI
 /// The group line's rule is web/toolgroup.ts; ToolStepsTests runs web/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
-    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac", "orchestrator"]
+    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "think", "src", "tool", "you", "mac", "orchestrator"]
     /// One and many of each kind.
     static let words: [String: (String, String)] = [
         "edit": ("Edited a file", "Edited {n} files"),
@@ -26,6 +26,7 @@ enum ToolSteps {
         "message": ("Messaged a subagent", "Sent {n} messages to subagents"),
         "skill": ("Used a skill", "Used {n} skills"),
         "plan": ("Updated the plan", "Updated the plan {n} times"),
+        "think": ("Thought", "Thought {n} times"),
         "tool": ("Used a tool", "Used {n} tools"),
         "you": ("You ran a command", "You ran {n} commands"),
         "mac": ("Ran a command on the computer", "Ran {n} commands on the computer"),
@@ -63,7 +64,7 @@ enum ToolSteps {
             if s.act == "browser", key.hasPrefix("Opened") { return "open" }
             return s.act!
         case "agent": return key.hasPrefix("Messaged") ? "message" : "agent"
-        case "command", "read", "search", "skill", "plan", "orchestrator": return s.act!
+        case "command", "read", "search", "skill", "plan", "think", "orchestrator": return s.act!
         default:
             if let name = s.source, !name.isEmpty { return "src:" + name }
             return "tool"
@@ -81,7 +82,8 @@ enum ToolSteps {
             if counts[k] == nil { seen.append(k) }
             counts[k, default: 0] += 1
         }
-        let kinds = seen.sorted { a, b in counts[a]! != counts[b]! ? counts[a]! > counts[b]! : rank(a) < rank(b) }
+        // Thinking never leads the line while the run did other work too (web/toolgroup.ts).
+        let kinds = seen.sorted { a, b in (a == "think") != (b == "think") ? b == "think" : counts[a]! != counts[b]! ? counts[a]! > counts[b]! : rank(a) < rank(b) }
         let parts: [(String, [String: Any])] = kinds.prefix(2).map { k in
             if k.hasPrefix("src:") { return ("Used {name}", ["name": String(k.dropFirst(4))]) }
             let n = counts[k]!
@@ -163,7 +165,7 @@ enum ToolSteps {
         return String(repeating: "  ", count: r.d ?? 0) + r.k + (text.isEmpty ? "" : "  " + text)
     }
 
-    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.kind == "orchestrator" ? false : e.isError == true }
+    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.kind == "orchestrator" ? false : e.isError == true || e.sub?.status == "failed" }
     static func running(_ e: ChatEvent) -> Bool { e.kind == "command" ? e.exitCode == nil : e.kind == "orchestrator" ? false : e.running == true }
 }
 
@@ -177,6 +179,23 @@ private struct DiffStat: View {
             if removed > 0 { Text("−\(removed)").foregroundStyle(Palette.danger) }
         }
         .font(.caption.monospacedDigit())
+    }
+}
+
+/// A subagent's progress after its step's label; its time goes on each second while it runs.
+private struct SubMeta: View {
+    let sub: StepSub
+    @ObservedObject private var l10n = L10n.shared
+    var body: some View {
+        if sub.status == "running" {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in line(ctx.date) }
+        } else {
+            line(Date())
+        }
+    }
+    @ViewBuilder private func line(_ date: Date) -> some View {
+        let text = StepSub.meta(sub, now: date.timeIntervalSince1970 * 1000) { tr($0, $1) }
+        if !text.isEmpty { Text(text).font(.caption.monospacedDigit()).foregroundStyle(Palette.inkFaint).lineLimit(1).fixedSize() }
     }
 }
 
@@ -197,6 +216,7 @@ struct ToolStepRow: View {
                     Text(ToolSteps.label(event)).font(.body).lineLimit(1)
                         .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
                     DiffStat(added: event.added ?? 0, removed: event.removed ?? 0)
+                    if let sub = event.sub { SubMeta(sub: sub) }
                     if failed { Dot(tone: .bad, size: .sm) }
                 }
                 .foregroundStyle(Palette.inkMuted)
@@ -221,6 +241,12 @@ struct ToolStepRow: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 8))
+        } else if event.act == "think" {
+            // The agent's thinking: its text as written, no arguments (web/toolitem.ts THINKING_TOOL).
+            Text(event.result.flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
+                .font(.callout).foregroundStyle(Palette.inkMuted).textSelection(.enabled)
+                .padding(.leading, 8)
+                .overlay(alignment: .leading) { Rectangle().fill(Palette.line).frame(width: 2) }
         } else {
             stepDetail
         }
@@ -239,6 +265,12 @@ struct ToolStepRow: View {
                 Text("$ " + cmd).font(.caption.monospaced()).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 6))
+            }
+            if let summary = event.sub?.summary, !summary.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("Subagent result")).font(.caption).foregroundStyle(Palette.inkFaint)
+                    Text(summary).font(.caption).foregroundStyle(Palette.inkMuted).textSelection(.enabled)
+                }
             }
             if ToolSteps.running(event) {
                 Text(tr("Running…")).font(.caption).foregroundStyle(Palette.inkFaint)

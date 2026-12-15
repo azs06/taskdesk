@@ -29,6 +29,8 @@ data class TaskItem(
     val preview: String? = null,
     val incognito: Boolean? = null,
     val now: NowLine? = null,
+    /** The agent's step list in work order (server/store.ts syncPlan; null: none, or an older server). */
+    val plan: List<dev.taskdesk.mobile.PlanRules.Item>? = null,
     val provider: String? = null,
     val model: String? = null,
     val route: Route? = null,
@@ -97,7 +99,17 @@ data class TaskItem(
     }
     /** A Bot: its name and, on a shared server, its team, manager and who it asks (`notify`: manager | team). */
     @Serializable data class BotRef(val name: String? = null, val team: List<String>? = null, val manager: String? = null, val notify: String? = null)
-    @Serializable data class NowLine(val text: String = "", val step: Int? = null, val of: Int? = null)
+    /** `text` in English; a step's line also has its label `key` with `vars` (+ `sub`), shown in the app's language. */
+    @Serializable data class NowLine(val text: String = "", val step: Int? = null, val of: Int? = null, val key: String? = null, val vars: Map<String, String>? = null, val sub: LabelPart? = null) {
+        /** The line in the app's language (web api.ts nowText): a step's key with its vars, else the text (a plan step's
+         *  words are the agent's own). */
+        fun shown(t: dev.taskdesk.mobile.ToolTr = dev.taskdesk.mobile.ToolGroups.appTr): String {
+            val k = key ?: return text
+            val v = LinkedHashMap<String, Any?>(vars.orEmpty())
+            sub?.let { v["sub"] = t(it.key, it.vars.orEmpty()) }
+            return t(k, v)
+        }
+    }
 
     override val hasWorkflow: Boolean get() = !workflow?.jobs.isNullOrEmpty()
     override val isBot: Boolean get() = bot != null
@@ -196,6 +208,9 @@ data class ChatEvent(
     val queued: Boolean? = null,
     val act: String? = null,
     val ref: Ref? = null,
+    /** A page the agent opened (act "page") or a visual it made (act "widget", its title in `title`): its address, a
+     *  visual's page in the task's preview (`/preview/…`) (LinkCard.kt). */
+    val url: String? = null,
     val who: String? = null,
     /** An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server. */
     val whoKey: String? = null,
@@ -215,7 +230,7 @@ data class ChatEvent(
     /** Images and videos of a card (paths on the Taskdesk machine, read through /media?path=). */
     val media: List<String>? = null,
     /** The step list's tools (TaskCreate, TaskUpdate, TodoWrite) keep their input and result (server/mobile.ts
-     *  slimEvents), so the app builds the same steps as the web (PlanRules.kt). */
+     *  slimEvents) for older apps; this one shows Task.plan. */
     val args: String? = null,
     val result: String? = null,
     /** A decision stack (kind "stack", server/stack.ts; Stack.kt): its title and cards. `closed` says why it closed. */
@@ -244,6 +259,10 @@ data class ChatEvent(
     /** Lines an edit added and removed. */
     val added: Int? = null,
     val removed: Int? = null,
+    /** A subagent's step: its progress (StepSub.kt, web/stepsub.ts). */
+    val sub: dev.taskdesk.mobile.StepSub? = null,
+    /** The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat. */
+    val quiet: Boolean? = null,
     /** command rows: where it ran ("mac": on the person's computer) and what it printed. */
     val where: String? = null,
     val output: String? = null,

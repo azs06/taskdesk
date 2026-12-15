@@ -8,8 +8,9 @@
 // label inside a label, for cua_mac's run_steps). Every key is in TOOL_LABEL_KEYS and has German on every platform
 // (web/toolitem.test.ts checks the web, iOS and Android dictionaries).
 // Tests: web/toolitem.test.ts.
+import { stepTime } from './stepsub.ts';
 
-export type ToolAct = 'command' | 'read' | 'edit' | 'search' | 'web' | 'browser' | 'computer' | 'agent' | 'skill' | 'plan' | 'tool';
+export type ToolAct = 'command' | 'read' | 'edit' | 'search' | 'web' | 'browser' | 'computer' | 'agent' | 'skill' | 'plan' | 'think' | 'tool';
 export type ToolIcon = 'terminal' | 'file' | 'pencil' | 'search' | 'globe' | 'cursor' | 'monitor' | 'robot' | 'sparkle' | 'list' | 'plug' | 'wrench';
 export type LabelPart = { key: string; vars?: Record<string, string> };
 export type ToolItem = {
@@ -22,6 +23,8 @@ export type ToolItem = {
   labelSub?: LabelPart;
   icon: ToolIcon;
   source?: { name: string };
+  /** Not a step in the chat: the plan's bookkeeping and tool loading (QUIET_TOOLS). */
+  quiet?: true;
 };
 /** What toolItem reads of a tool event. `input` is the tool's input as stored (JSON text, maybe cut at 4000
  *  characters) or already an object. */
@@ -31,7 +34,7 @@ export const LABEL_MAX = 120;
 
 export const ACT_ICON: Record<ToolAct, ToolIcon> = {
   command: 'terminal', read: 'file', edit: 'pencil', search: 'search', web: 'globe', browser: 'cursor',
-  computer: 'monitor', agent: 'robot', skill: 'sparkle', plan: 'list', tool: 'wrench',
+  computer: 'monitor', agent: 'robot', skill: 'sparkle', plan: 'list', think: 'sparkle', tool: 'wrench',
 };
 
 /** Every label key toolItem can give (each needs German on the web, iOS and Android). */
@@ -53,8 +56,60 @@ export const TOOL_LABEL_KEYS = [
   'Reported done', 'Saved a memory', 'Searched memory', 'Read a memory', 'Forgot a memory', 'Renamed the task', 'Scheduled a run',
   'Shared port {port}', 'Filled a login', 'Listed logins', 'Got a sign-in code', 'Got an SMS code', 'Reacted', 'Showed a widget',
   'Closed a card', 'Listed tasks', 'Read a chat', 'Switched the account', 'Switched the model', 'Called Taskdesk: {what}',
-  'Used Taskdesk: {what}',
+  'Used Taskdesk: {what}', 'Thought for {time}', 'Thought',
 ] as const;
+
+/** The agent's thinking as a step (every engine; server/thinking.ts makes it): this tool name, its input `{ms}` (how long
+ *  it thought, when the engine says it), its result the thinking text. Shown only opened, never on the closed line. */
+export const THINKING_TOOL = 'Thinking';
+export const isThinking = (ev: { kind?: string; name?: string }) => ev.name === THINKING_TOOL && (ev.kind === undefined || ev.kind === 'tool');
+
+/** The working line's words for a step (present tense, "Running pnpm test") by its label key; a key without one
+ *  keeps its own words. Each needs German on the web, iOS and Android (web/toolitem.test.ts). */
+export const NOW_KEYS: Record<string, string> = {
+  'Ran {command}': 'Running {command}',
+  'Ran a command': 'Running a command',
+  'Ran {command} on the computer': 'Running {command} on the computer',
+  'Read {file}': 'Reading {file}',
+  'Read a file': 'Reading a file',
+  'Listed {path}': 'Listing {path}',
+  'Listed files': 'Listing files',
+  'Edited {file}': 'Editing {file}',
+  'Created {file}': 'Creating {file}',
+  'Edited a file': 'Editing a file',
+  'Edited {n} files': 'Editing {n} files',
+  'Searched “{query}”': 'Searching “{query}”',
+  'Searched files': 'Searching files',
+  'Searched the web for “{query}”': 'Searching the web for “{query}”',
+  'Searched the web': 'Searching the web',
+  'Opened {host}': 'Opening {host}',
+  'Opened a page': 'Opening a page',
+  'Clicked “{target}”': 'Clicking “{target}”',
+  'Clicked in the page': 'Clicking in the page',
+  'Clicked in {app}': 'Clicking in {app}',
+  'Clicked in a window': 'Clicking in a window',
+  'Typed in “{target}”': 'Typing in “{target}”',
+  'Typed in the page': 'Typing in the page',
+  'Typed in a window': 'Typing in a window',
+  'Took a screenshot': 'Taking a screenshot',
+  'Read the page': 'Reading the page',
+  'Started a subagent: {what}': 'Running a subagent: {what}',
+  'Started a subagent': 'Running a subagent',
+  'Used the {name} skill': 'Using the {name} skill',
+  'Used {server}: {what}': 'Using {server}: {what}',
+  'Used {server}': 'Using {server}',
+};
+
+/** What the working line says of a step: the item's label in present tense (NOW_KEYS), its English `text` filled in. */
+export function nowItem(ev: ToolLike): { text: string; key: string; vars?: Record<string, string>; sub?: LabelPart } {
+  const it = toolItem(ev);
+  const key = NOW_KEYS[it.labelKey] ?? it.labelKey;
+  return { text: cut(one(labelText({ key, vars: it.labelVars, sub: it.labelSub })), LABEL_MAX), key, ...(it.labelVars ? { vars: it.labelVars } : {}), ...(it.labelSub ? { sub: it.labelSub } : {}) };
+}
+
+/** Steps that are no step in the chat: the plan's bookkeeping and tool loading (the plan card above the reply box shows
+ *  the plan). The server marks them `quiet` (toolItem), so the apps need no list of their own. */
+export const QUIET_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ToolSearch']);
 
 // ---- small helpers ----
 
@@ -265,7 +320,8 @@ const v = (s: string, max = 80) => cut(one(s), max);
 /** act, label, icon and source of one tool call. Never throws; never JSON. */
 export function toolItem(ev: ToolLike): ToolItem {
   try {
-    return finish(draft(ev));
+    const item = finish(draft(ev));
+    return QUIET_TOOLS.has(ev.name) ? { ...item, quiet: true } : item;
   } catch {
     return finish({ act: 'tool', key: '{what}', vars: { what: cap(humanize(ev.name || 'tool')) || 'Tool' } }); // i18n-ignore: tool words, like a tool's name
   }
@@ -311,6 +367,10 @@ function wrapped(name: string, o: Record<string, unknown>): { name: string; inpu
 function builtin(name: string, o: Record<string, unknown>, parsed: Record<string, unknown> | unknown[], ev: ToolLike): Draft | null {
   const file = () => sfield(o, 'file_path', 'notebook_path', 'path', 'target_file', 'absolute_path', 'AbsolutePath', 'TargetFile', 'filename') || ev.file || '';
   switch (name) {
+    case THINKING_TOOL: {
+      const ms = o.ms;
+      return typeof ms === 'number' && Number.isFinite(ms) && ms >= 500 ? { act: 'think', key: 'Thought for {time}', vars: { time: stepTime(ms) } } : { act: 'think', key: 'Thought' };
+    }
     case 'Bash':
     case 'shell':
     case 'local_shell':
@@ -714,6 +774,8 @@ function argRows(parent: string, k: string, val: unknown, d: number, out: ArgRow
 /** What an opened step shows: its command (in a shell block) and the other arguments as `key  value` lines, nested
  *  values indented, never JSON. */
 export function toolArgs(ev: { name: string; input?: unknown }): ToolArgs {
+  // Thinking has no arguments to show: its text is the opened step.
+  if (ev.name === THINKING_TOOL) return { args: [] };
   const parsed = parseInput(ev.input);
   const name = ev.name || '';
   if (Array.isArray(parsed)) {

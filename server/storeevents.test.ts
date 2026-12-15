@@ -245,3 +245,45 @@ test('a retried append whose first try wrote part of it shows each event once (#
   store.sweepEvents(0);
   assert.deepEqual(store.getEvents(t.id), [first, second]);
 });
+
+test('Task.plan: the step list follows the plan tools, a done card closes it, a rewind takes a step back, and an old task gets it on its first read', async () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'm' });
+  const create = (subject: string, n: number) => {
+    const ev = store.addEvent(t.id, { kind: 'tool', name: 'TaskCreate', summary: subject, input: JSON.stringify({ subject, activeForm: `Doing ${subject}` }) });
+    store.patchEvent(t.id, ev.id, { result: `Task #${n} created successfully: ${subject}` });
+    return ev;
+  };
+  const update = (taskId: string, status: string) => store.addEvent(t.id, { kind: 'tool', name: 'TaskUpdate', summary: 'u', input: JSON.stringify({ taskId, status }) });
+  assert.equal(store.getTask(t.id)?.plan, undefined);
+  create('A', 1);
+  create('B', 2);
+  update('1', 'in_progress');
+  const plan = () => store.getTask(t.id)?.plan?.map((p) => `${p.content}:${p.status}`);
+  assert.deepEqual(plan(), ['A:in_progress', 'B:pending']);
+  assert.deepEqual(store.getTask(t.id)?.now, { text: 'Doing A', step: 1, of: 2 });
+  // The plan's own steps are quiet: no step in the chat on any app.
+  assert.equal((store.getEvents(t.id)[0] as { quiet?: boolean }).quiet, true);
+  // A step on the way: the Now line in present tense, with its key for the apps.
+  store.addEvent(t.id, { kind: 'tool', name: 'Read', summary: 'r', input: JSON.stringify({ file_path: '/w/a.ts' }) });
+  const done = update('1', 'completed');
+  assert.deepEqual(plan(), ['A:completed', 'B:pending']);
+  // A rewind of that update takes the step back.
+  store.patchEvent(t.id, done.id, { hidden: 'rewound' });
+  assert.deepEqual(plan(), ['A:in_progress', 'B:pending']);
+  store.addEvent(t.id, { kind: 'done', summary: 'ok' } as never);
+  assert.deepEqual(plan(), ['A:completed', 'B:completed']);
+  // A task from before Task.plan: filled in once its events are read.
+  const task = store.getTask(t.id)!;
+  delete task.plan;
+  store.sweepEvents(0);
+  store.getEvents(t.id);
+  await new Promise((r) => queueMicrotask(() => r(null))); // allow: the backfill runs in a microtask after the read
+  assert.deepEqual(plan(), ['A:completed', 'B:completed']);
+});
+
+test('the Now line of a step is in present tense with its key, so each app translates it', () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'm' });
+  store.addEvent(t.id, { kind: 'tool', name: 'Bash', summary: 'b', input: JSON.stringify({ command: 'cd /w && pnpm test' }) });
+  assert.deepEqual(store.getTask(t.id)?.now, { text: 'Running pnpm test', key: 'Running {command}', vars: { command: 'pnpm test' } });
+  assert.equal(store.getTask(t.id)?.plan ?? null, null);
+});

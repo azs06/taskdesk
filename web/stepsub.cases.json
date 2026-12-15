@@ -1,0 +1,17 @@
+{
+  "about": "A subagent's progress on its step (web/stepsub.ts subMetaText). Each case: the step's sub, now (ms), the meta line in English. Run by web/stepsub.test.ts, ios TaskdeskTests/StepSubTests.swift and android StepSubTest.kt.",
+  "cases": [
+    { "name": "none", "sub": null, "now": 1000, "en": "" },
+    { "name": "running, just started", "sub": { "status": "running", "startedAt": 1000 }, "now": 1000, "en": "Running · 1s" },
+    { "name": "running with tool uses", "sub": { "status": "running", "toolUses": 12, "startedAt": 1000 }, "now": 65000, "en": "Running · 12 tool uses · 1m 4s" },
+    { "name": "one tool use", "sub": { "status": "running", "toolUses": 1, "startedAt": 1000 }, "now": 3000, "en": "Running · 1 tool use · 2s" },
+    { "name": "completed", "sub": { "status": "completed", "toolUses": 8, "startedAt": 1000, "endedAt": 124000 }, "now": 999999, "en": "8 tool uses · 2m 3s" },
+    { "name": "completed, no end time", "sub": { "status": "completed", "toolUses": 8, "startedAt": 1000 }, "now": 999999, "en": "8 tool uses" },
+    { "name": "failed", "sub": { "status": "failed", "toolUses": 3, "startedAt": 1000, "endedAt": 31000 }, "now": 999999, "en": "Failed · 3 tool uses · 30s" },
+    { "name": "stopped, long", "sub": { "status": "stopped", "toolUses": 240, "startedAt": 1000, "endedAt": 3901000 }, "now": 999999, "en": "Stopped · 240 tool uses · 1h 5m" },
+    { "name": "zero tool uses left out", "sub": { "status": "completed", "toolUses": 0, "startedAt": 1000, "endedAt": 2000 }, "now": 2000, "en": "1s" },
+    { "name": "end before start left out", "sub": { "status": "completed", "toolUses": 2, "startedAt": 5000, "endedAt": 1000 }, "now": 9000, "en": "2 tool uses" },
+    { "name": "no start time", "sub": { "status": "running", "toolUses": 4 }, "now": 9000, "en": "Running · 4 tool uses" },
+    { "name": "unknown status", "sub": { "status": "paused", "toolUses": 2 }, "now": 9000, "en": "2 tool uses" }
+  ]
+}

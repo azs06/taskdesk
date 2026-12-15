@@ -26,7 +26,11 @@ import { botChatNote, botTitle, botNote, budgetLine, familyOf, spentOf, statsOf,
 import { nonBotScheduleNote } from './straycron.ts';
 import { agentAppend, engineWords, type EngineWords, cardNudge, careNightlyNote, careRepairPrompt, claudeMemoryNote, freshRunNote, inboxManagerNote, inboxThreadNote, memoryNote, openStepsNote, orchestratorSystem, otherEngineNote, privateNote, STEP_LIST_NOTE, stepListReminder, whatsappNote } from './prompts.ts';
 import { planOf } from '../web/plan.ts';
-import { toolItem } from '../web/toolitem.ts';
+import { isThinking, toolItem } from '../web/toolitem.ts';
+import { thinkingEvent } from './thinking.ts';
+import { stepSubOf } from '../web/stepsub.ts';
+import { codexChangeStats, diffStats, toolStats } from './editstats.ts';
+export { toolStats };
 import { claudeMemoryEnv, claudeMemorySettings, memoryBrief, startMemoryImport, whoOf, type MemoryWho } from './memory.ts';
 import { markResearching, readInbox, threadOfTask } from './inbox.ts';
 import { isManagerTask, managerTurnEnded } from './inboxmanager.ts';
@@ -61,7 +65,7 @@ import { cuaPermissions } from './macperms.ts';
 import { computerUseOn } from '../web/features.ts';
 import { clip } from '../web/imagerefs.ts';
 import { claudeRun, reasoningOf } from '../web/modeloptions.ts';
-import { parseRestore, parseSnapshot, restoreScript, snapshotScript } from './gitsnap.ts';
+import { changeStatsScript, parseRestore, parseSnapshot, restoreScript, snapshotScript } from './gitsnap.ts';
 import { CLOSE_WAIT_MS, clearClosing, closingNote, closingNow, continueNote, markClosing, parseWips, touchedOf, wipAllScript, wipLines, type WipAt } from './closing.ts';
 import type { CardQRef } from './store.ts';
 import { fillFromChat } from './cardqaflow.ts';
@@ -1138,6 +1142,12 @@ type Run = {
   cancelling?: Set<string>;
   /** Tool call ids → their chat events (kept by a detach, so a result after the restart finds its row). */
   toolEvents?: Map<string, string>;
+  /** Codex's file changes are counted by git one after the other (codexChangeCounts): the base of the next one (the
+   *  turn's snapshot, then the tree after the last change), and the chain that keeps them in order. */
+  diffBase?: string;
+  diffChain?: Promise<void>;
+  /** The main thread's thinking block being streamed: its index, its start, and how long it took once it stopped. */
+  thinking?: { index: number; from: number; ms?: number };
   /** "Send now" interrupted the turn: its end is not an error, the queued messages start the next turn at once. */
   sendNow?: boolean;
   /** Send now before the engine has received its opening prompt. */
@@ -1313,39 +1323,6 @@ function summarizeInput(name: string, input: Record<string, unknown>): string {
   if (s) return s.split('\n')[0].slice(0, 160);
   // No field says it: the item model's label (web/toolitem.ts), never the input as JSON (older phone apps show this).
   return toolItem({ name, input }).label;
-}
-
-/** Lines one edit adds and removes, as git counts them. Agents send a few unchanged lines with old_string to find the
- *  place; those are not changes. A line counts as unchanged when both texts share it whole: at the start up to its
- *  newline, or at the end after one ("a" -> "a\nb" may sit inside a longer line, so it stays -1 +2). */
-function editStats(before: unknown, after: unknown): { added: number; removed: number } {
-  // Each line with its newline: "x\ny" -> ["x\n", "y"]; a final newline starts no line (as lineCount).
-  const lines = (t: unknown) => (typeof t === 'string' ? t.match(/[^\n]*\n|[^\n]+$/g) ?? [] : []);
-  const a = lines(before);
-  const b = lines(after);
-  let head = 0;
-  while (head < a.length && head < b.length && a[head] === b[head] && a[head].endsWith('\n')) head++;
-  let tail = 0;
-  while (tail < a.length - head && tail < b.length - head && a.length - 1 - tail > 0 && b.length - 1 - tail > 0 && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  return { added: b.length - head - tail, removed: a.length - head - tail };
-}
-
-/** Lines added and removed, and the file, for edits: the chat shows "+12 −3" like Claude Code. */
-export function toolStats(name: string, input: Record<string, unknown>): { file?: string; added?: number; removed?: number } {
-  const file = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : undefined;
-  if (name === 'Write') return { file, added: lineCount(input.content), removed: 0 };
-  if (name === 'Edit') return { file, ...editStats(input.old_string, input.new_string) };
-  if (name === 'MultiEdit' && Array.isArray(input.edits)) {
-    let added = 0;
-    let removed = 0;
-    for (const e of input.edits as Record<string, unknown>[]) {
-      const n = editStats(e.old_string, e.new_string);
-      added += n.added;
-      removed += n.removed;
-    }
-    return { file, added, removed };
-  }
-  return file ? { file } : {};
 }
 
 function toolResultText(content: unknown): string {
@@ -2099,7 +2076,8 @@ async function runTurn(task0: Task, text: string, mode: Mode, by: UserBy, askId?
     const writers = getEvents(task.id).flatMap((e) => (e.kind === 'user' && evIds.includes(e.id) ? [e.person] : []));
     let ready = await uploadsForSession(task, place, owner, message, !!task.incognito, writers);
     if (run.abort.signal.aborted) throw new Error('aborted');
-    await snapshotBefore(task, place, engine, evIds);
+    // Codex's change counts of this turn start from its snapshot (codexChangeCounts).
+    run.diffBase = await snapshotBefore(task, place, engine, evIds);
     if (run.abort.signal.aborted) throw new Error('aborted');
     if (!can(engine, 'liveMessages')) {
       ({ message: ready, evIds } = openingReplies(task.id, run, ready, evIds));
@@ -2154,7 +2132,7 @@ async function driveTurn(task: Task, run: Run, provider: Provider, go: () => Pro
     if (running.get(task.id) === run) running.delete(task.id);
     clearTimeout(run.idleTimer);
     run.inbox.close();
-    if (!run.parked) endSubagents(task.id);
+    if (!run.parked) endSubagents(task.id, run.toolEvents);
   }
   // Ended by a service stop at a safe point: the task stays busy and goes on after the restart (recover).
   if (run.parked) return;
@@ -3010,7 +2988,7 @@ async function codexTurn(task: Task, run: Run, provider: Provider, message: stri
         if (run.detaching) await new Promise<never>(() => {});
         seen = true;
         lines++;
-        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents);
+        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run));
       }
       return { metered, history };
     } catch (e) {
@@ -3285,7 +3263,7 @@ async function codexReattach(task: Task, run: Run, provider: Provider, snap: Rel
           if (e.type === 'item.completed' && e.item.type === 'error' && CODEX_SIGNED_OUT.test(e.item.message)) run.outcome.codexSignedOut = true;
           continue;
         }
-        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents);
+        handleCodexEvent(task.id, provider, e, run.outcome, toolEvents, codexChangeCounts(task, run));
       }
       const code = await ended;
       if (child.gone || run.parked) return;
@@ -3437,6 +3415,10 @@ async function runLoopTurn(task: Task, run: Run, provider: Provider, message: st
       guard: loopGuard({ cwd: task.cwd, env, sessionId, botLevel: env.TASKDESK_BOT_LEVEL, signal: run.abort.signal, rewrite: heavyOn() ? (tool, input) => (tool === 'Bash' ? heavyInput(input, undefined, undefined, task.cwd) : null) : undefined }),
       contextWindow: window,
       onText: (text) => addEvent(task.id, { kind: 'assistant', text }),
+      onThought: (text) => {
+        const step = thinkingEvent(text);
+        if (step) addEvent(task.id, step);
+      },
       onTool: (id, display, input, result) => {
         if (display.startsWith('mcp__taskdesk__')) return;
         const ev = {
@@ -3499,7 +3481,10 @@ const ENGINE_TURNS: Record<Engine, (task: Task, run: Run, provider: Provider, me
   loop: (task, run, provider, message) => runLoopTurn(task, run, provider, message),
 };
 
-function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, outcome: TurnOutcome, toolEvents: Map<string, string>) {
+/** When each Codex reasoning item started (item.started), until it completes. */
+const codexThoughtFrom = new Map<string, number>();
+
+export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, outcome: TurnOutcome, toolEvents: Map<string, string>, counts?: (evId: string, paths: string[]) => void) {
   if (e.type === 'thread.started') {
     if (running.get(taskId)?.fresh) {
       saveSession(taskId, { sessionId: e.thread_id, sessionProvider: provider.id });
@@ -3554,6 +3539,11 @@ function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, ou
         file: item.changes[0]?.path,
         isError: item.status === 'failed',
       });
+      // A change that went in: its lines added and removed, counted by git once the files are written.
+      if (done && item.status !== 'failed' && counts) {
+        const evId = toolEvents.get(item.id);
+        if (evId) counts(evId, item.changes.map((c) => c.path));
+      }
       return;
     case 'mcp_tool_call': {
       if (item.server === 'taskdesk') return;
@@ -3571,6 +3561,20 @@ function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, ou
     case 'web_search':
       if (!known) upsert({ kind: 'tool', name: 'WebSearch', summary: item.query.slice(0, 160), input: JSON.stringify({ query: item.query }) });
       return;
+    case 'reasoning': {
+      // Codex's reasoning summary as a thinking step (thinking.ts), timed from its start when that came first.
+      if (!done) {
+        if (codexThoughtFrom.size > 200) codexThoughtFrom.clear(); // items that never completed (a stopped turn)
+        if (!codexThoughtFrom.has(item.id)) codexThoughtFrom.set(item.id, Date.now());
+        return;
+      }
+      const from = codexThoughtFrom.get(item.id);
+      codexThoughtFrom.delete(item.id);
+      if (known) return;
+      const step = thinkingEvent(item.text, from ? Date.now() - from : undefined);
+      if (step) toolEvents.set(item.id, addEvent(taskId, step).id);
+      return;
+    }
     case 'todo_list':
       upsert({
         kind: 'tool',
@@ -3751,16 +3755,24 @@ function acpUpdates(task: Task, names: string[], toolEvents: Map<string, string>
     },
     context: (used, capacity) => updateTask(task.id, { reportedContext: { provider: task.provider ?? 'antigravity', used, capacity } }),
     commands: (cmds) => updateTask(task.id, { commands: cmds }),
+    thought: (text, ms) => {
+      const step = thinkingEvent(text, ms);
+      if (step) addEvent(task.id, step);
+    },
     subagent: (id, info) => {
       const list = [...(getTask(task.id)?.subagents ?? [])];
       const idx = list.findIndex((a) => a.id === id);
       const now = Date.now();
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], description: info.description || list[idx].description, ...(info.type ? { type: info.type } : {}), status: info.status, ...(info.status !== 'running' ? { endedAt: now } : {}) };
+      const was = idx >= 0 ? list[idx] : undefined;
+      if (was) {
+        list[idx] = { ...was, description: info.description || was.description, ...(info.type ? { type: info.type } : {}), status: info.status, ...(info.status !== 'running' && !was.endedAt ? { endedAt: now } : {}) };
       } else {
-        list.push({ id, description: info.description, ...(info.type ? { type: info.type } : {}), status: info.status, startedAt: now, ...(info.status !== 'running' ? { endedAt: now } : {}) });
+        list.push({ id, toolUseId: id, description: info.description, ...(info.type ? { type: info.type } : {}), status: info.status, startedAt: now, ...(info.status !== 'running' ? { endedAt: now } : {}) });
       }
       updateTask(task.id, { subagents: list.slice(-40) });
+      // ACP names the subagent by its call: that call's step shows its state (once it changes, not at every update).
+      const a = list[idx >= 0 ? idx : list.length - 1];
+      if (!was || was.status !== a.status) syncSubStep(task.id, { ...a, toolUseId: id }, toolEvents);
     },
   }, ['taskdesk', ...names]);
 }
@@ -4208,13 +4220,32 @@ function closeWhenSettled(run: Run) {
 
 const AGENT_TASKS = new Set(['local_agent', 'local_workflow']);
 
-function patchSubagent(taskId: string, id: string, patch: Partial<Subagent>) {
+function patchSubagent(taskId: string, id: string, patch: Partial<Subagent>, steps?: Map<string, string>, progress = false) {
   const list = getTask(taskId)?.subagents ?? [];
   const i = list.findIndex((a) => a.id === id);
   if (i < 0) return;
   const next = [...list];
   next[i] = { ...next[i], ...patch };
   updateTask(taskId, { subagents: next });
+  if (steps) syncSubStep(taskId, next[i], steps, progress);
+}
+
+/** When each subagent's step last got a progress patch: progress comes often, the chat needs it every few seconds. */
+const subStepAt = new Map<string, number>();
+const SUB_STEP_EVERY = 3000;
+
+/** A subagent's state onto the step that started it (`sub`, web/stepsub.ts), so every app shows its progress there, also
+ *  in the history (task.subagents keeps only the newest 40). `steps`: the run's call id → event id. A progress patch
+ *  waits SUB_STEP_EVERY after the last one; a start or an end always goes through. */
+export function syncSubStep(taskId: string, a: Subagent, steps: Map<string, string>, progress = false) {
+  const evId = a.toolUseId ? steps.get(a.toolUseId) : undefined;
+  if (!evId) return;
+  const key = `${taskId}:${a.id}`;
+  const now = Date.now();
+  if (progress && now - (subStepAt.get(key) ?? 0) < SUB_STEP_EVERY) return;
+  if (a.status === 'running') subStepAt.set(key, now);
+  else subStepAt.delete(key);
+  patchEvent(taskId, evId, { sub: stepSubOf(a) });
 }
 
 /** Subagents the session starts: shown live in the details panel. Background tasks (also shells) keep the session open. */
@@ -4223,20 +4254,23 @@ function trackSubagents(taskId: string, m: SDKMessage, run: Run) {
   if (m.subtype === 'task_started') {
     if (!m.task_type || !AGENT_TASKS.has(m.task_type) || m.ambient) return;
     const list = (getTask(taskId)?.subagents ?? []).filter((a) => a.id !== m.task_id);
-    list.push({
+    const added: Subagent = {
       id: m.task_id,
       description: m.description || m.workflow_name || 'Subagent',
       type: m.task_type === 'local_workflow' ? 'workflow' : m.subagent_type,
       status: 'running',
       background: m.is_backgrounded,
       startedAt: Date.now(),
-    });
+      ...(m.tool_use_id ? { toolUseId: m.tool_use_id } : {}),
+    };
+    list.push(added);
     // Keep at most 40 rows; drop the oldest finished ones first, never a running one.
     while (list.length > 40) {
       const i = list.findIndex((a) => a.status !== 'running');
       list.splice(i < 0 ? 0 : i, 1);
     }
     updateTask(taskId, { subagents: list });
+    if (run.toolEvents) syncSubStep(taskId, added, run.toolEvents);
     return;
   }
   if (m.subtype === 'task_progress') {
@@ -4245,7 +4279,7 @@ function trackSubagents(taskId: string, m: SDKMessage, run: Run) {
       tokens: m.usage.total_tokens,
       lastTool: m.last_tool_name,
       ...(m.summary ? { summary: m.summary } : {}),
-    });
+    }, run.toolEvents, true);
     return;
   }
   if (m.subtype === 'task_updated') {
@@ -4254,7 +4288,7 @@ function trackSubagents(taskId: string, m: SDKMessage, run: Run) {
     patchSubagent(taskId, m.task_id, {
       ...(status ? { status, endedAt: m.patch.end_time ?? Date.now() } : {}),
       ...(m.patch.is_backgrounded !== undefined ? { background: m.patch.is_backgrounded } : {}),
-    });
+    }, status ? run.toolEvents : undefined);
     if (status) settleLive(run, m.task_id);
     return;
   }
@@ -4264,7 +4298,7 @@ function trackSubagents(taskId: string, m: SDKMessage, run: Run) {
       endedAt: Date.now(),
       ...(m.usage ? { toolUses: m.usage.tool_uses, tokens: m.usage.total_tokens } : {}),
       ...(m.summary ? { summary: m.summary.slice(0, 400) } : {}),
-    });
+    }, run.toolEvents);
     settleLive(run, m.task_id);
     return;
   }
@@ -4289,10 +4323,12 @@ function armIdleClose(run: Run) {
 }
 
 /** The session ended: subagents still marked as running ended with it. */
-function endSubagents(taskId: string) {
+function endSubagents(taskId: string, steps?: Map<string, string>) {
   const list = getTask(taskId)?.subagents;
   if (!list?.some((a) => a.status === 'running')) return;
-  updateTask(taskId, { subagents: list.map((a) => (a.status === 'running' ? { ...a, status: 'stopped', endedAt: Date.now() } : a)) });
+  const next = list.map((a): Subagent => (a.status === 'running' ? { ...a, status: 'stopped', endedAt: Date.now() } : a));
+  updateTask(taskId, { subagents: next });
+  if (steps) for (let i = 0; i < next.length; i++) if (next[i] !== list[i]) syncSubStep(taskId, next[i], steps);
 }
 
 function logStreamed(taskId: string, run: Run) {
@@ -4300,7 +4336,7 @@ function logStreamed(taskId: string, run: Run) {
   run.streamed = undefined;
 }
 
-function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<string, string>, ownAccount = true, account: string | null = null) {
+export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<string, string>, ownAccount = true, account: string | null = null) {
   const outcome = run.outcome;
   if (m.type === 'system' && m.subtype === 'init') {
     saveSession(taskId, { sessionId: m.session_id });
@@ -4330,7 +4366,10 @@ function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<
     const seen = (run.streamed ??= { events: 0, pieces: 0, chars: 0 });
     seen.events++;
     if (m.parent_tool_use_id) return;
-    const ev = m.event as { type: string; delta?: { type: string; text?: string } };
+    const ev = m.event as { type: string; index?: number; content_block?: { type?: string }; delta?: { type: string; text?: string } };
+    // How long the model thinks: from its thinking block's start to its stop (the block itself comes with the message).
+    if (ev.type === 'content_block_start' && ev.content_block?.type === 'thinking') run.thinking = { index: ev.index ?? -1, from: Date.now() };
+    else if (ev.type === 'content_block_stop' && run.thinking && run.thinking.index === (ev.index ?? -1) && run.thinking.ms === undefined) run.thinking.ms = Date.now() - run.thinking.from;
     if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
       seen.pieces++;
       seen.chars += ev.delta.text.length;
@@ -4364,6 +4403,11 @@ function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvents: Map<
         addEvent(taskId, { kind: 'assistant', text: block.text });
         outcome.lastText = block.text;
         outcome.texts = [...(outcome.texts ?? []), block.text];
+      } else if (block.type === 'thinking') {
+        // The thinking as a step of its own (thinking.ts); an empty or redacted one shows nothing.
+        const step = thinkingEvent(block.thinking, run.thinking?.ms);
+        run.thinking = undefined;
+        if (step) addEvent(taskId, step);
       } else if (block.type === 'tool_use') {
         if (block.name.startsWith('mcp__taskdesk__')) continue;
         const input = (block.input ?? {}) as Record<string, unknown>;
@@ -5215,7 +5259,7 @@ export function transcript(taskId: string, maxChars = 14000, since = 0, skip?: S
       lines.push(`[${isPersonMessage(ev) ? (ev.person ? personName(ev.person) : n) : ev.by}] ${ev.text}`);
     }
     else if (ev.kind === 'assistant') lines.push(`[agent] ${ev.text}`);
-    else if (ev.kind === 'tool') lines.push(`[agent tool] ${ev.name}: ${ev.summary}${ev.isError ? ' (failed)' : ''}`);
+    else if (ev.kind === 'tool' && !isThinking(ev)) lines.push(`[agent tool] ${ev.name}: ${ev.summary}${ev.isError ? ' (failed)' : ''}`);
     else if (ev.kind === 'ask')
       lines.push(
         `[agent asks ${n}] ${ev.question}${ev.context ? `\nContext: ${ev.context}` : ''}${ev.input ? '\n(asks for a written answer)' : ''}${ev.options.length ? `\nOptions: ${ev.options.map((o) => o.label).join(' | ')}` : ''}${ev.commands.length ? `\nCommands for ${n}: ${ev.commands.map((c) => c.command).join(' ; ')}` : ''}`,
@@ -5684,13 +5728,32 @@ export type RewindPreview = { files: FilesPreview; conversation: { ok: boolean; 
 /** Engines without file checkpoints of their own (all but Claude Code): a git snapshot of the task's checkout before
  *  the turn its messages start (gitsnap.ts), so a rewind can restore the code there too. Only on this machine (the
  *  checkout of another place or the person's computer is not here); a folder that is not in git gets none. */
-async function snapshotBefore(task: Task, place: Place, engine: Engine, evIds: string[]) {
+async function snapshotBefore(task: Task, place: Place, engine: Engine, evIds: string[]): Promise<string | undefined> {
   if (engine === 'claude' || task.incognito || isRemote(place) || isMacPlace(place)) return;
   const ids = new Set(evIds);
   const mine = getEvents(task.id).filter((e) => e.kind === 'user' && ids.has(e.id));
   if (!mine.length) return;
   const snap = parseSnapshot(await readSessionFile(task, snapshotScript(task.cwd, task.id), 'taskdesk-snapshot'));
   if (snap) for (const e of mine) patchEvent(task.id, e.id, { snapshot: snap });
+  return snap?.commit;
+}
+
+/** Codex's file changes get their "+N −M" from git (its items name only the paths; editstats.ts): one after the other,
+ *  each against the tree the one before left (the first against the turn's snapshot, else HEAD). Only where the
+ *  checkout is on this machine (as snapshots); a folder outside git gets no counts. */
+function codexChangeCounts(task: Task, run: Run) {
+  return (evId: string, paths: string[]) => {
+    const place = placeOf(task);
+    if (!paths.length || isRemote(place) || isMacPlace(place)) return;
+    run.diffChain = (run.diffChain ?? Promise.resolve())
+      .then(async () => {
+        const st = codexChangeStats(await readSessionFile(task, changeStatsScript(task.cwd, run.diffBase ?? 'HEAD', paths), 'taskdesk-diff'));
+        if (!st) return;
+        if (st.tree) run.diffBase = st.tree;
+        patchEvent(task.id, evId, { added: st.added, removed: st.removed });
+      })
+      .catch(() => {});
+  };
 }
 
 /** The code of a message's snapshot: what would change (`dry`), or restored. */

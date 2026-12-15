@@ -2,14 +2,15 @@
 // icon + label (web/toolitem.ts, set by the server), opened: its arguments as key/value lines, its command in a shell
 // block, then its output. Never JSON on a line; JSON only in the copy action. A group of one step shows that step.
 // Rules: web/toolgroup.ts (shared with the phone apps through web/toolgroup.cases.json).
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Tool } from "./chatitems.ts";
 import { I } from "./icons.tsx";
 import { getLang, serverText, useT } from "./i18n.ts";
 import { IconButton } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { argLineText, groupText, stepLabel, type GroupStep } from "./toolgroup.ts";
-import { toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
+import { isThinking, toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
+import { subMetaText, type StepSub } from "./stepsub.ts";
 import { stepNote } from "./stepnote.ts";
 import { Md } from "./md.tsx";
 
@@ -32,8 +33,23 @@ const groupStep = (t: Tool): GroupStep => {
   return { act: w.act, labelKey: w.labelKey, source: w.source };
 };
 
-const failedOf = (t: Tool) => (t.kind === "tool" ? !!t.isError : t.kind === "command" ? t.exitCode !== 0 && t.exitCode !== null : false);
-const runningOf = (t: Tool) => (t.kind === "tool" ? t.result === undefined : t.kind === "command" ? t.exitCode === null : false);
+const failedOf = (t: Tool) => (t.kind === "tool" ? !!t.isError || t.sub?.status === "failed" : t.kind === "command" ? t.exitCode !== 0 && t.exitCode !== null : false);
+const runningOf = (t: Tool) => (t.kind === "tool" ? t.result === undefined || t.sub?.status === "running" : t.kind === "command" ? t.exitCode === null : false);
+
+/** A subagent's progress after its step's label ("Running · 12 tool uses · 1m 4s"); its time goes on each second while
+ *  it runs. */
+function SubMeta({ sub }: { sub: StepSub }) {
+  const tr = useT();
+  const running = sub.status === "running";
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [running]);
+  const text = subMetaText(sub, now, tr);
+  return text ? <span className="tstep-meta">{text}</span> : null;
+}
 
 function Diffstat({ added, removed }: { added: number; removed: number }) {
   if (!added && !removed) return null;
@@ -68,6 +84,7 @@ export function ToolRow({ t, live = false }: { t: Tool; live?: boolean }) {
         <span className="tstep-ico" aria-hidden>{icon}</span>
         <span className={`trow-sum${running ? " td-shimmer-text" : ""}`}>{text}</span>
         {t.kind === "tool" && <Diffstat added={t.added ?? 0} removed={t.removed ?? 0} />}
+        {t.kind === "tool" && t.sub && <SubMeta sub={t.sub} />}
         {failed && <span className="fail-dot" title={tr("A step failed")} />}
       </CollapsibleTrigger>
       <CollapsibleContent className="trow-detail">{open && <StepDetail t={t} />}</CollapsibleContent>
@@ -94,6 +111,8 @@ function StepDetail({ t }: { t: Tool }) {
       </>
     );
   }
+  // The agent's thinking: its text, as written (no arguments, no copy of an input).
+  if (isThinking(t)) return <div className="tstep-think">{t.result || tr("(no output)")}</div>;
   const a = toolArgs(t);
   return (
     <>
@@ -114,8 +133,14 @@ function StepDetail({ t }: { t: Tool }) {
         </dl>
       )}
       {a.command && <pre className="tstep-cmd">{a.command}</pre>}
+      {t.sub?.summary && (
+        <div className="tstep-sub">
+          <span className="tstep-name">{tr("Subagent result")}</span>
+          <p>{t.sub.summary}</p>
+        </div>
+      )}
       {a.raw && <pre>{a.raw}</pre>}
-      {t.result === undefined ? <div className="tstep-running td-shimmer-text">{tr("Running…")}</div> : <pre className="out">{t.result || tr("(no output)")}</pre>}
+      {t.result === undefined || (t.sub?.status === "running" && !t.result) ? <div className="tstep-running td-shimmer-text">{tr("Running…")}</div> : <pre className="out">{t.result || tr("(no output)")}</pre>}
     </>
   );
 }

@@ -275,17 +275,6 @@ export const DE_SERVER: Record<string, string> = {
   'Closed with the done report.': 'Mit dem Abschlussbericht geschlossen.',
   'Taskdesk no longer sees these two as one work stream': 'Taskdesk sieht die beiden nicht mehr als einen Arbeitsstrang',
 
-  // The Now line of a working task (server/now.ts stepLabel)
-  'Running {command}': 'Führt {command} aus',
-  'Editing {file}': 'Bearbeitet {file}',
-  'Editing files': 'Bearbeitet Dateien',
-  'Reading {file}': 'Liest {file}',
-  'Reading files': 'Liest Dateien',
-  'Searching the code': 'Durchsucht den Code',
-  'Looking things up on the web': 'Schlägt im Web nach',
-  'Subagent: {desc}': 'Subagent: {desc}',
-  'Running a subagent': 'Führt einen Subagenten aus',
-
   // Default task titles the server gives (shown only while the title is still exactly that)
   'Set up Taskdesk': 'Taskdesk einrichten',
   "Nightly check-up": "Nächtlicher Check",

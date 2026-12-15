@@ -35,6 +35,8 @@ export type LoopUsage = { id: string; model: string; prompt: number; completion:
 export type LoopHooks = {
   /** Text the model wrote before its tool calls or as its answer (one chat message per step). */
   onText?: (text: string) => void;
+  /** The model's reasoning of one step (its readable text, thoughtText), before the text and tool calls of that step. */
+  onThought?: (text: string) => void;
   /** A tool call starts (`result` undefined) or ended. `display`: the name the chat shows (Bash, Read, mcp__x__y). */
   onTool?: (id: string, display: string, input: Record<string, unknown>, result?: ToolResult) => void;
   onUsage?: (u: LoopUsage) => void;
@@ -133,10 +135,10 @@ export function repair(messages: Msg[]): Msg[] {
 
 // ---- the model call ----
 
-type Delta = { content?: string | null; reasoning_details?: unknown[]; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
+type Delta = { content?: string | null; reasoning_details?: unknown[]; /** plain reasoning text (DeepSeek, Ollama, LM Studio, vLLM): shown, never sent back */ reasoning?: string | null; reasoning_content?: string | null; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] };
 type Chunk = { id?: string; model?: string; choices?: { delta?: Delta; message?: Delta; finish_reason?: string | null }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cost?: number }; error?: { message?: string; code?: number | string } };
 
-type Answer = { content: string; toolCalls: ToolCall[]; usage: LoopUsage | null; finish: string | null; reasoningDetails: unknown[] };
+type Answer = { content: string; toolCalls: ToolCall[]; usage: LoopUsage | null; finish: string | null; reasoningDetails: unknown[]; /** plain reasoning text, for the chat's thinking step */ reasoning: string };
 
 /** For the request body: a string cut through an emoji (a long command output or file line cut to size) ends in half
  *  of a surrogate pair, which JSON.stringify writes as a lone `\ud83c`. That is not valid JSON for every API (the
@@ -212,9 +214,20 @@ export function mergeDetail(list: unknown[], piece: unknown) {
   }
 }
 
+/** The readable reasoning of an answer: the plain reasoning text, else the text or summary of its reasoning_details
+ *  (encrypted ones have none). */
+export function thoughtText(ans: { reasoning?: string; reasoningDetails?: unknown[] }): string {
+  if (ans.reasoning?.trim()) return ans.reasoning.trim();
+  return (ans.reasoningDetails ?? [])
+    .map((d) => (d && typeof d === 'object' ? ((d as { text?: unknown }).text ?? (d as { summary?: unknown }).summary) : ''))
+    .filter((t): t is string => typeof t === 'string' && !!t.trim())
+    .join('\n\n')
+    .trim();
+}
+
 /** Reads an SSE stream (or a plain JSON answer from a server that does not stream) into one answer. */
 async function readStream(res: Response, model: string): Promise<Answer> {
-  const ans: Answer = { content: '', toolCalls: [], usage: null, finish: null, reasoningDetails: [] };
+  const ans: Answer = { content: '', toolCalls: [], usage: null, finish: null, reasoningDetails: [], reasoning: '' };
   const calls: { id: string; name: string; args: string }[] = [];
   let id = '';
   let usedModel = model;
@@ -228,6 +241,8 @@ async function readStream(res: Response, model: string): Promise<Answer> {
       // Reasoning models (OpenRouter): reasoning_details go back with the assistant message, else some refuse the
       // next call (thought signatures) or lose their thread.
       if (Array.isArray(d?.reasoning_details)) for (const r of d.reasoning_details) mergeDetail(ans.reasoningDetails, r);
+      const plain = d?.reasoning ?? d?.reasoning_content;
+      if (typeof plain === 'string' && ans.reasoning.length < 200_000) ans.reasoning += plain;
       for (const t of d?.tool_calls ?? []) {
         // A delta without an index (some servers): a new call when it brings a new id, else the last one goes on.
         const last = calls.length - 1;
@@ -644,6 +659,8 @@ export async function runLoop(o: LoopOptions, message: string, sessionId: string
     if (toolCalls.length) s.messages.push({ role: 'assistant', content: ans.content || null, tool_calls: toolCalls, ...reasoning });
     else if (ans.content) s.messages.push({ role: 'assistant', content: ans.content, ...reasoning });
     save();
+    const thought = thoughtText(ans);
+    if (thought) o.onThought?.(thought);
     if (text) {
       lastText = text;
       o.onText?.(text);

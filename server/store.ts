@@ -18,11 +18,12 @@ import type { Bot } from './bots.ts';
 import type { JobLast, WorkItem } from './worklist.ts';
 import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
-import { toolItem, type ToolItem } from '../web/toolitem.ts';
+import { QUIET_TOOLS, toolItem, type ToolItem } from '../web/toolitem.ts';
+import type { StepSub } from '../web/stepsub.ts';
 import { noteItem, type NoteItem } from '../web/noteitem.ts';
 import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
 import { activityItem, ACTIVITY_FIELDS, type ActivityItem } from '../web/activityitem.ts';
-import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
+import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type Now, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
 import { fromDisk, intern, keepOnly, listsKey, TaskFileCache } from './taskfile.ts';
@@ -229,7 +230,10 @@ export type Task = {
   /** The ticked to-dos of that card (`at`: when), for "Your to-dos" › Done (undo a misclick). */
   doneTodos?: { i: number; text: string; at: number }[];
   /** While the agent works: what it does right now, from its plan or its last step (now.ts, syncNow). */
-  now?: { text: string; step?: number; of?: number } | null;
+  now?: Now | null;
+  /** The agent's step list (web/plan.ts planOf: work order, null when there is none or the agent stopped following
+   *  it), kept by syncPlan from the plan tools' events, so no app parses them (older apps still do, from `args`). */
+  plan?: PlanItem[] | null;
   /** Subagents the session started (newest last), live while they run. */
   subagents?: Subagent[];
   /** Multiplayer: the person the task belongs to (people.ts id). Absent in single-user mode. */
@@ -273,6 +277,8 @@ export type Subagent = {
   tokens?: number;
   lastTool?: string;
   summary?: string;
+  /** The call that started it (Claude Code's tool_use id, an ACP toolCallId): its step in the chat gets the progress as `sub`. */
+  toolUseId?: string;
 };
 
 /**
@@ -355,7 +361,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   /** Events written before multiplayer say `by: 'tim'` for 'person'; getEvents reads them through normalizeEvent. */
   | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; /** engines without file checkpoints: the git snapshot of the task's checkout from before the turn this message started (gitsnap.ts), for a code rewind */ snapshot?: { commit: string; top: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; /** an "Explain this option" click (asks.ts explainText): answers no card */ explain?: boolean; /** a question on a card (cardqa.ts): the card shows it with the answer, the chat leaves the bubble out */ cardQ?: CardQRef; /** the turn it started only answered a question (runner.ts: asked): the open done card stays, as after an Explain */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge, streams.ts mergeMessage): it moves the work on like the person's own message, so an open done card closes (web/dock.ts movesOn) */ handover?: boolean; /** a voice message (voice.ts): text is the typed part plus the transcript once it is ready */ voice?: VoiceMeta } & SessionRef & NoteFields)
   | { kind: 'assistant'; text: string }
-  | { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number; /** edits: the branch the file's checkout was on at the edit (null: detached or unknown; streams.ts) */ branch?: string | null } & ToolItemFields
+  | { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number; /** a subagent's step: its progress, copied from task.subagents (web/stepsub.ts) */ sub?: StepSub; /** edits: the branch the file's checkout was on at the edit (null: detached or unknown; streams.ts) */ branch?: string | null } & ToolItemFields
   /** A decision stack (stack.ts, docs/cards.md "Decision stack"): many prepared decisions the person goes through one after the other. */
   | ({ kind: 'stack' } & Stack)
   | { kind: 'ask'; question: string; context?: string; options: Option[]; /** the person may tick several options and send them together (else one choice) */ multi?: boolean; /** more questions on the same card, one page each (web/multiask.ts) */ more?: { question: string; options: Option[]; multi?: boolean }[]; /** a small next-step box: one action and Not now (ask_user `offer`) */ offer?: boolean; /** the card asks for a written answer: a text field first, options below as suggestions */ input?: { placeholder?: string }; /** a small form in the card: values only the person has (ask_user `fields`) */ fields?: CardField[]; links: Link[]; commands: Command[]; media?: string[]; /** questions on the card and their answers (cardqa.ts) */ qa?: CardQuestion[]; answered?: boolean; /** the orchestrator answered it, not the person (they never saw it): the card says "Answered by Taskdesk" */ byOrchestrator?: boolean; /** server mode: a sign-in page for the live view */ browser?: string; /** a passkey OK on a page of another site, opened in-app (approval.ts) */ approval?: Approval; /** Taskdesk checks by itself whether the step worked and then answers the card (cardwatch.ts) */ watch?: CardWatch; proposal?: Proposal; /** An agent's issue text for GitHub (bugreport.ts offerDraft): Taskdesk answers its Send (the person's approval) */ report?: string; /** ask_user: the orchestrator still decides whether it answers in the person's place; not shown as waiting yet */ deciding?: boolean; /** The agent closed it because it no longer applies (close_question, a done report): why */ closed?: string; /** Mac commands approved but not done: index → queued (waits for the Mac) or running */ mac?: Record<number, { state: 'queued' | 'running'; by: string }>; /** run_on_mac's "Waits for your computer" card: its one job's result answers it, whatever the exit code */ macJob?: boolean; /** Put up by a fresh scheduled run (WorkflowJob.fresh): its session; an answer goes on there (Task.freshCards) */ freshSession?: string; /** The sign-ins Taskdesk itself started after the move from the person's computer (movedsignin.ts): the card's text field takes Claude's code, GitHub finishes by itself */ signIn?: MovedSignIn }
@@ -903,6 +909,8 @@ function storedEvents(taskId: string): ChatEvent[] {
   eventsSize.set(taskId, size);
   loadedSize += size;
   trimEvents(taskId);
+  // A task from before Task.plan: its list once, after this read (not in the middle of the caller's work).
+  if (getTask(taskId) && getTask(taskId)!.plan === undefined) queueMicrotask(() => syncPlan(taskId));
   return list;
 }
 
@@ -994,7 +1002,10 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
   emit({ type: 'event', taskId, event: ev, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done') syncTodos(taskId);
-  if (ev.kind === 'done' || ev.kind === 'user') plans.delete(taskId);
+  if (ev.kind === 'done' || ev.kind === 'user') {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
   if (ev.kind === 'tool') syncNow(taskId, ev);
   syncPrs(taskId, JSON.stringify(input));
   if (AGENT_KINDS.has(ev.kind)) syncLinks(taskId, JSON.stringify(input));
@@ -1215,7 +1226,10 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
   emit({ type: 'event', taskId, event: ev, patch: true, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done' || 'hidden' in fields) syncTodos(taskId);
-  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) plans.delete(taskId);
+  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
 }
 
 /** The row of a series of retries ("… Trying again in 30 s (2/3)."): the first try adds it, each next one updates that
@@ -1262,9 +1276,40 @@ function syncNow(taskId: string, ev: Extract<ChatEvent, { kind: 'tool' }>) {
   let plan = plans.get(taskId);
   if (plan === undefined || isPlanTool(ev.name) || plan) plan = planOf(storedEvents(taskId));
   plans.set(taskId, plan);
+  const planChanged = setPlan(task, plan);
   const now = nowOf(plan, isPlanTool(ev.name) ? null : ev) ?? task.now ?? null;
-  if (!now || (task.now && task.now.text === now.text && task.now.step === now.step && task.now.of === now.of)) return;
-  task.now = now;
+  const nowChanged = !!now && !sameJson(task.now ?? null, now);
+  if (nowChanged) task.now = now;
+  if (!planChanged && !nowChanged) return;
+  save(taskId);
+  emit({ type: 'task', task });
+}
+
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The longest step list a task carries, and the longest words of a step (an agent's list is short; this only keeps a
+ *  runaway one from bloating every task list). */
+const PLAN_MAX = 60;
+const PLAN_TEXT_MAX = 300;
+
+/** Sets Task.plan to the list (cut to PLAN_MAX steps of PLAN_TEXT_MAX characters); whether it changed. */
+function setPlan(task: Task, plan: PlanItem[] | null): boolean {
+  const next = plan?.length
+    ? plan.slice(0, PLAN_MAX).map((p) => ({ ...p, content: p.content.slice(0, PLAN_TEXT_MAX), ...(p.activeForm !== undefined ? { activeForm: p.activeForm.slice(0, PLAN_TEXT_MAX) } : {}) }))
+    : null;
+  if (task.plan !== undefined && sameJson(task.plan, next)) return false;
+  task.plan = next;
+  return true;
+}
+
+/** Keeps Task.plan in step after a change that is no tool call (a done card, a message of the person, a rewind) and
+ *  fills it in once for a task from before it existed (storedEvents). */
+function syncPlan(taskId: string) {
+  const task = getTask(taskId);
+  if (!task) return;
+  const plan = planOf(storedEvents(taskId));
+  plans.set(taskId, plan);
+  if (!setPlan(task, plan)) return;
   save(taskId);
   emit({ type: 'task', task });
 }
@@ -1310,8 +1355,6 @@ export function syncAsking(taskId: string) {
   const back = asking && !task.asking && !!task.remindAt && task.remindAt > Date.now();
   if (!!task.asking !== asking || (task.approval ?? null) !== approval) updateTask(taskId, { asking, approval, ...(back ? { remindAt: null } : {}) });
 }
-
-const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 const isStepInput = (e: { kind: string }) => e.kind === 'orchestrator' || e.kind === 'command' || e.kind === 'compact';
 /** The item of an orchestrator note, a command or a compaction by the current rules (web/stepnote.ts): the same object
@@ -1385,7 +1428,7 @@ function currentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ToolItem {
   itemCache.set(ev, { name: ev.name, input: ev.input, summary: ev.summary, file: ev.file, item });
   return item;
 }
-const ITEM_KEYS = ['act', 'label', 'labelKey', 'labelVars', 'labelSub', 'icon', 'source'] as const;
+const ITEM_KEYS = ['act', 'label', 'labelKey', 'labelVars', 'labelSub', 'icon', 'source', 'quiet'] as const;
 function withCurrentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ChatEvent {
   const item = currentItem(ev);
   const rec = ev as unknown as Record<string, unknown>;
@@ -1408,7 +1451,8 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
     return { id, at, kind: 'assistant', text: `**${question}**\n\n${answer}${more ? `\n\n${more}` : ''}` };
   }
   // Tool events get their act, label and icon as the current rules give them when they are read: events stored before
-  // the item model have none, and a stored label from older rules (web/toolitem.ts got better since) is not kept.
+  // the item model have none, and a stored label from older rules (web/toolitem.ts got better since) is not kept. A plan
+  // tool stored with an item from before `quiet` gets it too, so no app shows it as a step.
   if (ev.kind === 'tool') return withCurrentItem(ev);
   // A note of another task's agent from an early version (`by: 'agent'`): Taskdesk's message, as such notes are now.
   if (ev.kind === 'user' && (ev.by as string) === 'agent') {

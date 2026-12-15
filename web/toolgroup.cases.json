@@ -7,6 +7,16 @@
     { "name": "one orchestrator note after a command", "steps": [
       { "act": "command", "labelKey": "Ran {command}" }, { "act": "orchestrator", "labelKey": "Orchestrator: needs you" }
     ], "en": "Ran a command, the orchestrator stepped in" },
+    { "name": "thinking never leads while there was other work", "steps": [
+      { "act": "think", "labelKey": "Thought for {time}" }, { "act": "read", "labelKey": "Read {file}" },
+      { "act": "think", "labelKey": "Thought" }, { "act": "command", "labelKey": "Ran {command}" }
+    ], "en": "Ran a command, read a file and 2 more" },
+    { "name": "one thought among equals comes last", "steps": [
+      { "act": "think", "labelKey": "Thought" }, { "act": "edit", "labelKey": "Edited {file}" }
+    ], "en": "Edited a file, thought" },
+    { "name": "only thinking", "steps": [
+      { "act": "think", "labelKey": "Thought" }, { "act": "think", "labelKey": "Thought for {time}" }
+    ], "en": "Thought 2 times" },
     { "name": "reads and commands", "steps": [
       { "act": "read", "labelKey": "Read {file}" }, { "act": "read", "labelKey": "Read {file}" }, { "act": "read", "labelKey": "Read {file}" },
       { "act": "command", "labelKey": "Ran {command}" }, { "act": "command", "labelKey": "Ran {command}" }

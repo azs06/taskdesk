@@ -13,7 +13,7 @@ typealias ToolTr = (String, Map<String, Any?>) -> String
  */
 object ToolGroups {
     /** Which kind the line names first when two have as many steps. */
-    val ORDER = listOf("edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac", "orchestrator")
+    val ORDER = listOf("edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "think", "src", "tool", "you", "mac", "orchestrator")
 
     /** One and many of each kind. */
     val WORDS: Map<String, Pair<String, String>> = mapOf(
@@ -33,6 +33,7 @@ object ToolGroups {
         "message" to ("Messaged a subagent" to "Sent {n} messages to subagents"),
         "skill" to ("Used a skill" to "Used {n} skills"),
         "plan" to ("Updated the plan" to "Updated the plan {n} times"),
+        "think" to ("Thought" to "Thought {n} times"),
         "tool" to ("Used a tool" to "Used {n} tools"),
         "you" to ("You ran a command" to "You ran {n} commands"),
         "mac" to ("Ran a command on the computer" to "Ran {n} commands on the computer"),
@@ -71,7 +72,7 @@ object ToolGroups {
                 else -> act
             }
             "agent" -> if (key.startsWith("Messaged")) "message" else "agent"
-            "command", "read", "search", "skill", "plan", "orchestrator" -> act
+            "command", "read", "search", "skill", "plan", "think", "orchestrator" -> act
             else -> if (!s.source.isNullOrEmpty()) "src:" + s.source else "tool"
         }
     }
@@ -82,7 +83,8 @@ object ToolGroups {
     fun phrases(steps: List<Step>): Pair<List<Pair<String, Map<String, Any?>>>, Int> {
         val counts = LinkedHashMap<String, Int>()
         for (s in steps) kind(s).let { counts[it] = (counts[it] ?: 0) + 1 }
-        val kinds = counts.keys.sortedWith(compareByDescending<String> { counts[it]!! }.thenBy { rank(it) })
+        // Thinking never leads the line while the run did other work too (web/toolgroup.ts).
+        val kinds = counts.keys.sortedWith(compareBy<String> { it == "think" }.thenByDescending { counts[it]!! }.thenBy { rank(it) })
         val parts = kinds.take(2).map { k ->
             if (k.startsWith("src:")) SOURCE_KEY to mapOf<String, Any?>("name" to k.removePrefix("src:"))
             else {
@@ -142,7 +144,7 @@ object ToolGroups {
         return "  ".repeat(r.d ?: 0) + r.k + (if (text.isEmpty()) "" else "  $text")
     }
 
-    fun failed(e: ChatEvent): Boolean = when (e.kind) { "command" -> (e.exitCode ?: 0) != 0; "orchestrator" -> false; else -> e.isError == true }
+    fun failed(e: ChatEvent): Boolean = when (e.kind) { "command" -> (e.exitCode ?: 0) != 0; "orchestrator" -> false; else -> e.isError == true || e.sub?.status == "failed" }
     fun running(e: ChatEvent): Boolean = when (e.kind) { "command" -> e.exitCode == null; "orchestrator" -> false; else -> e.running == true }
 
     /** Runs of steps in a row (tool calls, commands, orchestrator notes; web/chatitems.ts): each run's first row id → the run. The chat shows the first row as the

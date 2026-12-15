@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { KEEP_SNAPSHOTS, parseRestore, parseSnapshot, pruneScript, restoreScript, snapshotRefs, snapshotScript } from './gitsnap.ts';
+import { KEEP_SNAPSHOTS, changeStatsScript, parseRestore, parseSnapshot, pruneScript, restoreScript, snapshotRefs, snapshotScript } from './gitsnap.ts';
+import { codexChangeStats } from './editstats.ts';
 
 const sh = (script: string, cwd = os.tmpdir()) => execFileSync('bash', ['-c', script], { cwd, encoding: 'utf8' });
 const git = (dir: string, ...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' } }).trim();
@@ -91,4 +92,37 @@ test('no git checkout, a gone snapshot, and pruning', () => {
   // A login shell's own lines around the answer are skipped.
   assert.deepEqual(parseSnapshot(`Welcome!\r\nTDSNAP ok ${'b'.repeat(40)} /x y\r\n`), { commit: 'b'.repeat(40), top: '/x y' });
   assert.deepEqual(parseRestore('TDSNAP n a.txt\r\nTDSNAP stat 1 2\r\nTDSNAP done\r\n'), { canRewind: true, filesChanged: ['a.txt'], insertions: 1, deletions: 2 });
+});
+
+test("Codex's file changes: each counted against the tree the one before left, from the turn's snapshot", () => {
+  const dir = repo();
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'one\ntwo\nthree\n'); // a change before the turn: not this turn's
+  const snap = parseSnapshot(sh(snapshotScript(dir, 'task2', 1)));
+  assert.ok(snap);
+  // 1: an update in a subfolder (absolute path) and a new file (relative to the task's folder).
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n2\nthree\nfour\n');
+  fs.writeFileSync(path.join(dir, 'src', 'c.ts'), 'x\ny\n');
+  const first = codexChangeStats(sh(changeStatsScript(path.join(dir, 'src'), snap.commit, [path.join(dir, 'a.txt'), 'c.ts'])));
+  assert.deepEqual([first?.added, first?.removed], [4, 1]);
+  assert.match(first?.tree ?? '', /^[0-9a-f]{40}$/);
+  // 2: the same file again counts only this change; a deleted file counts its lines.
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n2\nthree\nfour\nfive\n');
+  fs.rmSync(path.join(dir, 'src', 'b.ts'));
+  const second = codexChangeStats(sh(changeStatsScript(dir, first!.tree!, ['a.txt', 'src/b.ts'])));
+  assert.deepEqual([second?.added, second?.removed], [1, 1]);
+  // A path git never saw that is gone, next to one it knows: the known one still counts.
+  fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n');
+  const third = codexChangeStats(sh(changeStatsScript(dir, second!.tree!, ['gone.txt', 'a.txt'])));
+  assert.deepEqual([third?.added, third?.removed], [0, 4]);
+  // An ignored file and a base that is not there: counts from HEAD, never fails.
+  fs.writeFileSync(path.join(dir, 'secret.env'), 'K=1\n');
+  assert.ok(codexChangeStats(sh(changeStatsScript(dir, 'f'.repeat(40), ['secret.env']))));
+  assert.equal(git(dir, 'diff', '--cached', '--name-only'), '', 'the index stays as it was');
+  // No git: nothing.
+  const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'td-nogit-'));
+  assert.equal(codexChangeStats(sh(changeStatsScript(plain, 'HEAD', ['x']))), null);
+  assert.throws(() => changeStatsScript(dir, 'HEAD', []));
+  // A quote in a path stays one word.
+  fs.writeFileSync(path.join(dir, "it's.md"), 'a\n');
+  assert.deepEqual(codexChangeStats(sh(changeStatsScript(dir, 'HEAD', ["it's.md"])))?.added, 1);
 });

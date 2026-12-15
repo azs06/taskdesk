@@ -65,6 +65,8 @@ export const DE_CHAT: Record<string, string> = {
   'Open this task': 'Diese Aufgabe öffnen',
   '{host}, opened in the browser': '{host}, im Browser geöffnet',
   "{host}, opened in the local browser": "{host}, im lokalen Browser geöffnet",
+  '{host}, opened in the preview': '{host}, in der Vorschau geöffnet',
+  'Visual made by the agent': 'Grafik des Agenten',
   'Copy link': 'Link kopieren',
   'Open in a new tab': 'In neuem Tab öffnen',
   'Could not copy': 'Kopieren fehlgeschlagen',

@@ -13,9 +13,6 @@ export type Ev<K extends ChatEvent['kind']> = Extract<ChatEvent, { kind: K }>;
 export type Tool = Ev<'tool'> | Ev<'command'> | Ev<'orchestrator'>;
 export type Item = { type: 'event'; ev: ChatEvent } | { type: 'tools'; id: string; tools: Tool[] };
 
-// Plan bookkeeping and tool loading show as the plan card, not as steps.
-export const HIDDEN_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ToolSearch']);
-
 /** Turn events into chat items: runs of steps (tool calls, the person's commands, orchestrator notes) become one
  *  collapsible line; everything else is one row each. */
 export function toItems(events: ChatEvent[], opts: { setupSession?: boolean } = {}): Item[] {
@@ -30,7 +27,8 @@ export function toItems(events: ChatEvent[], opts: { setupSession?: boolean } = 
     if (ev.hidden) continue;
     if (isReply(ev) && held.length) items.push(...held.splice(0));
     if (ev.kind === 'user' && ev.by === 'orchestrator') continue;
-    if (ev.kind === 'tool' && HIDDEN_TOOLS.has(ev.name)) continue;
+    // Plan bookkeeping and tool loading (`quiet`, web/toolitem.ts QUIET_TOOLS) show as the plan card, not as steps.
+    if (ev.kind === 'tool' && ev.quiet) continue;
     // The setup session shows no orchestrator notes (it answers there by itself).
     if (ev.kind === 'orchestrator' && opts.setupSession) continue;
     if (ev.kind === 'tool' || ev.kind === 'command' || ev.kind === 'orchestrator') {

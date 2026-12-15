@@ -8,7 +8,7 @@ export type GroupStep = { act?: string; labelKey?: string; source?: { name: stri
 
 /** Which kind the line names first when two have as many steps (the most steps come first). An integration
  *  ("src:<name>") comes before `tool`. */
-export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'message', 'skill', 'plan', 'src', 'tool', 'you', 'mac', 'orchestrator'] as const;
+export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'message', 'skill', 'plan', 'think', 'src', 'tool', 'you', 'mac', 'orchestrator'] as const;
 
 /** One and many of each kind. */
 export const KIND_WORDS: Record<string, [string, string]> = {
@@ -28,6 +28,7 @@ export const KIND_WORDS: Record<string, [string, string]> = {
   message: ['Messaged a subagent', 'Sent {n} messages to subagents'],
   skill: ['Used a skill', 'Used {n} skills'],
   plan: ['Updated the plan', 'Updated the plan {n} times'],
+  think: ['Thought', 'Thought {n} times'],
   tool: ['Used a tool', 'Used {n} tools'],
   you: ['You ran a command', 'You ran {n} commands'],
   mac: ['Ran a command on the computer', 'Ran {n} commands on the computer'],
@@ -60,6 +61,7 @@ export function groupKind(s: GroupStep): string {
     case 'skill':
     case 'plan':
     case 'orchestrator':
+    case 'think':
       return s.act;
     default:
       return s.source?.name ? `src:${s.source.name}` : 'tool';
@@ -75,7 +77,8 @@ export function groupPhrases(steps: GroupStep[]): { parts: LabelPart[]; more: nu
     const k = groupKind(s);
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
-  const kinds = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || rank(a) - rank(b));
+  // Thinking never leads the line while the run did other work too: the work says what happened.
+  const kinds = [...counts.keys()].sort((a, b) => Number(a === 'think') - Number(b === 'think') || counts.get(b)! - counts.get(a)! || rank(a) - rank(b));
   const top = kinds.slice(0, 2);
   const parts = top.map((k): LabelPart => {
     if (k.startsWith('src:')) return { key: SOURCE_KEY, vars: { name: k.slice(4) } };

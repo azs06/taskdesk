@@ -3,6 +3,7 @@ package dev.taskdesk.mobile.ui
 import dev.taskdesk.mobile.tr
 import dev.taskdesk.mobile.PreviewSeen
 import dev.taskdesk.mobile.PreviewTap
+import dev.taskdesk.mobile.LinkCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -113,8 +114,8 @@ fun shownEvents(events: List<ChatEvent>): List<ChatEvent> =
             "user" -> (!e.text.isNullOrBlank() || e.voice != null) && (e.cardQ == null || e.queued == true)
             "assistant" -> !e.text.isNullOrBlank()
             "orchestrator" -> true
-            // The step list's own tool calls: the steps line above the reply box shows them (Steps.kt).
-            "tool" -> e.name !in PlanRules.TOOLS
+            // The step list's own tool calls and tool loading (`quiet`): the steps line above the reply box shows the list.
+            "tool" -> e.quiet != true
             else -> true
         }
     }
@@ -247,7 +248,8 @@ fun ChatScreen(
     val stepsMode = TurnFold.Mode.of(chatSteps) ?: TurnFold.Mode.FOLD
     val shown = remember(rows, toolRuns, stepsMode, live, task?.turnStartedAt) { TurnFold.shown(rows, toolRuns, stepsMode, live, task?.turnStartedAt) }
     var openTurns by remember(task?.id) { mutableStateOf(emptySet<String>()) }
-    val steps = remember(events) { PlanRules.ofChat(events) }
+    // The agent's step list as the server keeps it (Task.plan).
+    val steps = task?.plan
     // One scroll state per chat, never kept from another task or an earlier visit: a chat always opens at its bottom.
     val list = remember(task?.id) { LazyListState() }
     // The draft and its quote are kept per task on this phone (Drafts.kt): leaving the task or the app keeps them.
@@ -428,7 +430,7 @@ fun ChatScreen(
                                 when {
                                     // Waiting for room (server/placement.ts): the web's chip (its reason is in the chat's status row).
                                     waiting != null -> tr("Waiting for room")
-                                    v == View.WORKING -> task.now?.text ?: tr("Working")
+                                    v == View.WORKING -> task.now?.shown() ?: tr("Working")
                                     // A teammate's task: whose it is.
                                     else -> owner?.let { tr("{name}'s task · {folder}", "name" to it.name, "folder" to task.folderName) } ?: task.folderName
                                 },
@@ -562,7 +564,7 @@ fun ChatScreen(
                 "ask" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastAskCard(e, answers[e.id]); MediaList(Media.of(e)) }
                 "done" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastDoneCard(e, doneAnswers[e.id]); MediaList(Media.of(e)) }
                 "stack" -> StackRow(e)
-                "activity" -> ActivityRow(e, openTask)
+                "activity" -> LinkCard.of(e)?.let { LinkCardRow(e, it) } ?: ActivityRow(e, openTask)
                 "tool", "command", "orchestrator" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = live && e.id == rows.lastOrNull()?.id)
                 else -> EventRow(
                     e,
@@ -786,7 +788,8 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
         "orchestrator" -> ToolGroup(listOf(e))
         "compact" -> CompactRow(e)
-        "activity" -> ActivityRow(e)
+        // A page the agent opened or a visual it made: a card with Open (LinkCard.kt), else the activity row.
+        "activity" -> LinkCard.of(e)?.let { LinkCardRow(e, it) } ?: ActivityRow(e)
         "slash" -> SlashOutput(e)
         else -> {
             val text = e.text ?: e.summary ?: return

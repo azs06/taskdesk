@@ -256,8 +256,8 @@ struct TaskChat: View {
     /// Multiplayer: who answered each question card, when it was someone else ("Answered by Alice").
     private var answeredBy: [String: String] { d.answeredBy }
 
-    /// The agent's step list (Plan.swift), the same rules as the web's.
-    private var steps: [PlanItem]? { d.steps }
+    /// The agent's step list as the server keeps it (Task.plan, Plan.swift).
+    private var steps: [PlanItem]? { task?.plan }
 
     private var isWorking: Bool { task?.busy == true || task?.status == "working" || outbox.contains { $0.accepted } }
     private var showSkeleton: Bool { !loaded && events.isEmpty && firstMessage == nil && loadError == nil }
@@ -797,7 +797,7 @@ struct TaskChat: View {
                 // Waiting for room (server/placement.ts): the web's chip and its Start now.
                 Text(wait.reason.isEmpty ? tr("Waiting for room") : tr("Waiting for room: {reason}", ["reason": wait.reason])).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(2)
             } else if busy, let now = task?.now {
-                Text(now.text).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(1)
+                Text(now.shown()).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(1)
                 if let step = now.stepText { Text("· \(step)").font(.caption).foregroundStyle(Palette.inkFaint).fixedSize() }
             } else {
                 // Between turns: a message no turn has picked up yet (a new task) is a turn starting; after the
@@ -2039,7 +2039,12 @@ struct EventView: View {
         case "stack":
             StackRow(event: event)
         case "activity":
-            ActivityRow(event: event).frame(maxWidth: .infinity)
+            // A page the agent opened or a visual it made: a card with Open (LinkCard.swift), else the quiet row.
+            if let card = LinkCard.of(event) {
+                LinkCardRow(event: event, card: card)
+            } else {
+                ActivityRow(event: event).frame(maxWidth: .infinity)
+            }
         case "compact":
             CompactRow(event: event)
         case "orchestrator":
