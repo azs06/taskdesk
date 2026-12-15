@@ -16,6 +16,7 @@ import { AVATAR_PATH, serveAvatar } from './avatars.ts';
 import './cltshim.ts';
 import { startOpenModelRefresh } from './openmodels.ts';
 import { toWire } from './publictask.ts';
+import { toItem, type ItemEvent } from '../shared/items/chatitem.ts';
 import { handleMacUpgrade, macStatusOf } from './macchannel.ts';
 import { MAC_PLACE } from './macplace.ts';
 import { setMcpDispatch } from './mcpdispatch.ts';
@@ -556,7 +557,12 @@ const ownerOf =(taskId: string) => getTask(taskId)?.owner;
  *  opens it (GET /api/tasks/<id>). */
 const sentCommands = new Map<string, unknown>();
 function liveTask(msg: unknown): unknown {
-  const m = msg as { type?: string; id?: string; task?: { id: string; commands?: unknown[] } };
+  const m = msg as { type?: string; id?: string; task?: { id: string; commands?: unknown[] }; event?: ItemEvent };
+  // A new or changed event goes out with its typed item (shared/items/chatitem.ts) next to its older fields.
+  if (m.type === 'event' && m.event) {
+    const item = toItem(m.event);
+    return item ? { ...m, event: { ...m.event, item } } : msg;
+  }
   if (m.type === 'task-deleted' && m.id) sentCommands.delete(m.id);
   if (m.type !== 'task' || !m.task) return msg;
   const now = m.task.commands?.length ? m.task.commands : undefined;

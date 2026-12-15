@@ -57,4 +57,17 @@ final class ChatItemTests: XCTestCase {
         let notObject = try JSONDecoder().decode([ChatItem].self, from: Data(#"[42, "x"]"#.utf8))
         XCTAssertEqual(notObject.map(\.type), ["", ""])
     }
+
+    func testAnEventWithAnItemStillReads() throws {
+        let ev = try JSONDecoder().decode(ChatEvent.self, from: Data(#"{"id":"t1","at":5,"kind":"tool","name":"Bash","summary":"ls","item":{"id":"t1","type":"command","at":5,"status":"completed","command":"ls","ranBy":"agent","exitCode":0}}"#.utf8))
+        XCTAssertEqual(ev.name, "Bash")
+        guard case .command(let c)? = ev.item else { return XCTFail("command") }
+        XCTAssertEqual(c.exitCode, 0)
+        let odd = try JSONDecoder().decode(ChatEvent.self, from: Data(#"{"id":"a","at":1,"kind":"assistant","text":"hi","item":{"type":"hologram","id":"a"}}"#.utf8))
+        XCTAssertEqual(odd.text, "hi")
+        XCTAssertEqual(odd.item?.type, "hologram")
+        let none = try JSONDecoder().decode(ChatEvent.self, from: Data(#"{"id":"c","at":1,"kind":"assistant","text":"y"}"#.utf8))
+        XCTAssertNil(none.item)
+    }
 }
+

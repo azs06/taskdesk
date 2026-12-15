@@ -51,6 +51,7 @@ import { approveSms, denySms, smsView } from './smscode.ts';
 import { approveOnPhone, forgetOnMac } from './itemsonmac.ts';
 import { computerPlatform, macGuardShown, macHasCap, macStatus, resolveMac } from './macchannel.ts';
 import { approveMacGrant, denyMacGrant, endMacGrant, macGrantsOf, pairBegin, pairMac, unpairMac, unpairQueued } from './macguard.ts';
+import { toItem } from '../shared/items/chatitem.ts';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, ctx: Ctx) => unknown;
 type ApiHandler = (ctx: Ctx, req: http.IncomingMessage, res: http.ServerResponse, url: URL) => unknown;
@@ -329,32 +330,40 @@ function json(res: http.ServerResponse, status: number, body: unknown) {
 export function slimEvents(list: ChatEvent[]) {
   // Rewound events (`hidden`) are gone from the conversation: the web hides them too.
   return list.filter((e) => !(e as { hidden?: boolean }).hidden).map((e) => {
-    // A visual (the agent's widget, up to 200 KB of HTML): the phone apps show its card and open its page in the
-    // preview (`url`, web/linkcard.ts), so the HTML stays on the server.
-    if (e.kind === 'activity' && e.act === 'widget' && 'html' in e) {
-      const { html: _html, ...rest } = e as typeof e & { html?: string };
-      return rest;
-    }
-    if (e.kind !== 'tool') return e;
-    const item = e.labelKey ? e : { ...e, ...toolItem(e) };
-    const slim = {
-      id: e.id, at: e.at, kind: e.kind, name: e.name, summary: e.summary, isError: e.isError,
-      act: item.act, label: item.label, labelKey: item.labelKey, labelVars: item.labelVars, labelSub: item.labelSub, icon: item.icon, source: item.source,
-      ...(item.quiet || QUIET_TOOLS.has(e.name) ? { quiet: true } : {}),
-      ...(e.added ? { added: e.added } : {}), ...(e.removed ? { removed: e.removed } : {}),
-      ...(e.result === undefined || e.sub?.status === 'running' ? { running: true } : {}),
-      // A subagent's step: its progress (web/stepsub.ts), the summary already cut.
-      ...(e.sub ? { sub: e.sub } : {}),
-    };
-    if (isPlanTool(e.name)) return { ...slim, args: e.input.slice(0, 4000), ...(typeof e.result === 'string' ? { result: e.result.slice(0, 300) } : {}) };
-    const a = toolArgs(e);
-    return {
-      ...slim,
-      kv: a.args.slice(0, KV_MAX).map((r) => ({ ...r, v: cut(r.v, KV_VALUE_MAX) })),
-      ...(a.command ? { cmd: cut(a.command, 1000) } : {}),
-      ...(typeof e.result === 'string' ? { result: cut(e.result, isThinking(e) ? THINK_PHONE_MAX : RESULT_MAX) } : {}),
-    };
+    // The typed item (shared/items/chatitem.ts) next to the older fields, made from the whole event; outputs as short as
+    // the phone's result.
+    const item = toItem(e, { outputMax: RESULT_MAX });
+    const slim = slimEvent(e);
+    return item ? { ...slim, item } : slim;
   });
+}
+/** What a phone gets of one event: a tool's step without its whole input and output. */
+function slimEvent(e: ChatEvent) {
+  // A visual (the agent's widget, up to 200 KB of HTML): the phone apps show its card and open its page in the
+  // preview (`url`, web/linkcard.ts), so the HTML stays on the server.
+  if (e.kind === 'activity' && e.act === 'widget' && 'html' in e) {
+    const { html: _html, ...rest } = e as typeof e & { html?: string };
+    return rest;
+  }
+  if (e.kind !== 'tool') return e;
+  const item = e.labelKey ? e : { ...e, ...toolItem(e) };
+  const slim = {
+    id: e.id, at: e.at, kind: e.kind, name: e.name, summary: e.summary, isError: e.isError,
+    act: item.act, label: item.label, labelKey: item.labelKey, labelVars: item.labelVars, labelSub: item.labelSub, icon: item.icon, source: item.source,
+    ...(item.quiet || QUIET_TOOLS.has(e.name) ? { quiet: true } : {}),
+    ...(e.added ? { added: e.added } : {}), ...(e.removed ? { removed: e.removed } : {}),
+    ...(e.result === undefined || e.sub?.status === 'running' ? { running: true } : {}),
+    // A subagent's step: its progress (web/stepsub.ts), the summary already cut.
+    ...(e.sub ? { sub: e.sub } : {}),
+  };
+  if (isPlanTool(e.name)) return { ...slim, args: e.input.slice(0, 4000), ...(typeof e.result === 'string' ? { result: e.result.slice(0, 300) } : {}) };
+  const a = toolArgs(e);
+  return {
+    ...slim,
+    kv: a.args.slice(0, KV_MAX).map((r) => ({ ...r, v: cut(r.v, KV_VALUE_MAX) })),
+    ...(a.command ? { cmd: cut(a.command, 1000) } : {}),
+    ...(typeof e.result === 'string' ? { result: cut(e.result, isThinking(e) ? THINK_PHONE_MAX : RESULT_MAX) } : {}),
+  };
 }
 /** What a phone gets of an opened step: at most this many arguments, each cut, and the start of the output. */
 const KV_MAX = 30;

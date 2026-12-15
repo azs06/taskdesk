@@ -55,4 +55,18 @@ class ChatItemTest {
         assertEquals("usage limit", (read("a label with a nested part") as NoticeItem).subs?.get("reason")?.key)
         assertEquals("browser", (read("an activity with a field named like a keyword") as ActivityItem).where)
     }
+
+    @Test
+    fun anEventWithAnItemStillReads() {
+        val ev = json.decodeFromString(dev.taskdesk.mobile.api.ChatEvent.serializer(), """{"id":"t1","at":5,"kind":"tool","name":"Bash","summary":"ls","item":{"id":"t1","type":"command","at":5,"status":"completed","command":"ls","ranBy":"agent","exitCode":0}}""")
+        assertEquals("Bash", ev.name)
+        assertEquals(0L, (ev.item as CommandItem).exitCode)
+        val odd = json.decodeFromString(dev.taskdesk.mobile.api.ChatEvent.serializer(), """{"id":"a","at":1,"kind":"assistant","text":"hi","item":{"type":"hologram","id":"a"}}""")
+        assertEquals("hi", odd.text)
+        assertTrue(odd.item is UnknownItem)
+        val broken = json.decodeFromString(dev.taskdesk.mobile.api.ChatEvent.serializer(), """{"id":"b","at":1,"kind":"assistant","text":"x","item":42}""")
+        assertEquals("x", broken.text)
+        val none = json.decodeFromString(dev.taskdesk.mobile.api.ChatEvent.serializer(), """{"id":"c","at":1,"kind":"assistant","text":"y"}""")
+        assertNull(none.item)
+    }
 }

@@ -637,6 +637,11 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         }
     }
 
+    /// The event as a typed item (shared/contracts/chatitem.schema.json, Gen/ChatItem.swift), sent next to the older
+    /// fields. Decoded only for now: the views still read the older fields. A broken or unknown item reads as
+    /// `.unknown` and never fails the chat.
+    var item: ChatItem?
+
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
 }
 

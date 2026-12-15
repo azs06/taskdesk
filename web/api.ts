@@ -8,6 +8,7 @@ import type { StepSub } from './stepsub.ts';
 import { stepLabel } from './toolgroup.ts';
 import type { PlanItem } from './plan.ts';
 import type { Reaction } from './reactions.ts';
+import type { ChatItem } from '../shared/contracts/chatitem.gen.ts';
 import type { DevServerList, DevServerStart } from './devservers.ts';
 import type { OptionDescriptor, Traits } from './modeloptions.ts';
 import { serverText, t as tr } from './i18n.ts';
@@ -414,7 +415,7 @@ export type Act = 'split' | 'kept' | 'merge' | 'closed' | 'account' | 'provider'
 /** One field of a card's form (ask_user `fields`). */
 export type CardField = { label: string; placeholder?: string; value?: string; kind?: 'long' | 'code' };
 
-export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelled' | 'replaced'; /** emoji reactions (reactions.ts) */ reactions?: Reaction[] } & (
+export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelled' | 'replaced'; /** emoji reactions (reactions.ts) */ reactions?: Reaction[]; /** the event as a typed item (shared/items/chatitem.ts), sent next to the older fields; older servers send none */ item?: ChatItem } & (
   | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; explain?: boolean; /** a question on a card (server/cardqa.ts): the card shows it with its answer, the chat leaves the bubble out */ cardQ?: { card: string; stackCard?: string; q: string }; /** the turn it started only answered a question (server runner.ts): the done card stays open */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge): moves on like the person's own message (dock.ts movesOn) */ handover?: boolean; /** a voice message (server/voice.ts): text is the typed part plus the transcript once ready */ voice?: VoiceMeta } & SessionRef & Partial<NoteItem>)
   | { kind: 'assistant'; text: string }
   /** act, label, labelKey, labelVars, labelSub, icon, source: the one item model the server sets (web/toolitem.ts). */

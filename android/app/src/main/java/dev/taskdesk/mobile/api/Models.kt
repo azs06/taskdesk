@@ -271,6 +271,10 @@ data class ChatEvent(
      *  ("{before} → {after} tokens"), the summary the agent keeps is `summary`. */
     val sizeKey: String? = null,
     val sizeVars: Map<String, String>? = null,
+    /** The event as a typed item (shared/contracts/chatitem.schema.json, gen/ChatItem.kt), sent next to the older
+     *  fields. Decoded only for now: the screens still read the older fields. An unknown or broken item reads as
+     *  UnknownItem and never fails the chat. */
+    val item: dev.taskdesk.mobile.gen.ChatItem? = null,
 )
 
 /** A part of a note (web/noteitem.ts NotePart): its key, vars and subs. */

@@ -63,6 +63,7 @@ import { priorityFor, priorityLeft } from '../../web/priority.ts';
 import { claimVoice, joinVoice, voiceOf, voiceResult, voiceTask, type VoiceRef } from '../voice.ts';
 import { claudeCodeReply } from '../movedsignin.ts';
 import { clip } from '../../web/imagerefs.ts';
+import { withItems } from '../../shared/items/chatitem.ts';
 
 /** What a request to /api/tasks/<id>/<action> does, for authz.ts. */
 /** A reminder time for an activity row: "Mon 21 Nov, 09:00", in the time zone of the app that set it (`tz`), else
@@ -1067,13 +1068,21 @@ export function register(router: Router) {
         // is built.
         const q = url.searchParams;
         const since = q.get('since');
-        if (since) return json(res, 200, eventsSince(task.id, since));
+        // Every event goes out with its typed `item` (shared/items/chatitem.ts) next to its older fields; the stored
+        // events stay as they are.
+        if (since) {
+          const r = eventsSince(task.id, since);
+          return json(res, 200, 'events' in r ? { ...r, events: withItems(r.events) } : r);
+        }
         const limit = tailParam(q.get('limit') ?? q.get('tail'));
         const before = q.get('before') ?? undefined;
         const tag = `ev.${eventsVersion(task.id)}.${task.owner ?? ''}.${limit ?? ''}.${before ?? ''}.${q.get('v') ?? ''}`;
-        if (limit) return jsonVersioned(req, res, tag, () => eventsPage(task.id, { limit, before }));
-        if (q.get('v')) return jsonVersioned(req, res, tag, () => ({ events: getEvents(task.id), older: 0, version: eventsVersion(task.id) }));
-        return jsonVersioned(req, res, tag, () => getEvents(task.id));
+        if (limit) return jsonVersioned(req, res, tag, () => {
+          const page = eventsPage(task.id, { limit, before });
+          return { ...page, events: withItems(page.events) };
+        });
+        if (q.get('v')) return jsonVersioned(req, res, tag, () => ({ events: withItems(getEvents(task.id)), older: 0, version: eventsVersion(task.id) }));
+        return jsonVersioned(req, res, tag, () => withItems(getEvents(task.id)));
       }
       // The chat as a Markdown file (web/exportmd.ts): what the chat shows, for the web, the desktop app and the phone apps alike.
       if (method === 'GET' && action === 'export.md' && parts.length === 4) {

@@ -97,6 +97,7 @@ import { lineCount } from './agentloop.ts';
 import { diffStats, editStats } from './editstats.ts';
 import { splitMcpTool } from './enginemcp.ts';
 import { toolItem } from '../web/toolitem.ts';
+import type { ItemStatus } from '../shared/contracts/chatitem.gen.ts';
 
 // ---- ACP client ----
 
@@ -273,7 +274,7 @@ export function rejectPermission(params: Record<string, unknown>) {
 // ---- Updates → chat events ----
 
 /** What the runner does with an update (pure, tested): events to add or patch, the text so far, the context size. */
-export type ToolEv = { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number };
+export type ToolEv = { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number; /** shared/items/chatitem.ts */ status?: ItemStatus; exitCode?: number };
 export type Sink = {
   text: (text: string) => void;
   tool: (callId: string, ev: ToolEv, done: boolean) => void;
@@ -332,7 +333,8 @@ export function toolEvent(u: Record<string, unknown>, servers: string[] = []): T
   const exit = (u.rawOutput as { exit_code?: unknown } | undefined)?.exit_code;
   const failed = status === 'failed' || (typeof exit === 'number' && exit !== 0);
   const json = (v: unknown, max = 4000) => JSON.stringify(v, null, 2).slice(0, max);
-  const finish = (ev: ToolEv): ToolEv => (done ? { ...ev, result: resultText(u).slice(-4000), isError: failed } : ev);
+  // A finished call: its result, whether it failed, and for the item its status and exit code.
+  const finish = (ev: ToolEv): ToolEv => (done ? { ...ev, result: resultText(u).slice(-4000), isError: failed, status: failed ? 'failed' : 'completed', ...(typeof exit === 'number' ? { exitCode: exit } : {}) } : ev);
   if (/^mcp_taskdesk_/.test(name)) return null;
   const grok = str(((u._meta as Record<string, unknown> | undefined)?.['x.ai/tool'] as { namespace?: unknown } | undefined)?.namespace) === 'grok_build';
   // Grok Build sends every todo_write again as an ACP plan update, which already is the step list.

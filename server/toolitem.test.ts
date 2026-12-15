@@ -80,5 +80,21 @@ test('slimEvents: a visual comes without its HTML (the phones open its page), a 
   const [w, p] = slimEvents(evs) as Record<string, unknown>[];
   assert.equal(w.html, undefined);
   assert.deepEqual([w.title, w.url, w.act], ['Plan', '/preview/t/w', 'widget']);
-  assert.deepEqual(p, evs[1]);
+  // The typed item goes next to the older fields (shared/items/chatitem.ts); the rest is the event as it is.
+  const { item, ...rest } = p as { item?: { type: string; url?: string } };
+  assert.deepEqual(rest, evs[1]);
+  assert.deepEqual([item?.type, item?.url], ['activity', 'https://example.com']);
+  assert.equal((w.item as { type?: string }).type, 'activity');
+});
+
+test('slimEvents: every event gets its item, a step’s output as short as the phone’s result', () => {
+  const evs = [
+    { id: 'b', at: 1, kind: 'tool', name: 'Bash', summary: 'cat', input: '{"command":"cat big"}', result: 'x'.repeat(3000), isError: true, status: 'failed', exitCode: 2 },
+    { id: 'm', at: 2, kind: 'mail', subject: 'old' },
+  ] as unknown as ChatEvent[];
+  const [b, m] = slimEvents(evs) as Record<string, unknown>[];
+  const item = b.item as { type: string; status: string; exitCode: number; output: string; outputCut: boolean; command: string };
+  assert.deepEqual([item.type, item.status, item.exitCode, item.command, item.outputCut], ['command', 'failed', 2, 'cat big', true]);
+  assert.ok(item.output.length <= 1500);
+  assert.equal(m.item, undefined, 'a kind no app shows has no item');
 });

@@ -33,8 +33,11 @@ const groupStep = (t: Tool): GroupStep => {
   return { act: w.act, labelKey: w.labelKey, source: w.source };
 };
 
-const failedOf = (t: Tool) => (t.kind === "tool" ? !!t.isError || t.sub?.status === "failed" : t.kind === "command" ? t.exitCode !== 0 && t.exitCode !== null : false);
-const runningOf = (t: Tool) => (t.kind === "tool" ? t.result === undefined || t.sub?.status === "running" : t.kind === "command" ? t.exitCode === null : false);
+// The step's typed item when the server sent one (shared/items/chatitem.ts), else its older fields. An item that is
+// `interrupted` is a step of a turn that is over: `live` is false then, as with the older fields.
+const failedOf = (t: Tool) => (t.item ? t.item.status === "failed" : t.kind === "tool" ? !!t.isError || t.sub?.status === "failed" : t.kind === "command" ? t.exitCode !== 0 && t.exitCode !== null : false);
+const runningOf = (t: Tool) => (t.item ? RUNNING.has(t.item.status) : t.kind === "tool" ? t.result === undefined || t.sub?.status === "running" : t.kind === "command" ? t.exitCode === null : false);
+const RUNNING = new Set(["running", "interrupted", "pending"]);
 
 /** A subagent's progress after its step's label ("Running · 12 tool uses · 1m 4s"); its time goes on each second while
  *  it runs. */

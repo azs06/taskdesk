@@ -497,6 +497,10 @@ describe('service: multiplayer', () => {
     const msg = events.find((e: { kind: string; text?: string }) => e.kind === 'user' && e.text === 'Looks good');
     assert.equal(msg.by, 'person');
     assert.equal(msg.person, 'ann');
+    // Served with its typed item next to the older fields (shared/items/chatitem.ts), in every form of the route.
+    assert.deepEqual([msg.item?.type, msg.item?.origin], ['user_message', { kind: 'person', person: 'ann' }]);
+    const page = (await as('bob@example.com', 'GET', '/api/tasks/bobt/events?limit=50')).json() as { events: { id: string; item?: { id: string } }[] };
+    assert.ok(page.events.length && page.events.every((e) => e.item?.id === e.id));
   });
 
   test('only who may change a task runs a command like /compact in it; a path is no command', async () => {

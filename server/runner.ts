@@ -27,6 +27,8 @@ import { nonBotScheduleNote } from './straycron.ts';
 import { agentAppend, engineWords, type EngineWords, cardNudge, careNightlyNote, careRepairPrompt, claudeMemoryNote, freshRunNote, inboxManagerNote, inboxThreadNote, memoryNote, openStepsNote, orchestratorSystem, otherEngineNote, privateNote, STEP_LIST_NOTE, stepListReminder, whatsappNote } from './prompts.ts';
 import { planOf } from '../web/plan.ts';
 import { isThinking, toolItem } from '../web/toolitem.ts';
+import { engineStatus, exitCodeOf } from '../shared/items/chatitem.ts';
+import type { ItemStatus, Origin } from '../shared/contracts/chatitem.gen.ts';
 import { thinkingEvent } from './thinking.ts';
 import { stepSubOf } from '../web/stepsub.ts';
 import { codexChangeStats, diffStats, toolStats } from './editstats.ts';
@@ -161,6 +163,11 @@ type TurnOutcome = {
   ask: Extract<ChatEvent, { kind: 'ask' }> | null;
   done: Extract<ChatEvent, { kind: 'done' }> | null;
   lastText: string;
+  /** Claude: the row of the agent's latest text that has no phase yet: `commentary` once a tool call follows it,
+   *  `final_answer` when the turn ends well (shared/items/chatitem.ts). */
+  textRow?: string;
+  /** Claude: the tool calls of this turn that run a shell command (their result says the exit code). */
+  shellCalls?: Set<string>;
   /** Texts this turn already said that a later message must not repeat (a done card held back by questionOnlyDone). */
   said?: string[];
   /** The agent's chat texts of this turn: after a card, a text that only repeats one of them stays out (#1491). */
@@ -1475,7 +1482,7 @@ const personName = (id: string) => getPerson(id)?.name ?? id;
  *  the agent reads it when its transcript is ready. Every message waits for the voice messages sent before it.
  *  `opts.hold`: the chat shows the message at once, the agent reads it after `hold` (a new task's folder or place
  *  choice); every later message waits for it too. The chat's order is always the order things were sent. */
-export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string } = {}) {
+export async function send(taskId: string, text: string, mode: Mode, by: UserBy = 'person', askId?: string, opts: { person?: string | null; explain?: string; verbatim?: boolean; voice?: VoiceRef; hold?: Promise<unknown>; /** a person's act hands the task new work (a merge): the event moves on like their message */ handover?: boolean; /** a question on a card (cardqa.ts): the card shows it with its answer */ cardQ?: CardQRef; /** for the agent only, before the text (the chat shows the text alone): an Inbox chat's first message says which conversation it is about */ context?: string; /** who or what sent it, finer than `by` (a scheduled job): the item's origin (shared/items/chatitem.ts) */ origin?: Origin } = {}) {
   await untilRewound(taskId);
   let task = getTask(taskId);
   if (!task) return;
@@ -1491,7 +1498,7 @@ export async function send(taskId: string, text: string, mode: Mode, by: UserBy 
     // Shown now, read by the agent after the transcript (and the voice messages before it).
     const from = by === 'person' && isMultiplayer() ? (opts.person ?? currentPerson()) : null;
     const typed = text;
-    const ev = addEvent(taskId, { kind: 'user', text, by, mode, ...(from ? { person: from } : {}), ...(opts.voice ? { voice: voiceMeta(opts.voice) } : {}), ...(opts.explain !== undefined ? { explain: true } : {}), ...(opts.cardQ ? { cardQ: opts.cardQ } : {}) });
+    const ev = addEvent(taskId, { kind: 'user', text, by, mode, ...(from ? { person: from } : {}), ...(opts.voice ? { voice: voiceMeta(opts.voice) } : {}), ...(opts.explain !== undefined ? { explain: true } : {}), ...(opts.cardQ ? { cardQ: opts.cardQ } : {}), ...(opts.origin ? { origin: opts.origin } : {}) });
     const was = { status: task.status, pending: task.pending };
     if (opts.voice && mode === 'continue' && !running.has(taskId) && task.status !== 'archived') updateTask(taskId, { status: 'working', pending: null });
     await gate.before;
@@ -1522,7 +1529,7 @@ export async function send(taskId: string, text: string, mode: Mode, by: UserBy 
     return deliver(task, ev, text, opts.context ? `${opts.context}\n${forAgent}` : forAgent, mode, by, askId, from, opts);
   }
   const from = by === 'person' && isMultiplayer() ? (opts.person ?? currentPerson()) : null;
-  const ev = addEvent(taskId, { kind: 'user', text, by, mode, ...(from ? { person: from } : {}), ...(opts.explain !== undefined ? { explain: true } : {}), ...(opts.cardQ ? { cardQ: opts.cardQ } : {}), ...(opts.handover ? { handover: true } : {}) });
+  const ev = addEvent(taskId, { kind: 'user', text, by, mode, ...(from ? { person: from } : {}), ...(opts.explain !== undefined ? { explain: true } : {}), ...(opts.cardQ ? { cardQ: opts.cardQ } : {}), ...(opts.handover ? { handover: true } : {}), ...(opts.origin ? { origin: opts.origin } : {}) });
   if (opts.handover) updateTask(taskId, { autoTurns: 0 });
   return deliver(task, ev, text, opts.context ? `${opts.context}\n${text}` : text, mode, by, askId, from, opts);
 }
@@ -3481,6 +3488,14 @@ const ENGINE_TURNS: Record<Engine, (task: Task, run: Run, provider: Provider, me
   loop: (task, run, provider, message) => runLoopTurn(task, run, provider, message),
 };
 
+/** A Codex item's status (and a command's exit code) as the stored tool event's: a finished item without a known
+ *  status reads as completed. */
+function codexStatus(status: unknown, done: boolean, exitCode?: number | null): { status: ItemStatus; exitCode?: number } {
+  const s = engineStatus(status) ?? (done ? 'completed' : 'running');
+  const failed = done && typeof exitCode === 'number' && exitCode !== 0;
+  return { status: failed ? 'failed' : done && s === 'running' ? 'completed' : s, ...(typeof exitCode === 'number' ? { exitCode } : {}) };
+}
+
 /** When each Codex reasoning item started (item.started), until it completes. */
 const codexThoughtFrom = new Map<string, number>();
 
@@ -3528,6 +3543,8 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
         summary: item.command.split('\n')[0].slice(0, 160),
         input: JSON.stringify({ command: item.command }, null, 2).slice(0, 4000),
         ...(done ? { result: item.aggregated_output.slice(-4000), isError: item.status === 'failed' || (item.exit_code ?? 0) !== 0 } : {}),
+        // The item's status and exit code as Codex says them (shared/items/chatitem.ts).
+        ...codexStatus(item.status, done, item.exit_code),
       });
       return;
     case 'file_change':
@@ -3538,6 +3555,7 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
         input: JSON.stringify(item.changes, null, 2).slice(0, 4000),
         file: item.changes[0]?.path,
         isError: item.status === 'failed',
+        ...codexStatus(item.status, done),
       });
       // A change that went in: its lines added and removed, counted by git once the files are written.
       if (done && item.status !== 'failed' && counts) {
@@ -3555,11 +3573,14 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEv
         summary: summarizeInput(item.tool, input),
         input: JSON.stringify(input, null, 2).slice(0, 4000),
         ...(done ? { result: item.error?.message ?? toolResultText(item.result?.content).slice(0, 4000), isError: item.status === 'failed' } : {}),
+        ...codexStatus(item.status, done),
       });
       return;
     }
     case 'web_search':
-      if (!known) upsert({ kind: 'tool', name: 'WebSearch', summary: item.query.slice(0, 160), input: JSON.stringify({ query: item.query }) });
+      // Codex says nothing of a search's result: done when it is (else it would read as running).
+      if (!known) upsert({ kind: 'tool', name: 'WebSearch', summary: item.query.slice(0, 160), input: JSON.stringify({ query: item.query }), status: done ? 'completed' : 'running' });
+      else if (done) patchEvent(taskId, known, { status: 'completed' });
       return;
     case 'reasoning': {
       // Codex's reasoning summary as a thinking step (thinking.ts), timed from its start when that came first.
@@ -3750,7 +3771,7 @@ function acpUpdates(task: Task, names: string[], toolEvents: Map<string, string>
       if (outcome) outcome.read = true;
       const known = toolEvents.get(id);
       // An update that names nothing (after a restart only the result comes, without the tool) adds its result only.
-      if (known) patchEvent(task.id, known, ev.name === 'tool' && !ev.summary ? { ...(ev.result !== undefined ? { result: ev.result } : {}), ...(ev.isError !== undefined ? { isError: ev.isError } : {}) } : ev);
+      if (known) patchEvent(task.id, known, ev.name === 'tool' && !ev.summary ? { ...(ev.result !== undefined ? { result: ev.result } : {}), ...(ev.isError !== undefined ? { isError: ev.isError } : {}), ...(ev.status ? { status: ev.status } : {}), ...(ev.exitCode !== undefined ? { exitCode: ev.exitCode } : {}) } : ev);
       else toolEvents.set(id, addEvent(task.id, ev).id);
     },
     context: (used, capacity) => updateTask(task.id, { reportedContext: { provider: task.provider ?? 'antigravity', used, capacity } }),
@@ -4400,7 +4421,7 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
         // before the card in other words, because Claude Code asks for visible text after the last tool call (#1491).
         // The chat shows that already (cardecho.ts). A message with new content after a card still shows.
         if (repeatsAfterCard(block.text, { ...outcome, earlier: outcome.texts })) continue;
-        addEvent(taskId, { kind: 'assistant', text: block.text });
+        outcome.textRow = addEvent(taskId, { kind: 'assistant', text: block.text }).id;
         outcome.lastText = block.text;
         outcome.texts = [...(outcome.texts ?? []), block.text];
       } else if (block.type === 'thinking') {
@@ -4410,6 +4431,9 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
         if (step) addEvent(taskId, step);
       } else if (block.type === 'tool_use') {
         if (block.name.startsWith('mcp__taskdesk__')) continue;
+        // A text before more work was a note on the way, not the turn's answer.
+        if (outcome.textRow) patchEvent(taskId, outcome.textRow, { phase: 'commentary' });
+        outcome.textRow = undefined;
         const input = (block.input ?? {}) as Record<string, unknown>;
         const ev = addEvent(taskId, {
           kind: 'tool',
@@ -4419,6 +4443,7 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
           ...toolStats(block.name, input),
         });
         toolEvents.set(block.id, ev.id);
+        if (block.name === 'Bash') (outcome.shellCalls ??= new Set()).add(block.id);
       }
     }
     return;
@@ -4439,7 +4464,11 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
       if (block.type !== 'tool_result') continue;
       const evId = toolEvents.get(block.tool_use_id);
       if (!evId) continue;
-      patchEvent(taskId, evId, { result: toolResultText(block.content).slice(0, 4000), isError: block.is_error === true });
+      // Its status, and a failed shell command's exit code (Claude Code writes "Exit code N" first), for the item.
+      const result = toolResultText(block.content).slice(0, 4000);
+      const failed = block.is_error === true;
+      const code = failed && outcome.shellCalls?.has(block.tool_use_id) ? exitCodeOf(result) : null;
+      patchEvent(taskId, evId, { result, isError: failed, status: failed ? 'failed' : 'completed', ...(code !== null ? { exitCode: code } : {}) });
     }
     return;
   }
@@ -4448,6 +4477,8 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
     if (t) updateTask(taskId, { costUsd: t.costUsd + (m.total_cost_usd ?? 0) });
     if (m.subtype !== 'success') outcome.error = `The session ended with: ${m.subtype}`;
     else if (m.is_error) outcome.error = m.result || 'The session ended with an error.';
+    else if (outcome.textRow) patchEvent(taskId, outcome.textRow, { phase: 'final_answer' });
+    outcome.textRow = undefined;
   }
 }
 
@@ -7115,7 +7146,7 @@ function startRun(taskId: string, job: WorkflowJob, gateNote: string) {
     const kept = t.bot && fs.existsSync(stateFileOf(t, job.id, job.stateTaskId)) ? `This routine also has its own state file from before it joined you: ${state}. Read it first and keep it current.\n\n` : '';
     prompt = (t.bot ? botNote({ id: t.id, title: t.title, bot: t.bot }, ownerName(t), connectors, botNames(t), botPeers(t)) + kept : freshRunNote(t.title, state, ownerName(t), connectors)) + job.prompt + quietNote(ownerName(t), getSettings(t.owner ?? null).quietFyi) + care;
   } else if (runModelOf(job, !!t.route)) runModels.set(taskId, runModelOf(job, !!t.route)!);
-  void send(taskId, prompt, 'continue', 'system');
+  void send(taskId, prompt, 'continue', 'system', undefined, { origin: { kind: 'automation', jobId: job.id } });
 }
 
 let timer: NodeJS.Timeout | null = null;
