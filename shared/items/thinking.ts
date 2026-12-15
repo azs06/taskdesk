@@ -24,14 +24,14 @@ export function capThought(text: string, max = THINK_MAX): string {
 }
 
 /** The step of one thought, or null when it has no text (a redacted or empty block shows nothing). */
-export function thinkingEvent(text: unknown, ms?: number | null): { kind: 'tool'; name: string; summary: string; input: string; result: string } | null {
+export function thinkingEvent(text: unknown, ms?: number | null): { kind: 'tool'; name: string; summary: string; input: string; result: string; status: 'completed' } | null {
   if (typeof text !== 'string' || !text.trim()) return null;
   const time = typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? Math.round(ms) : undefined;
-  return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: JSON.stringify(time ? { ms: time } : {}), result: capThought(text) };
+  return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: JSON.stringify(time ? { ms: time } : {}), result: capThought(text), status: 'completed' };
 }
 
-/** The step of a thought that still runs (an engine that says when one starts: Codex's app-server): no result yet, so
- *  the apps show it as running; thinkingEvent's fields replace it when it ends. */
-export function runningThought(): { kind: 'tool'; name: string; summary: string; input: string } {
-  return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: '{}' };
+/** The step of a thought that still runs (Claude content_block_start thinking, Codex item.started reasoning, ACP first
+ *  agent_thought_chunk): status is running with no result yet; thinkingEvent's fields replace it when it ends. */
+export function runningThought(): { kind: 'tool'; name: string; summary: string; input: string; status: 'running' } {
+  return { kind: 'tool', name: THINKING_TOOL, summary: 'Thought', input: '{}', status: 'running' };
 }

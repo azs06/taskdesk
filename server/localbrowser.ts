@@ -24,6 +24,7 @@ import type http from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { Marked } from 'marked';
+import { headingCss } from '../shared/contracts/headings.gen.ts';
 import { pickInPage } from '../web/picker.ts';
 import { quietInPage } from '../web/quiet.ts';
 import { DOC_KINDS, LIB_SEGMENT, MAX_DOC, docxPage, documentPage, libFile, pdfPage } from './docview.ts';
@@ -322,7 +323,7 @@ export function withShim(html: string, shim: string): string {
 const PAGE_CSS = `body{font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;color:#1d1d1f;max-width:860px;margin:32px auto;padding:0 24px}
 pre,code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:#f5f5f7;padding:14px 16px;border-radius:8px;overflow:auto}
 :not(pre)>code{background:#f2f2f4;padding:1px 5px;border-radius:4px}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px}
-a{color:#2f6feb}h1,h2,h3{line-height:1.25}blockquote{margin:0;padding-left:14px;border-left:3px solid #ddd;color:#555}
+a{color:#2f6feb}${headingCss()}blockquote{margin:0;padding-left:14px;border-left:3px solid #ddd;color:#555}
 ul.files{list-style:none;padding:0}ul.files li{padding:4px 0;border-bottom:1px solid #eee}
 @media (prefers-color-scheme:dark){body{background:#1c1c1e;color:#eee}pre,:not(pre)>code{background:#2c2c2e}td,th{border-color:#444}ul.files li{border-color:#333}}`;
 

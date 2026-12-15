@@ -167,6 +167,39 @@ enum ToolSteps {
 
     static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.kind == "orchestrator" ? false : e.isError == true || e.sub?.status == "failed" }
     static func running(_ e: ChatEvent) -> Bool { e.kind == "command" ? e.exitCode == nil : e.kind == "orchestrator" ? false : e.running == true }
+
+    static func exitCode(_ e: ChatEvent) -> Int? {
+        if case .command(let c) = e.item, let code = c.exitCode { return code }
+        return e.exitCode
+    }
+
+    enum InlineDiff: Equatable {
+        case lines([(added: Bool, text: String)])
+        case tooLarge
+        static func == (lhs: InlineDiff, rhs: InlineDiff) -> Bool {
+            switch (lhs, rhs) {
+            case (.tooLarge, .tooLarge): return true
+            case let (.lines(a), .lines(b)):
+                return a.count == b.count && zip(a, b).allSatisfy { $0.added == $1.added && $0.text == $1.text }
+            default: return false
+            }
+        }
+    }
+
+    static func inlineDiff(_ e: ChatEvent) -> InlineDiff? {
+        guard case .fileChange(let fc) = e.item else { return nil }
+        let oldText = fc.oldText ?? ""
+        let newText = fc.newText ?? ""
+        guard !oldText.isEmpty || !newText.isEmpty else { return nil }
+        if oldText.count + newText.count > 2048 { return .tooLarge }
+        let oldLines = oldText.isEmpty ? [] : oldText.components(separatedBy: "\n")
+        let newLines = newText.isEmpty ? [] : newText.components(separatedBy: "\n")
+        if oldLines.count + newLines.count > 40 { return .tooLarge }
+        var out: [(added: Bool, text: String)] = []
+        for l in oldLines { out.append((false, l)) }
+        for l in newLines { out.append((true, l)) }
+        return .lines(out)
+    }
 }
 
 /// Lines added and removed by an edit (or a group of steps).
@@ -265,6 +298,31 @@ struct ToolStepRow: View {
                 Text("$ " + cmd).font(.caption.monospaced()).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 6))
+            }
+            if let code = ToolSteps.exitCode(event), code != 0 {
+                Text(tr("exit {code}", ["code": code]))
+                    .font(.caption.monospaced().weight(.medium))
+                    .foregroundStyle(Palette.danger)
+            }
+            if let diff = ToolSteps.inlineDiff(event) {
+                switch diff {
+                case .tooLarge:
+                    Text(tr("Open on desktop to view the full diff"))
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkFaint)
+                case .lines(let lines):
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
+                            Text((l.added ? "+ " : "− ") + l.text)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(l.added ? Palette.live : Palette.danger)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background((l.added ? Palette.live : Palette.danger).opacity(0.08))
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
             }
             if let summary = event.sub?.summary, !summary.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {

@@ -203,6 +203,11 @@ test('exitCodeOf, engineStatus and originOf', () => {
   assert.deepEqual(originOf({ by: 'person' }), { kind: 'person' });
   assert.deepEqual(originOf({}), { kind: 'person' });
   assert.deepEqual(originOf({ by: 'system' }), { kind: 'taskdesk' });
+  assert.deepEqual(originOf({ by: 'system', text: 'Setup with Tim: connect GitHub.' }), { kind: 'automation' });
+  assert.deepEqual(originOf({ by: 'system', text: '[A note from the agent of the task "Deploy", not from Tim.]\nDone.' }), { kind: 'agent' });
+  const notice = toItem({ id: 's1', at: 10, kind: 'status', text: 'The agent did not get your last message. Send it again.', action: { key: 'retry', arg: 'hello' } });
+  assert.equal(notice?.type, 'notice');
+  if (notice?.type === 'notice') assert.deepEqual(notice.action, { key: 'retry', arg: 'hello' });
 });
 
 /** A small seeded random source (mulberry32), so a failing fuzz run repeats. */

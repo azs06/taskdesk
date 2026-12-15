@@ -558,6 +558,27 @@ fun ChatScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+        val activeNoticeIds = remember(events, live) {
+            if (live) emptySet() else buildSet {
+                for (ev in events.asReversed()) {
+                    if (ev.kind == "user" || ev.kind == "assistant") break
+                    val n = ev.item as? dev.taskdesk.mobile.gen.NoticeItem
+                    if (ev.kind == "status" && n?.action != null) add(ev.id)
+                }
+            }
+        }
+        val handleNoticeAction: (dev.taskdesk.mobile.gen.Action) -> Unit = { a ->
+            when (a.key) {
+                dev.taskdesk.mobile.gen.ActionKey.RETRY -> if (!a.arg.isNullOrEmpty()) reply.send(a.arg, null, emptyList(), null) {}
+                dev.taskdesk.mobile.gen.ActionKey.SWITCH_ACCOUNT -> onAccounts?.invoke(false)
+                dev.taskdesk.mobile.gen.ActionKey.SIGN_IN -> onAccounts?.invoke(true)
+                dev.taskdesk.mobile.gen.ActionKey.MOVE -> {
+                    val target = places.firstOrNull { !it.isAuto && it.id != (task?.place ?: "mac") }
+                    if (target != null) actions.act("place", mapOf("place" to target.id)) {}
+                }
+                dev.taskdesk.mobile.gen.ActionKey.UNKNOWN -> {}
+            }
+        }
         // One row of the chat (a row inside a folded turn too).
         val eventRow: @Composable (ChatEvent) -> Unit = { e ->
             when (e.kind) {
@@ -575,6 +596,18 @@ fun ChatScreen(
                         setQuote(Quote(Quotes.whoOf(e.kind, e.by, e.person, me, nameOf), Quotes.excerptOf(e.text.orEmpty())), e.id)
                         focusAsk++
                     }) else null,
+                    canActNotice = !live && !offline && activeNoticeIds.contains(e.id),
+                    onNoticeAction = handleNoticeAction,
+                    openTask = openTask,
+                    jobNameOf = { jobId ->
+                        when {
+                            jobId.isNullOrEmpty() -> null
+                            jobId == "inbox" -> tr("Inbox")
+                            jobId == "setup" -> tr("Setup")
+                            else -> task?.workflow?.jobs?.firstOrNull { it.id == jobId }?.prompt?.lineSequence()?.firstOrNull()?.trim()?.take(48)
+                        }
+                    },
+                    onOpenSchedule = if (task?.workflow != null && botSheet != null) ({ working = true }) else null,
                 )
             }
             // A voice message on the service: Cancel while it transcribes, Transcribe again once it failed, was
@@ -634,7 +667,25 @@ fun ChatScreen(
             // The agent works (or a reply is on its way to it): the Working line, as on the web and the iPhone, so a sent
             // message never looks unanswered while the agent thinks.
             if (task != null && !archived && (sending || task.busy || task.status == "working")) {
-                item(key = "working") { WorkingLine(task, enabled = !offline, onStop = actions.stop, onStartNow = actions.startNow) }
+                item(key = "working") {
+                    val thinkingNow = remember(events, task) {
+                        if (!task.busy) false else {
+                            val since = task.turnStartedAt ?: 0.0
+                            var found = false
+                            for (ev in events.asReversed()) {
+                                if (ev.at < since) break
+                                if (ev.kind == "tool") {
+                                    val r = ev.item as? dev.taskdesk.mobile.gen.ReasoningItem
+                                    found = if (r != null) r.status == dev.taskdesk.mobile.gen.ItemStatus.RUNNING else (ev.act == "think" && ev.running == true)
+                                    break
+                                }
+                                if (ev.kind == "assistant") break
+                            }
+                            found
+                        }
+                    }
+                    WorkingLine(task, enabled = !offline, onStop = actions.stop, onStartNow = actions.startNow, thinking = thinkingNow)
+                }
             }
             // The agent stopped (the person's Stop, or an error it could not get past after its own tries): the web's
             // "The agent stopped · Resume" line; Resume lets it go on where it was (POST /api/tasks/:id/resume).
@@ -739,10 +790,29 @@ private fun ReplyMenu(text: String, onReply: (() -> Unit)?, content: @Composable
 }
 
 @Composable
-private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> Unit = {}, onReply: (() -> Unit)? = null) {
+private fun EventRow(
+    e: ChatEvent,
+    author: String? = null,
+    onQuote: (Quote) -> Unit = {},
+    onReply: (() -> Unit)? = null,
+    canActNotice: Boolean = false,
+    onNoticeAction: ((dev.taskdesk.mobile.gen.Action) -> Unit)? = null,
+    openTask: ((String) -> Unit)? = null,
+    jobNameOf: (String?) -> String? = { null },
+    onOpenSchedule: (() -> Unit)? = null,
+) {
     val p = LocalPalette.current
+    val origin = (e.item as? dev.taskdesk.mobile.gen.UserMessageItem)?.origin
+    if (e.kind == "user" && origin?.kind == dev.taskdesk.mobile.gen.OriginKind.AUTOMATION) {
+        AutomationRow(e, jobName = jobNameOf(origin.jobId), onOpenSchedule = onOpenSchedule)
+        return
+    }
+    if (e.kind == "user" && origin?.kind == dev.taskdesk.mobile.gen.OriginKind.AGENT) {
+        AgentSentRow(e, taskTitle = agentSenderTitle(e.text.orEmpty(), tr("another task")), taskId = origin.taskId, onOpenTask = openTask)
+        return
+    }
     // Status lines, errors and Taskdesk's messages in the person's place: one note line (NoteRow.kt), like the web.
-    if (dev.taskdesk.mobile.Notes.isNote(e)) { NoteRow(e); return }
+    if (dev.taskdesk.mobile.Notes.isNote(e)) { NoteRow(e, canAct = canActNotice, onAction = onNoticeAction); return }
     when (e.kind) {
         // A teammate's message (author set) sits on the left with its name on top; mine stay on the right (web/Chat.tsx).
         "user" -> Box(Modifier.fillMaxWidth(), contentAlignment = if (author == null) Alignment.CenterEnd else Alignment.CenterStart) {

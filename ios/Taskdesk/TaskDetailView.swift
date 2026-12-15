@@ -292,10 +292,54 @@ struct TaskChat: View {
                                       voiceCancel: { voiceAction("voice-cancel", e) },
                                       voiceRetry: { voiceAction("voice-retry", e) },
                                       reply: d.quotable.contains(e.id) ? { startQuote(e) } : nil,
-                                      showQuote: { q in showQuoted(q, reply: e.id) })
+                                      showQuote: { q in showQuoted(q, reply: e.id) },
+                                      canActNotice: !isWorking && activeNoticeIds.contains(e.id),
+                                      onNoticeAction: { a in handleNoticeAction(a) },
+                                      openTask: openTask,
+                                      jobNameOf: { jobId in jobName(for: jobId) },
+                                      onOpenSchedule: task?.workflow != nil ? { showBot = true } : nil)
             .equatable()
         case let .tools(list): ToolGroup(tools: list, live: isWorking && r.id == last)
         case .turn: EmptyView()
+        }
+    }
+
+    private var activeNoticeIds: Set<String> {
+        guard !isWorking else { return [] }
+        var out: Set<String> = []
+        for e in events.reversed() {
+            if e.kind == "user" || e.kind == "assistant" { break }
+            if e.kind == "status", case .notice(let n) = e.item, n.action != nil { out.insert(e.id) }
+        }
+        return out
+    }
+
+    private func jobName(for jobId: String?) -> String? {
+        guard let jobId, !jobId.isEmpty else { return nil }
+        if jobId == "inbox" { return tr("Inbox") }
+        if jobId == "setup" { return tr("Setup") }
+        if let job = task?.workflow?.jobs.first(where: { $0.id == jobId }) {
+            if let title = job.title, !title.isEmpty { return title }
+            let line = (job.prompt ?? "").components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespaces) ?? ""
+            return line.isEmpty ? nil : String(line.prefix(48))
+        }
+        return nil
+    }
+
+    private func handleNoticeAction(_ a: ChatItem.Action) {
+        switch a.key {
+        case .retry:
+            if let text = a.arg, !text.isEmpty {
+                Task { try? await store.api.reply(taskId, text: text, mode: "continue"); _ = await store.refresh() }
+            }
+        case .switchAccount, .signIn:
+            showAccounts = true
+        case .move:
+            if let t = task, let target = store.places.first(where: { !$0.isAuto && $0.id != (t.place ?? "mac") }) {
+                move(to: target, t)
+            }
+        case .unknown:
+            break
         }
     }
 
@@ -788,7 +832,31 @@ struct TaskChat: View {
 
     // MARK: Views
 
-    /// The Working line with what the agent does right now (Task.now) and Stop.
+    private var isThinkingRunning: Bool {
+        guard task?.busy == true else { return false }
+        let since = task?.turnStartedAt ?? 0
+        for e in events.reversed() {
+            if e.at < since { break }
+            if e.kind == "tool" {
+                if case .reasoning(let r) = e.item { return r.status == .running }
+                if e.act == "think" && e.running == true { return true }
+                return false
+            }
+            if e.kind == "assistant" { return false }
+        }
+        return false
+    }
+
+    private static func formatElapsed(_ ms: Double) -> String {
+        let s = max(0, Int(ms / 1000))
+        if s < 60 { return "\(s)s" }
+        let m = s / 60, r = s % 60
+        if m < 60 { return r > 0 ? "\(m)m \(r)s" : "\(m)m" }
+        let h = m / 60, rm = m % 60
+        return rm > 0 ? "\(h)h \(rm)m" : "\(h)h"
+    }
+
+    /// The Working line with what the agent does right now (Task.now), elapsed turn time, and Stop.
     private var workingLine: some View {
         HStack(spacing: 8) {
             WorkWave().frame(height: 16)
@@ -796,6 +864,8 @@ struct TaskChat: View {
             if let wait = task?.placeWait, task?.busy != true {
                 // Waiting for room (server/placement.ts): the web's chip and its Start now.
                 Text(wait.reason.isEmpty ? tr("Waiting for room") : tr("Waiting for room: {reason}", ["reason": wait.reason])).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(2)
+            } else if busy && isThinkingRunning {
+                Text(tr("Thinking")).font(.footnote).foregroundStyle(Palette.inkMuted).shimmer()
             } else if busy, let now = task?.now {
                 Text(now.shown()).font(.footnote).foregroundStyle(Palette.inkMuted).lineLimit(1)
                 if let step = now.stepText { Text("· \(step)").font(.caption).foregroundStyle(Palette.inkFaint).fixedSize() }
@@ -804,6 +874,14 @@ struct TaskChat: View {
                 // agent's own text it is the orchestrator deciding (web Chat.tsx `turnStarting`).
                 let starting = d.turnStarting
                 Text(busy ? tr("Working…") : starting ? tr("Starting…") : tr("Waiting for the orchestrator…")).font(.footnote).foregroundStyle(Palette.inkMuted)
+            }
+            if busy, let startedAt = task?.turnStartedAt {
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(Self.formatElapsed(max(0, ctx.date.timeIntervalSince1970 * 1000 - startedAt)))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Palette.inkFaint)
+                        .fixedSize()
+                }
             }
             Spacer(minLength: 6)
             if task?.placeWait != nil, task?.busy != true {
@@ -1969,11 +2047,27 @@ struct EventView: View {
     var reply: (() -> Void)? = nil
     /// A tap on the quote a reply carries: the chat shows the quoted message.
     var showQuote: ((Quote) -> Void)? = nil
+    var canActNotice: Bool = false
+    var onNoticeAction: ((ChatItem.Action) -> Void)? = nil
+    var openTask: ((String) -> Void)? = nil
+    var jobNameOf: ((String?) -> String?)? = nil
+    var onOpenSchedule: (() -> Void)? = nil
 
     var body: some View {
         switch event.kind {
         case "user" where event.by == "system":
-            NoteRow(event: event)
+            if case .userMessage(let u) = event.item, let origin = u.origin {
+                switch origin.kind {
+                case .automation:
+                    AutomationRow(event: event, jobName: jobNameOf?(origin.jobId), onOpenSchedule: onOpenSchedule)
+                case .agent:
+                    AgentSentRow(event: event, taskTitle: OriginHelpers.senderTitle(in: event.text ?? "", fallback: tr("another task")), taskId: origin.taskId, onOpenTask: openTask)
+                default:
+                    NoteRow(event: event)
+                }
+            } else {
+                NoteRow(event: event)
+            }
         case "user":
             // A teammate's message (author set) sits on the left with its name on top; mine stay on the right (web/Chat.tsx).
             HStack(alignment: .bottom, spacing: 6) {
@@ -2053,7 +2147,7 @@ struct EventView: View {
         case "command":
             ToolGroup(tools: [event])
         case "status", "error":
-            NoteRow(event: event)
+            NoteRow(event: event, canAct: canActNotice, onAction: onNoticeAction)
         case "slash":
             SlashOutput(event: event)
         default:
@@ -2081,6 +2175,8 @@ extension EventView: Equatable {
             && (a.voiceCancel == nil) == (b.voiceCancel == nil) && (a.voiceRetry == nil) == (b.voiceRetry == nil)
             && (a.retry == nil) == (b.retry == nil) && (a.discard == nil) == (b.discard == nil)
             && (a.reply == nil) == (b.reply == nil) && (a.showQuote == nil) == (b.showQuote == nil)
+            && a.canActNotice == b.canActNotice && (a.onNoticeAction == nil) == (b.onNoticeAction == nil)
+            && (a.openTask == nil) == (b.openTask == nil) && (a.onOpenSchedule == nil) == (b.onOpenSchedule == nil)
     }
 }
 

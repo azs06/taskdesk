@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Tool } from "./chatitems.ts";
 import { I } from "./icons.tsx";
 import { getLang, serverText, useT } from "./i18n.ts";
-import { IconButton } from "./ui.tsx";
+import { Button, IconButton } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { argLineText, groupText, stepLabel, type GroupStep } from "./toolgroup.ts";
 import { isThinking, toolArgs, toolItem, type ToolIcon } from "./toolitem.ts";
@@ -39,6 +39,21 @@ const failedOf = (t: Tool) => (t.item ? t.item.status === "failed" : t.kind === 
 const runningOf = (t: Tool) => (t.item ? RUNNING.has(t.item.status) : t.kind === "tool" ? t.result === undefined || t.sub?.status === "running" : t.kind === "command" ? t.exitCode === null : false);
 const RUNNING = new Set(["running", "interrupted", "pending"]);
 
+function exitCodeOfStep(t: Tool): number | null {
+  if (t.item?.type === "command" && typeof t.item.exitCode === "number") return t.item.exitCode;
+  if (t.kind === "command" && typeof t.exitCode === "number") return t.exitCode;
+  return null;
+}
+
+function editPathOf(t: Tool): string | null {
+  if (t.item?.type === "file_change" && t.item.path) return t.item.path;
+  if (t.kind === "tool") {
+    const w = withItem(t) as Extract<Tool, { kind: "tool" }>;
+    if (w.act === "edit" && t.file) return t.file;
+  }
+  return null;
+}
+
 /** A subagent's progress after its step's label ("Running · 12 tool uses · 1m 4s"); its time goes on each second while
  *  it runs. */
 function SubMeta({ sub }: { sub: StepSub }) {
@@ -65,7 +80,7 @@ function Diffstat({ added, removed }: { added: number; removed: number }) {
 }
 
 /** One step: closed, its icon and label; opened, its arguments, command and output. */
-export function ToolRow({ t, live = false }: { t: Tool; live?: boolean }) {
+export function ToolRow({ t, live = false, onOpenDiff }: { t: Tool; live?: boolean; onOpenDiff?: (path: string) => void }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
   const failed = failedOf(t);
@@ -90,14 +105,15 @@ export function ToolRow({ t, live = false }: { t: Tool; live?: boolean }) {
         {t.kind === "tool" && t.sub && <SubMeta sub={t.sub} />}
         {failed && <span className="fail-dot" title={tr("A step failed")} />}
       </CollapsibleTrigger>
-      <CollapsibleContent className="trow-detail">{open && <StepDetail t={t} />}</CollapsibleContent>
+      <CollapsibleContent className="trow-detail">{open && <StepDetail t={t} onOpenDiff={onOpenDiff} />}</CollapsibleContent>
     </Collapsible>
   );
 }
 
 /** An opened step: `key  value` lines, the command in a shell block, then the output; Copy gives the input as JSON. */
-function StepDetail({ t }: { t: Tool }) {
+function StepDetail({ t, onOpenDiff }: { t: Tool; onOpenDiff?: (path: string) => void }) {
   const tr = useT();
+  const exitCode = exitCodeOfStep(t);
   if (t.kind === "orchestrator") {
     return (
       <div className="orch-open">
@@ -110,6 +126,7 @@ function StepDetail({ t }: { t: Tool }) {
     return (
       <>
         <pre className="tstep-cmd">{t.command}</pre>
+        {exitCode !== null && exitCode !== 0 && <div className="tstep-exit">{tr("exit {code}", { code: exitCode })}</div>}
         <pre className="out">{t.secret ? tr("(output hidden: secret)") : t.output || tr("(no output)")}</pre>
       </>
     );
@@ -117,13 +134,21 @@ function StepDetail({ t }: { t: Tool }) {
   // The agent's thinking: its text, as written (no arguments, no copy of an input).
   if (isThinking(t)) return <div className="tstep-think">{t.result || tr("(no output)")}</div>;
   const a = toolArgs(t);
+  const editPath = editPathOf(t);
   return (
     <>
       <div className="tstep-head">
         <span className="tstep-name">{t.name}</span>
-        <IconButton size="sm" onClick={() => void navigator.clipboard.writeText(t.input)} tip={tr("Copy the input as JSON")} label={tr("Copy the input as JSON")}>
-          <I.copy />
-        </IconButton>
+        <span className="tstep-head-actions">
+          {editPath && onOpenDiff && (
+            <Button variant="ghost" size="sm" onClick={() => onOpenDiff(editPath)}>
+              {tr("Open diff")}
+            </Button>
+          )}
+          <IconButton size="sm" onClick={() => void navigator.clipboard.writeText(t.input)} tip={tr("Copy the input as JSON")} label={tr("Copy the input as JSON")}>
+            <I.copy />
+          </IconButton>
+        </span>
       </div>
       {a.args.length > 0 && (
         <dl className="tstep-kv">
@@ -136,6 +161,7 @@ function StepDetail({ t }: { t: Tool }) {
         </dl>
       )}
       {a.command && <pre className="tstep-cmd">{a.command}</pre>}
+      {exitCode !== null && exitCode !== 0 && <div className="tstep-exit">{tr("exit {code}", { code: exitCode })}</div>}
       {t.sub?.summary && (
         <div className="tstep-sub">
           <span className="tstep-name">{tr("Subagent result")}</span>
@@ -150,10 +176,10 @@ function StepDetail({ t }: { t: Tool }) {
 
 /** A run of steps: one line from what they did; while live, the newest step's label shimmers instead. One step: that
  *  step itself. */
-export function ToolGroup({ tools, live }: { tools: Tool[]; live: boolean }) {
+export function ToolGroup({ tools, live, onOpenDiff }: { tools: Tool[]; live: boolean; onOpenDiff?: (path: string) => void }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  if (tools.length === 1) return <ToolRow t={tools[0]} live={live} />;
+  if (tools.length === 1) return <ToolRow t={tools[0]} live={live} onOpenDiff={onOpenDiff} />;
   const added = tools.reduce((n, t) => n + (t.kind === "tool" ? (t.added ?? 0) : 0), 0);
   const removed = tools.reduce((n, t) => n + (t.kind === "tool" ? (t.removed ?? 0) : 0), 0);
   const failed = tools.some(failedOf);
@@ -172,7 +198,7 @@ export function ToolGroup({ tools, live }: { tools: Tool[]; live: boolean }) {
       </CollapsibleTrigger>
       <CollapsibleContent className="tgroup-body">
         {tools.map((t, i) => (
-          <ToolRow key={t.id} t={t} live={live && i === tools.length - 1} />
+          <ToolRow key={t.id} t={t} live={live && i === tools.length - 1} onOpenDiff={onOpenDiff} />
         ))}
       </CollapsibleContent>
     </Collapsible>

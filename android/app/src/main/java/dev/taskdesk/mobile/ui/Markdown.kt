@@ -1,6 +1,7 @@
 package dev.taskdesk.mobile.ui
 
 import dev.taskdesk.mobile.CardParts
+import dev.taskdesk.mobile.gen.HeadingScale
 import dev.taskdesk.mobile.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,8 +93,8 @@ object Md {
         return out
     }
 
-    /** A heading's size against the body: h1 1.25, h2 1.125, h3 to h6 1 (iOS title3 / headline, web 18 / 16 over 14). */
-    fun headingScale(level: Int): Float = when (level) { 1 -> 1.25f; 2 -> 1.125f; else -> 1f }
+    /** Unified heading scale over the body size (gen/Headings.kt, from shared/contracts/headings.tokens.json). */
+    fun headingScale(level: Int): Float = HeadingScale.ratio(level)
 
     private val INLINE = Regex("""\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)]\(((?:https?://|/(?!/))[^)\s]+)\)|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?!\w)""")
 

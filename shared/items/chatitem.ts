@@ -5,8 +5,8 @@
 // activityItem, the same rules as the older fields); new events also carry what the engines say where they are made
 // (a tool's `status`, a command's `exitCode`, an agent text's `phase`, a message's `origin`). A kind it does not know
 // (an old `mail` row) gives null: no item, the apps skip it as before.
-import type { ChatItem, ItemStatus, Origin, OriginKind, Part, Phase, RequestStatus, Tone } from '../contracts/chatitem.gen.ts';
-import { ITEM_STATUS_VALUES, ORIGIN_KIND_VALUES, PHASE_VALUES, TONE_VALUES } from '../contracts/chatitem.gen.ts';
+import type { Action, ChatItem, ItemStatus, Origin, OriginKind, Part, Phase, RequestStatus, Tone } from '../contracts/chatitem.gen.ts';
+import { ACTION_KEY_VALUES, ITEM_STATUS_VALUES, ORIGIN_KIND_VALUES, PHASE_VALUES, TONE_VALUES } from '../contracts/chatitem.gen.ts';
 import { parseInput, splitMcp, toolArgs, toolItem, type ToolItem } from './toolitem.ts';
 import { noteItem, type NotePart } from './noteitem.ts';
 import { stepNote } from './stepnote.ts';
@@ -221,7 +221,10 @@ function noteLabel(ev: ItemEvent) {
   return { tone, label: clean({ labelKey, vars: vars && Object.keys(vars).length ? vars : undefined, subs, label: text || undefined, icon }) };
 }
 
-/** Who made a user message: as stored, else from `by`. */
+const AGENT_NOTE_PREFIX = /^\[A note from the agent of the task "([^"]+)"/;
+const AUTOMATION_PREFIX = /^(?:Scheduled run\b|\[Scheduled\b|Gate\b|Setup with |Inbox\b|Care repair\b|New items in your Inbox\b)/;
+
+/** Who made a user message: as stored, else from `by` and known legacy prompt prefixes. */
 export function originOf(ev: ItemEvent): Origin {
   const o = ev.origin;
   if (isObj(o)) {
@@ -229,9 +232,23 @@ export function originOf(ev: ItemEvent): Origin {
     if (kind) return clean({ kind, person: str(o.person), jobId: str(o.jobId), taskId: str(o.taskId) });
   }
   const by = str(ev.by);
-  const kind: OriginKind = by === 'person' || by === 'tim' ? 'person' : by === 'orchestrator' ? 'orchestrator' : by === 'coordinator' ? 'agent' : by === undefined ? 'person' : 'taskdesk';
-  const person = kind === 'person' ? str(ev.person) : undefined;
-  return person ? { kind, person } : { kind };
+  if (by === 'person' || by === 'tim' || by === undefined) {
+    const person = str(ev.person);
+    return person ? { kind: 'person', person } : { kind: 'person' };
+  }
+  if (by === 'orchestrator') return { kind: 'orchestrator' };
+  if (by === 'coordinator') return { kind: 'agent' };
+  const text = str(ev.text) ?? '';
+  if (AGENT_NOTE_PREFIX.test(text)) return { kind: 'agent' };
+  if (AUTOMATION_PREFIX.test(text)) return { kind: 'automation' };
+  return { kind: 'taskdesk' };
+}
+
+function actionOf(x: unknown): Action | undefined {
+  if (!isObj(x)) return undefined;
+  const key = valid(ACTION_KEY_VALUES, x.key);
+  if (!key) return undefined;
+  return clean({ key, arg: str(x.arg) });
 }
 
 /** The item of one event, or null for a kind no app shows (an old `mail` row, anything unknown). Never throws. */
@@ -284,7 +301,7 @@ function itemOf(ev: ItemEvent, o: ToItemOptions): ChatItem | null {
     }
     case 'status': {
       const n = noteLabel(ev);
-      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '' });
+      return clean({ ...base(ev, 'notice', 'completed'), ...n.label, tone: n.tone, text: str(ev.text) ?? '', action: actionOf(ev.action) });
     }
     case 'error': {
       const n = noteLabel(ev);

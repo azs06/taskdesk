@@ -147,6 +147,29 @@ object ToolGroups {
     fun failed(e: ChatEvent): Boolean = when (e.kind) { "command" -> (e.exitCode ?: 0) != 0; "orchestrator" -> false; else -> e.isError == true || e.sub?.status == "failed" }
     fun running(e: ChatEvent): Boolean = when (e.kind) { "command" -> e.exitCode == null; "orchestrator" -> false; else -> e.running == true }
 
+    fun exitCode(e: ChatEvent): Int? {
+        val cmd = e.item as? dev.taskdesk.mobile.gen.CommandItem
+        if (cmd?.exitCode != null) return cmd.exitCode.toInt()
+        return e.exitCode
+    }
+
+    sealed interface InlineDiff {
+        data class Lines(val lines: List<Pair<Boolean, String>>) : InlineDiff
+        data object TooLarge : InlineDiff
+    }
+
+    fun inlineDiff(e: ChatEvent): InlineDiff? {
+        val fc = e.item as? dev.taskdesk.mobile.gen.FileChangeItem ?: return null
+        val oldText = fc.oldText.orEmpty()
+        val newText = fc.newText.orEmpty()
+        if (oldText.isEmpty() && newText.isEmpty()) return null
+        if (oldText.length + newText.length > 2048) return InlineDiff.TooLarge
+        val oldLines = if (oldText.isEmpty()) emptyList() else oldText.split('\n')
+        val newLines = if (newText.isEmpty()) emptyList() else newText.split('\n')
+        if (oldLines.size + newLines.size > 40) return InlineDiff.TooLarge
+        return InlineDiff.Lines(oldLines.map { false to it } + newLines.map { true to it })
+    }
+
     /** Runs of steps in a row (tool calls, commands, orchestrator notes; web/chatitems.ts): each run's first row id → the run. The chat shows the first row as the
      *  group and leaves the others out (`collapse`). */
     fun runs(rows: List<ChatEvent>): Map<String, List<ChatEvent>> {

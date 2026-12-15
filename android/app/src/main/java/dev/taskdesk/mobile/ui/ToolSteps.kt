@@ -184,6 +184,18 @@ private fun StepDetail(e: ChatEvent, modifier: Modifier) {
             }
             val cmd = if (e.kind == "command") e.command else e.cmd
             if (!cmd.isNullOrEmpty()) Text("$ $cmd", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = p.ink, modifier = block)
+            val code = ToolGroups.exitCode(e)
+            if (code != null && code != 0) Text(tr("exit {code}", "code" to code), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = p.danger)
+            when (val diff = ToolGroups.inlineDiff(e)) {
+                is ToolGroups.InlineDiff.TooLarge -> Text(tr("Open on desktop to view the full diff"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
+                is ToolGroups.InlineDiff.Lines -> Column(Modifier.fillMaxWidth().background(p.surfaceStrong.copy(alpha = 0.4f), RoundedCornerShape(6.dp)).padding(4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    for ((added, line) in diff.lines) {
+                        val tint = if (added) p.live else p.danger
+                        Text((if (added) "+ " else "− ") + line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = tint, modifier = Modifier.fillMaxWidth().background(tint.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 1.dp))
+                    }
+                }
+                null -> {}
+            }
             val summary = e.sub?.summary
             if (!summary.isNullOrEmpty()) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(tr("Subagent result"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)

@@ -1195,7 +1195,7 @@ export function register(router: Router) {
             // Another task's agent: a note, not the person's answer. It answers none of the person's cards (their run
             // buttons and options stay) and does not count as the person's message.
             activity(task.id, 'reply', 'Message from the agent of', { ref: by.ref });
-            void send(task.id, `[A note from the agent of the task "${by.ref?.title ?? 'another task'}", not from ${ownerName(task)}.]\n${text}`, mode, 'system');
+            void send(task.id, `[A note from the agent of the task "${by.ref?.title ?? 'another task'}", not from ${ownerName(task)}.]\n${text}`, mode, 'system', undefined, { origin: { kind: 'agent', ...(by.ref?.id ? { taskId: by.ref.id } : {}) } });
             return json(res, 200, { ok: true });
           }
           sideFirstMessage(task, text);
