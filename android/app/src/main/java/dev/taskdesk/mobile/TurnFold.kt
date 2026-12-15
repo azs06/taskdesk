@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
  * which has the rules; all three apps run web/turnfold.cases.json (TurnFoldTest). A finished turn folds into one line
- * "Worked for 2m 3s" (or "Stopped after 1m"), all steps show, or only messages and cards. A running turn never folds.
+ * "Worked for 2m 3s" (or "Stopped after 1m"), all steps show, or only messages, texts before cards and cards. A running turn never folds.
  * Pure; the chat (ui/ChatScreen.kt) draws the fold line.
  */
 object TurnFold {
@@ -103,15 +103,19 @@ object TurnFold {
             val running = live && (t == turns.lastIndex || (liveSince != null && idx.any { lastAt(rows[it]) >= liveSince }))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
             if (running) { idx.filter { mode != Mode.HIDE || !quietOut(rows[it]) }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
-            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
-            // keeps the last text before a Stop: it shows no fold line where the text could open again.
-            var final = -1
+            // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
+            // before each card. Hide steps keeps the last text before a Stop: it shows no fold line where the text could open again.
+            val kept = HashSet<Int>()
+            var last = -1
             for (i in idx) {
-                if (rows[i].kind == "assistant") final = i else if (rows[i].kind in CARD_KINDS || (isStop(rows[i]) && mode != Mode.HIDE)) final = -1
+                if (rows[i].kind == "assistant") last = i
+                else if (rows[i].kind in CARD_KINDS) { if (last >= 0) kept.add(last); last = -1 }
+                else if (isStop(rows[i]) && mode != Mode.HIDE) last = -1
             }
+            if (last >= 0) kept.add(last)
             val startAt = maxOf(rows[range.first].at ?: 0.0, if (rows[range.first].kind == "user") lastEnd else 0.0)
             for (i in idx) if (works(rows[i])) lastEnd = maxOf(lastEnd, lastAt(rows[i]))
-            val held = idx.filter { folds(rows[it]) || (rows[it].kind == "assistant" && it != final) }
+            val held = idx.filter { folds(rows[it]) || (rows[it].kind == "assistant" && it !in kept) }
             val heldSet = held.toHashSet()
             // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows
             // such as "You stopped the agent"); no steps, no texts on the way, no fold line.

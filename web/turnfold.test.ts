@@ -74,16 +74,16 @@ test('foldItems on real events: tool runs, the final answer, cards, the person\'
   ];
   const items = toItems(events);
   const folded = foldItems(items, { mode: 'fold' });
-  assert.deepEqual(folded.map((x) => (x.type === 'turn' ? `turn:${x.items.length}` : x.type === 'event' ? x.ev.id : x.id)), ['u1', 'turn:4', 'd1', 'u2'], 'texts before the card fold with the steps');
+  assert.deepEqual(folded.map((x) => (x.type === 'turn' ? `turn:${x.items.length}` : x.type === 'event' ? x.ev.id : x.id)), ['u1', 'turn:3', 'a2', 'd1', 'u2'], 'the text before the card stays, the texts on the way fold with the steps');
   const turn = folded[1];
   assert.ok(turn.type === 'turn' && turn.ms === 63_000);
   assert.equal(rowOf(folded, 't2'), 1, 'a step inside the fold is found (scroll to it)');
-  assert.equal(rowOf(folded, 'd1'), 2);
+  assert.equal(rowOf(folded, 'd1'), 3);
   assert.equal(firstId(folded.slice(1)), 'a1');
   assert.equal(newMarkIndex(folded, 1500), 1, 'the New divider goes above the fold');
   assert.equal(foldItems(items, { mode: 'all' }), items, 'Show all steps: the same items');
-  assert.deepEqual(foldItems(items, { mode: 'hide' }).map((x) => (x.type === 'event' ? x.ev.id : x.id)), ['u1', 'd1', 'u2'], 'Hide steps: the card is the answer, no texts on the way');
-  assert.equal(foldItems(items, { mode: 'fold', live: true }).length, 4, 'only the newest turn runs: the one before still folds');
+  assert.deepEqual(foldItems(items, { mode: 'hide' }).map((x) => (x.type === 'event' ? x.ev.id : x.id)), ['u1', 'a2', 'd1', 'u2'], 'Hide steps: the text before the card and the card, no texts on the way');
+  assert.equal(foldItems(items, { mode: 'fold', live: true }).length, 5, 'only the newest turn runs: the one before still folds');
   assert.equal(foldItems(items, { mode: 'fold', live: true, liveSince: 1500 }).length, 7, 'the running turn started before the steps: nothing folds');
 });
 

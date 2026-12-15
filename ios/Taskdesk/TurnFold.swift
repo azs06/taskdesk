@@ -2,7 +2,7 @@ import SwiftUI
 
 /// How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
 /// which has the rules; all three apps run web/turnfold.cases.json. A finished turn folds into one line "Worked for
-/// 2m 3s" (or "Stopped after 1m"), all steps show, or (Hide steps) only the messages, final answers and cards. A turn
+/// 2m 3s" (or "Stopped after 1m"), all steps show, or (Hide steps) only the messages, final answers, texts before cards and cards. A turn
 /// that still runs never folds.
 enum ChatSteps: String, CaseIterable, Codable {
     case fold, all, hide
@@ -100,15 +100,19 @@ enum TurnFold {
             let running = live && (t == turns.count - 1 || (liveSince.map { s in idx.contains { lastAt(rows[$0]) >= s } } ?? false))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
             if running { out += idx.filter { mode != .hide || !quietOut(rows[$0]) }.map { Out.row($0) }; continue }
-            // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
-            // keeps the last text before a Stop: it shows no fold line where the text could open again.
-            var final = -1
+            // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
+            // before each card. Hide steps keeps the last text before a Stop: it shows no fold line where the text could open again.
+            var kept = Set<Int>()
+            var last = -1
             for i in idx {
-                if rows[i].kind == "assistant" { final = i } else if cardKinds.contains(rows[i].kind) || (isStop(rows[i]) && mode != .hide) { final = -1 }
+                if rows[i].kind == "assistant" { last = i }
+                else if cardKinds.contains(rows[i].kind) { if last >= 0 { kept.insert(last) }; last = -1 }
+                else if isStop(rows[i]) && mode != .hide { last = -1 }
             }
+            if last >= 0 { kept.insert(last) }
             let startAt = max(rows[range.lowerBound].at ?? 0, rows[range.lowerBound].kind == "user" ? lastEnd : 0)
             for i in idx where works(rows[i]) { lastEnd = max(lastEnd, lastAt(rows[i])) }
-            let held = idx.filter { folds(rows[$0]) || (rows[$0].kind == "assistant" && $0 != final) }
+            let held = idx.filter { folds(rows[$0]) || (rows[$0].kind == "assistant" && !kept.contains($0)) }
             let heldSet = Set(held)
             // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows
             // such as "You stopped the agent"); no steps, no texts on the way, no fold line.

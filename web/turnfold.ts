@@ -4,12 +4,13 @@
 //
 // A turn starts at a message of the person (or Taskdesk, a coordinator, another task): every row up to the next one
 // belongs to it. A queued message (sent while the agent works, not read yet) and a question on a card start none.
-// What folds: tool calls and commands, orchestrator notes, status lines, the "Stopped" row and every agent text but the
-// final answer. The final answer is the turn's last agent text, unless a card comes after it (then the card is the
-// answer and the text folds too) or the person stopped the agent after it. Cards, errors, compaction rows, the
+// What folds: tool calls and commands, orchestrator notes, status lines, the "Stopped" row and the agent's texts on the
+// way. Texts that stay: the final answer (the turn's last agent text, unless the person stopped the agent after it)
+// and the last agent text before each card (what the agent wrote for the person next to it: the prompt tells it to put
+// there only what the card does not hold, so folding it hid answers the person asked for). Cards, errors, compaction rows, the
 // person's messages and every other row stay where they are; the fold line takes the place of the first row it holds.
 // A turn that still runs never folds.
-// Hide steps, the quietest: a finished turn shows only the person's messages, its final answer and cards (errors and
+// Hide steps, the quietest: a finished turn shows only the person's messages, its final answer, the texts before cards and cards (errors and
 // activity rows such as "You stopped the agent" stay); a running turn its texts as they come, never a step line.
 
 /** The setting's values. `fold`: Fold finished turns; `all`: Show all steps; `hide`: Hide steps. */
@@ -104,16 +105,22 @@ export function foldTurns(rows: FoldRow[], o: { mode: ChatSteps; live?: boolean;
     const running = o.live && (t === turns.length - 1 || (o.liveSince != null && idx.some((i) => lastAt(rows[i]) >= o.liveSince!)));
     // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
     if (running) return idx.forEach((i) => (o.mode === 'hide' && quietOut(rows[i]) ? null : one(i)));
-    // The final answer: the last agent text with no card (it is the answer then) and no Stop after it. Hide steps
+    // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
+    // before each card (what the agent tells the person next to the card, e.g. an overview they asked for). Hide steps
     // keeps the last text before a Stop: it shows no fold line where the text could open again.
-    let final = -1;
+    const kept = new Set<number>();
+    let last = -1;
     for (const i of idx) {
-      if (rows[i].kind === 'assistant') final = i;
-      else if (CARD_KINDS.has(rows[i].kind) || (isStop(rows[i]) && o.mode !== 'hide')) final = -1;
+      if (rows[i].kind === 'assistant') last = i;
+      else if (CARD_KINDS.has(rows[i].kind)) {
+        if (last >= 0) kept.add(last);
+        last = -1;
+      } else if (isStop(rows[i]) && o.mode !== 'hide') last = -1;
     }
+    if (last >= 0) kept.add(last);
     const startAt = Math.max(rows[a].at ?? 0, rows[a].kind === 'user' ? lastEnd : 0);
     for (const i of idx) if (works(rows[i])) lastEnd = Math.max(lastEnd, lastAt(rows[i]));
-    const held = idx.filter((i) => folds(rows[i]) || (rows[i].kind === 'assistant' && i !== final));
+    const held = idx.filter((i) => folds(rows[i]) || (rows[i].kind === 'assistant' && !kept.has(i)));
     // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows such
     // as "You stopped the agent"); no steps, no texts on the way, no fold line.
     if (o.mode === 'hide') {
