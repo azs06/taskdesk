@@ -525,7 +525,7 @@ export function App() {
         const ahead = q.ahead.has(next);
         q.ahead.delete(next);
         const tail = ahead && next !== selectedRef.current;
-        api.eventsTail(next, tail ? CHAT_TAIL : CHAT_PAGE)
+        api.eventsTail(next, tail ? CHAT_TAIL : CHAT_PAGE, { folded: stepsModeRef.current === "fold" })
           .then(({ events: evs, older, version, from }) => {
             if (tail && older > 0) partialRef.current.add(next);
             else partialRef.current.delete(next);
@@ -600,7 +600,7 @@ export function App() {
     if (!o?.from) return Promise.resolve();
     const from = o.from;
     const atRequest = storedChat(id);
-    const p = api.eventsBefore(id, from, CHAT_PAGE)
+    const p = api.eventsBefore(id, from, CHAT_PAGE, { folded: stepsModeRef.current === "fold" })
       .then((page) => {
         if (olderOf(id)?.from !== from) return;
         const live = versionsRef.current.get(id);
@@ -943,9 +943,15 @@ export function App() {
   // Developer (features.ts): folders, branches, the terminal, changes, places and model details. Off for everyday use.
   const devOn = featOn("developer");
   const stepsMode = chatStepsMode(chatStepsSet, featureSet.developer);
+  const stepsModeRef = useRef<ChatSteps>(stepsMode);
+  stepsModeRef.current = stepsMode;
   const setChatSteps = (m: ChatSteps) => {
     const was = chatStepsSet;
     setChatStepsSet(m);
+    stepsModeRef.current = m;
+    if (m === "all" && selectedRef.current && (storedChat(selectedRef.current) ?? []).some((e) => e.kind === "fold")) {
+      loadEvents(selectedRef.current, true, true);
+    }
     api.saveSettings({ chatSteps: m }).catch((e: Error) => (setChatStepsSet(was), flash(e.message)));
   };
   useEffect(() => {
@@ -7631,6 +7637,7 @@ export function App() {
       }
       }
       onShell={() => openShell()}
+      onOpenChanges={!task.incognito && !denied(task, "terminal") ? () => openTool(instanceOf(task.id, "changes")) : undefined}
       shellInPanel={devOn}
       onExport={() => void exportMarkdown(task)}
       onTogglePanel={togglePanel}
@@ -7750,6 +7757,7 @@ export function App() {
       onPick={(r, askId, note) => pick(r, askId, note, sideChat)}
       onRemind={(until, from) => void setReminder(until, from, sideChat)}
       onRemindCustom={() => flash(tr("Pick a time in the main chat (H) or on the card's remind options."))}
+      onOpenChanges={!mainTask.incognito && !denied(mainTask, "terminal") ? () => openTool(instanceOf(mainTask.id, "changes")) : undefined}
       onNextMany={(idx, note) => void pickNextMany(idx, note, sideChat)}
       onExplain={(cardId, index, text) => {
         void api.explain(sideChat.id, cardId, index, text).catch((e: Error) => flash(tr("Not sent: {error}", { error: e.message })));

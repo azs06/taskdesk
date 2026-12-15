@@ -17,3 +17,8 @@
 .tstep-sub p { margin: 2px 0 0; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The agent's thinking, opened (web/toolitem.ts THINKING_TOOL): its text as written, muted, scrolling when long. */
 .tstep-think { margin: 4px 0 6px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+/* "N files changed" line at the end of a finished turn that edited files; opens the Changes tab on click. */
+.turn-files-line { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 0; border: 0; background: none; color: var(--ink-faint); font-size: var(--fs-sm); cursor: pointer; }
+.turn-files-line:hover:not(:disabled) { color: var(--ink-muted); }
+.turn-files-line:disabled { cursor: default; }
+.turn-files-line svg { width: 13px; height: 13px; flex: none; }

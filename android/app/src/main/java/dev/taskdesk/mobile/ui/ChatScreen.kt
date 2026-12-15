@@ -247,7 +247,11 @@ fun ChatScreen(
     val live = task != null && (task.busy || task.status == "working")
     val stepsMode = TurnFold.Mode.of(chatSteps) ?: TurnFold.Mode.FOLD
     val shown = remember(rows, toolRuns, stepsMode, live, task?.turnStartedAt) { TurnFold.shown(rows, toolRuns, stepsMode, live, task?.turnStartedAt) }
+    val turnFiles = remember(rows, toolRuns, shown, live, task?.turnStartedAt) { TurnFold.turnFiles(rows, toolRuns, shown, live, task?.turnStartedAt) }
     var openTurns by remember(task?.id) { mutableStateOf(emptySet<String>()) }
+    var loadedFolds by remember(task?.id) { mutableStateOf<Map<String, List<ChatEvent>>>(emptyMap()) }
+    var loadingFolds by remember(task?.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var changesDialogFiles by remember(task?.id) { mutableStateOf<List<String>?>(null) }
     // The agent's step list as the server keeps it (Task.plan).
     val steps = task?.plan
     // One scroll state per chat, never kept from another task or an earlier visit: a chat always opens at its bottom.
@@ -624,11 +628,54 @@ fun ChatScreen(
                 dev.taskdesk.mobile.ChatLoad.State.CONTENT -> Unit
             }
             items(shown, key = { it.id }) { r ->
-                when (r) {
-                    is TurnFold.Shown.One -> eventRow(r.e)
-                    is TurnFold.Shown.Turn -> TurnFoldLine(TurnFold.label(r.ms, r.stopped, ToolGroups.appTr), open = r.id in openTurns, onToggle = {
-                        openTurns = if (r.id in openTurns) openTurns - r.id else openTurns + r.id
-                    }) { r.events.forEach { eventRow(it) } }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (r) {
+                        is TurnFold.Shown.One -> eventRow(r.e)
+                        is TurnFold.Shown.Turn -> {
+                            val fid = r.foldId
+                            val innerEvents = if (r.events.isNotEmpty()) r.events else fid?.let { loadedFolds[it] }.orEmpty()
+                            val innerRuns = remember(innerEvents) { ToolGroups.runs(innerEvents) }
+                            val innerRows = remember(innerEvents, innerRuns) { ToolGroups.collapse(innerEvents, innerRuns) }
+                            val isLoading = fid != null && fid in loadingFolds
+                            TurnFoldLine(
+                                TurnFold.label(r.ms, r.stopped, ToolGroups.appTr),
+                                open = r.id in openTurns,
+                                loading = isLoading,
+                                onToggle = {
+                                    val opening = r.id !in openTurns
+                                    openTurns = if (opening) openTurns + r.id else openTurns - r.id
+                                    if (opening && r.events.isEmpty() && fid != null && fid !in loadedFolds && fid !in loadingFolds && previewApi != null && task != null) {
+                                        loadingFolds = loadingFolds + fid
+                                        scope.launch {
+                                            val fetched = runCatching { previewApi.foldEvents(task.id, fid) }.getOrDefault(emptyList())
+                                            loadedFolds = loadedFolds + (fid to fetched)
+                                            loadingFolds = loadingFolds - fid
+                                        }
+                                    }
+                                },
+                            ) {
+                                if (r.events.isNotEmpty()) r.events.forEach { eventRow(it) }
+                                else innerRows.forEach { ev ->
+                                    val run = innerRuns[ev.id]
+                                    if (run != null) ToolGroup(run, live = false) else eventRow(ev)
+                                }
+                            }
+                        }
+                    }
+                    val changed = turnFiles[r.id]
+                    if (!changed.isNullOrEmpty()) {
+                        Row(
+                            Modifier.clickable { changesDialogFiles = changed }.padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                TurnFold.filesChangedLabel(changed.size, ToolGroups.appTr),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = p.inkFaint,
+                            )
+                        }
+                    }
                 }
             }
             // The agent works (or a reply is on its way to it): the Working line, as on the web and the iPhone, so a sent
@@ -688,6 +735,25 @@ fun ChatScreen(
     if (remindAt && task != null) RemindAtDialog(onPick = { at -> remindAt = false; actions.later(at) }, onDismiss = { remindAt = false })
     if (picking && task != null) {
         ModelSheet(currentOf(task), models, providers, favorites, onToggleFavorite, onDismiss = { picking = false }, traits = task.traits, onTraits = actions.traits, loaded = modelsLoaded) { prov, m -> picking = false; actions.model(prov, m) }
+    }
+    if (changesDialogFiles != null) {
+        val changedList = changesDialogFiles.orEmpty()
+        AlertDialog(
+            onDismissRequest = { changesDialogFiles = null },
+            title = { Text(TurnFold.filesChangedLabel(changedList.size, ToolGroups.appTr)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    changedList.forEach { path ->
+                        Text(
+                            path,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            color = p.ink,
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { changesDialogFiles = null }) { Text(tr("Done")) } },
+        )
     }
     if (renaming && task != null) {
         var title by rememberSaveable(task.id) { mutableStateOf(task.title) }

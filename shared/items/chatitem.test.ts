@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { engineStatus, exitCodeOf, ITEM_OUTPUT_MAX, originOf, toItem, withItems, type ItemEvent } from './chatitem.ts';
+import { engineStatus, exitCodeOf, foldEventsForWire, foldSliceForWire, ITEM_OUTPUT_MAX, originOf, toItem, withItems, type ItemEvent } from './chatitem.ts';
 import { CHAT_ITEM_TYPES } from '../contracts/chatitem.gen.ts';
 
 type Schema = Record<string, unknown> & { $ref?: string; allOf?: Schema[]; oneOf?: Schema[]; properties?: Record<string, Schema>; required?: string[]; enum?: string[]; const?: string; type?: string | string[]; additionalProperties?: Schema };
@@ -271,4 +271,66 @@ test('a long chat: 20000 events in well under a second', () => {
   const ms = performance.now() - t;
   assert.equal(out.length, 20000);
   assert.ok(ms < 1500, `${Math.round(ms)} ms`);
+});
+
+test('withItems: accurate requestStatus on ask, done and stack cards', () => {
+  const events: ItemEvent[] = [
+    { id: 'u1', at: 1000, kind: 'user', text: 'Go', by: 'person', mode: 'continue' },
+    { id: 'q1', at: 2000, kind: 'ask', question: 'Old unanswered?', options: [], links: [], commands: [] },
+    { id: 'u2', at: 3000, kind: 'user', text: 'Yes', by: 'person', mode: 'continue' },
+    { id: 'd1', at: 4000, kind: 'done', summary: 'First done', links: [] },
+    { id: 'u3', at: 5000, kind: 'user', text: 'One more thing', by: 'person', mode: 'continue' },
+    { id: 'd2', at: 6000, kind: 'done', summary: 'Still open done', links: [] },
+    { id: 'st1', at: 7000, kind: 'stack', title: 'Review', cards: [{ id: 'c1', state: 'open' }] },
+  ];
+  const out = withItems(events);
+  const req = (id: string) => {
+    const it = out.find((e) => e.id === id)?.item;
+    assert.ok(it && it.type === 'request', id);
+    return it;
+  };
+  assert.equal(req('q1').requestStatus, 'answered', 'person message below marks ask answered');
+  assert.equal(req('d1').requestStatus, 'closed', 'later person message closes older done');
+  assert.equal(req('d1').status, 'cancelled');
+  assert.equal(req('d2').requestStatus, 'pending', 'newest done with no message after stays pending');
+  assert.equal(req('st1').requestStatus, 'pending', 'stack with open card stays pending');
+
+  const archived = withItems(events, { archived: true });
+  const reqA = (id: string) => archived.find((e) => e.id === id)?.item as { requestStatus: string; status: string };
+  assert.equal(reqA('d2').requestStatus, 'closed', 'archived closes open done');
+  assert.equal(reqA('st1').requestStatus, 'closed', 'archived closes open stack');
+});
+
+test('withItems: computes keep on finished turns, keeps running subagents, skips running turn', () => {
+  const events: ItemEvent[] = [
+    { id: 'u1', at: 1000, kind: 'user', text: 'Fix', by: 'person', mode: 'continue' },
+    { id: 'a1', at: 2000, kind: 'assistant', text: 'See [link](https://example.com).' }, // single link alone -> folds under Rule B
+    { id: 't1', at: 3000, kind: 'tool', name: 'Edit', summary: 'a.ts', input: '{"file_path":"src/a.ts","old_string":"a","new_string":"b"}', result: 'ok', file: 'src/a.ts' },
+    { id: 'sub1', at: 3500, kind: 'tool', name: 'Task', summary: 'Worker', input: '{"description":"Worker"}', sub: { status: 'running', startedAt: 3500 } },
+    { id: 's1', at: 3600, kind: 'status', text: 'The agent did not get your last message. Send it again.' }, // tone: warn -> stays
+    { id: 'a2', at: 4000, kind: 'assistant', text: 'Done.' },
+    { id: 'u2', at: 5000, kind: 'user', text: 'Next', by: 'person', mode: 'continue' },
+    { id: 't2', at: 6000, kind: 'tool', name: 'Read', summary: 'b.ts', input: '{"file_path":"b.ts"}' },
+  ];
+  const out = withItems(events, { live: true, liveSince: 5000 });
+  const keep = (id: string) => out.find((e) => e.id === id)?.item?.keep;
+  assert.equal(keep('u1'), true);
+  assert.equal(keep('a1'), false, 'single link narration folds');
+  assert.equal(keep('t1'), false, 'finished edit tool folds');
+  assert.equal(keep('sub1'), true, 'running subagent stays visible');
+  assert.equal(keep('s1'), true, 'warn status stays visible');
+  assert.equal(keep('a2'), true, 'final answer stays visible');
+  assert.equal(keep('u2'), undefined, 'running turn leaves keep unset');
+  assert.equal(keep('t2'), undefined, 'running turn leaves keep unset');
+
+  // Fold on demand: wire stub replaces held rows, keeps sub1/s1/a2, carries deduplicated files, and foldSlice returns only held rows.
+  const folded = foldEventsForWire(out, { live: true, liveSince: 5000 });
+  assert.deepEqual(folded.map((e) => e.id), ['u1', 'fold-a1', 'sub1', 's1', 'a2', 'u2', 't2']);
+  const stub = folded[1] as { kind: string; foldId: string; count: number; files?: string[] };
+  assert.equal(stub.kind, 'fold');
+  assert.equal(stub.foldId, 'a1');
+  assert.equal(stub.count, 2);
+  assert.deepEqual(stub.files, ['src/a.ts']);
+  const slice = foldSliceForWire(out, 'fold-a1', { live: true, liveSince: 5000 });
+  assert.deepEqual(slice.map((e) => e.id), ['a1', 't1']);
 });

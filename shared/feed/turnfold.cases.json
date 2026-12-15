@@ -1,5 +1,5 @@
 {
- "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". shared/feed/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests. `statusWarns`: status texts and whether they warn (never fold, shown in Hide steps).",
+ "about": "The turn fold (shared/feed/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ, tone, keep, running), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". shared/feed/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests. `toneWarns`: notice tones and whether they warn (never fold, shown in Hide steps).",
  "cases": [
   {
    "name": "a finished turn: steps and the text before them fold, the final answer stays",
@@ -227,7 +227,7 @@
    ]
   },
   {
-   "name": "several cards stay, the text before each card stays, the steps fold",
+   "name": "several cards stay, text immediately before a card stays, text with a step before the card folds",
    "mode": "fold",
    "rows": [
     {
@@ -269,10 +269,9 @@
    ],
    "want": [
     "u1",
-    "[Worked for 1m 10s: t1 t2]",
+    "[Worked for 1m 10s: t1 a2 t2]",
     "a1",
     "k1",
-    "a2",
     "d1"
    ]
   },
@@ -2279,19 +2278,22 @@
      "id": "s1",
      "kind": "status",
      "at": 1700000009500,
-     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3)."
+     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3).",
+     "tone": "retry"
     },
     {
      "id": "s2",
      "kind": "status",
      "at": 1700000009600,
-     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays."
+     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays.",
+     "tone": "info"
     },
     {
      "id": "s3",
      "kind": "status",
      "at": 1700000009700,
-     "text": "The agent did not get your last message (the session ended). Send it again."
+     "text": "The agent did not get your last message (the session ended). Send it again.",
+     "tone": "warn"
     },
     {
      "id": "t2",
@@ -2339,19 +2341,22 @@
      "id": "s1",
      "kind": "status",
      "at": 1700000009500,
-     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3)."
+     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3).",
+     "tone": "retry"
     },
     {
      "id": "s2",
      "kind": "status",
      "at": 1700000009600,
-     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays."
+     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays.",
+     "tone": "info"
     },
     {
      "id": "s3",
      "kind": "status",
      "at": 1700000009700,
-     "text": "The agent did not get your last message (the session ended). Send it again."
+     "text": "The agent did not get your last message (the session ended). Send it again.",
+     "tone": "warn"
     },
     {
      "id": "t2",
@@ -2403,6 +2408,196 @@
    "want": [
     "u1",
     "[Worked for 7s: t1 s1]",
+    "a1"
+   ]
+  },
+  {
+   "name": "text with a step between it and a card folds (Rule B cut 2)",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Let me check one more thing."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000010000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 10s: a1 t1]",
+    "k1"
+   ]
+  },
+  {
+   "name": "substantive text with a step between it and a card still stays",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "## Summary\n- Item one\n- Item two"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000010000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "[Worked for 10s: t1]",
+    "k1"
+   ]
+  },
+  {
+   "name": "status with danger tone stays visible",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000005000
+    },
+    {
+     "id": "s1",
+     "kind": "status",
+     "at": 1700000006000,
+     "tone": "danger",
+     "text": "Failed."
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000007000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 7s: t1]",
+    "s1",
+    "a1"
+   ]
+  },
+  {
+   "name": "server-computed keep overrides local fold rule",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person",
+     "keep": true
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Short kept by server.",
+     "keep": true
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000,
+     "keep": false
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "## Hidden by server",
+     "keep": false
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000011000,
+     "text": "Final.",
+     "keep": true
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "[Worked for 11s: t1 a2]",
+    "a3"
+   ]
+  },
+  {
+   "name": "running subagent stays visible when its turn folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000005000
+    },
+    {
+     "id": "sub1",
+     "kind": "tools",
+     "at": 1700000006000,
+     "end": 1700000006000,
+     "running": true
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Started the background worker."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 10s: t1]",
+    "sub1",
     "a1"
    ]
   }
@@ -2509,14 +2704,14 @@
    "want": true
   },
   {
-   "name": "a link for the person",
+   "name": "a single link alone in short text is not substantive",
    "text": "See [the PR](https://example.com/pr/1).",
-   "want": true
+   "want": false
   },
   {
-   "name": "a mail link",
+   "name": "a single mail link alone in short text is not substantive",
    "text": "Mail [us](mailto:team@example.com).",
-   "want": true
+   "want": false
   },
   {
    "name": "two short paragraphs",
@@ -2537,58 +2732,48 @@
    "name": "a German list",
    "text": "Empfehlung:\n\n1. Variante B nehmen.\n2. Danach die alte Seite löschen.",
    "want": true
+  },
+  {
+   "name": "a link with list structure is still substantive",
+   "text": "- See [the PR](https://example.com/pr/1)\n- And [the build](https://example.com/ci/2)",
+   "want": true
+  },
+  {
+   "name": "a link in a long text is still substantive",
+   "text": "I opened [the PR](https://example.com/pr/1) with all requested changes, verified the unit tests across server and mobile, and confirmed the schema check passes without any warnings or leftover files in the workspace.",
+   "want": true
   }
  ],
- "statusWarns": [
+ "toneWarns": [
   {
-   "name": "a lost message: send it again",
-   "text": "The agent did not get your last message (the session ended). Send it again.",
+   "name": "warn stays",
+   "tone": "warn",
    "want": true
   },
   {
-   "name": "a retry Taskdesk makes by itself",
-   "text": "Claude: The usage limit is near. Trying again in 30 s (1/3).",
-   "want": false
-  },
-  {
-   "name": "a plain note",
-   "text": "Restored the code to before “Fix it”: 2 files. The conversation stays.",
-   "want": false
-  },
-  {
-   "name": "a usage limit",
-   "text": "You've hit your limit · resets 5pm. Switch the account or provider (⇧A) to go on.",
+   "name": "danger stays",
+   "tone": "danger",
    "want": true
   },
   {
-   "name": "a refused tool",
-   "text": "Refused Bash: the command writes outside the folder.",
-   "want": true
-  },
-  {
-   "name": "computer not connected",
-   "text": "Your computer is still not connected. This task goes on by itself when it connects, or move it: ⌘K → Run this task on….",
-   "want": true
-  },
-  {
-   "name": "a private session note",
-   "text": "Private session: without the server's connectors (Linear, Slack)",
+   "name": "info folds",
+   "tone": "info",
    "want": false
   },
   {
-   "name": "a crash retry",
-   "text": "Codex stopped shortly after Taskdesk started. Trying again.",
+   "name": "retry folds",
+   "tone": "retry",
    "want": false
   },
   {
-   "name": "empty",
-   "text": "",
+   "name": "empty folds",
+   "tone": "",
    "want": false
   },
   {
-   "name": "a failure",
-   "text": "The session failed: exit code 1",
-   "want": true
+   "name": "unknown folds",
+   "tone": "other",
+   "want": false
   }
  ]
 }

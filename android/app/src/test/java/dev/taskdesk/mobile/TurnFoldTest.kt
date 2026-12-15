@@ -57,17 +57,35 @@ class TurnFoldTest {
         assertEquals(false, TurnFold.substantive(null))
     }
 
-    /** Which status lines warn (TurnFold.statusWarns), the same list as the web and iOS. */
+    /** Which notice tones warn (TurnFold.toneWarns), the same list as the web and iOS. */
     @Test
-    fun statusWarns() {
+    fun toneWarns() {
         val text = javaClass.classLoader!!.getResource("turnfold.cases.json")!!.readText()
-        val list = Json.parseToJsonElement(text).jsonObject["statusWarns"]!!.jsonArray
-        assertTrue(list.size >= 8)
+        val list = Json.parseToJsonElement(text).jsonObject["toneWarns"]!!.jsonArray
+        assertTrue(list.size >= 4)
         for (c in list) {
             val o = c.jsonObject
-            assertEquals(o["name"]!!.jsonPrimitive.content, o["want"]!!.jsonPrimitive.booleanOrNull, TurnFold.statusWarns(o["text"]!!.jsonPrimitive.content))
+            assertEquals(o["name"]!!.jsonPrimitive.content, o["want"]!!.jsonPrimitive.booleanOrNull, TurnFold.toneWarns(o["tone"]!!.jsonPrimitive.content))
         }
-        assertEquals(false, TurnFold.statusWarns(null))
+        assertEquals(false, TurnFold.toneWarns(null))
+    }
+
+    @Test
+    fun turnFilesAndLabel() {
+        val u = ChatEvent("u1", 1000.0, "user", text = "Edit", by = "person")
+        val e1 = ChatEvent("t1", 2000.0, "tool", act = "edit", labelVars = mapOf("file" to "a.kt"))
+        val e2 = ChatEvent("t2", 3000.0, "tool", act = "edit", labelVars = mapOf("file" to "b.kt"))
+        val e3 = ChatEvent("t3", 3500.0, "tool", act = "edit", labelVars = mapOf("file" to "a.kt"))
+        val a = ChatEvent("a1", 4000.0, "assistant", text = "Done.")
+        val runs = mapOf("t1" to listOf(e1, e2, e3))
+        val rows = listOf(u, e1, a)
+        val shown = TurnFold.shown(rows, runs, TurnFold.Mode.FOLD, live = false, liveSince = null)
+        val tf = TurnFold.turnFiles(rows, runs, shown, live = false, liveSince = null)
+        assertEquals(mapOf("a1" to listOf("a.kt", "b.kt")), tf)
+        assertEquals("1 file changed", TurnFold.filesChangedLabel(1, english))
+        assertEquals("2 files changed", TurnFold.filesChangedLabel(2, english))
+        assertEquals("1 Datei geändert", TurnFold.filesChangedLabel(1, de))
+        assertEquals("2 Dateien geändert", TurnFold.filesChangedLabel(2, de))
     }
 
     @Test

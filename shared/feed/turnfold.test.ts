@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, statusWarns, substantive, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
+import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, filesChangedLabel, foldLabel, foldTurns, substantive, toneWarns, turnEditedFiles, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
 import { foldItems, toItems } from '../../web/chatitems.ts';
 import { rowOf, firstId } from '../../web/chatwindow.ts';
 import { newMarkIndex } from '../../web/newmark.ts';
@@ -27,11 +27,28 @@ test('turnfold.cases.json substantive: which agent texts stay visible on the way
   assert.equal(substantive(null), false);
 });
 
-test('turnfold.cases.json statusWarns: which status lines warn', () => {
-  const { statusWarns: list } = JSON.parse(readFileSync(new URL('./turnfold.cases.json', import.meta.url), 'utf8')) as { statusWarns: { name: string; text: string; want: boolean }[] };
-  assert.ok(list.length >= 8);
-  for (const c of list) assert.equal(statusWarns(c.text), c.want, c.name);
-  assert.equal(statusWarns(undefined), false);
+test('turnfold.cases.json toneWarns: which notice tones warn', () => {
+  const { toneWarns: list } = JSON.parse(readFileSync(new URL('./turnfold.cases.json', import.meta.url), 'utf8')) as { toneWarns: { name: string; tone: string; want: boolean }[] };
+  assert.ok(list.length >= 4);
+  for (const c of list) assert.equal(toneWarns(c.tone), c.want, c.name);
+  assert.equal(toneWarns(undefined), false);
+  assert.equal(toneWarns(null), false);
+});
+
+test('turnEditedFiles: deduplicates edited paths per finished turn and skips running turns', () => {
+  const rows: FoldRow[] = [
+    { id: 'u1', kind: 'user', at: 1000, by: 'person' },
+    { id: 't1', kind: 'tools', at: 2000, end: 3000, files: ['a.ts', 'b.ts', 'a.ts'] },
+    { id: 'a1', kind: 'assistant', at: 4000, text: 'Done.' },
+    { id: 'u2', kind: 'user', at: 5000, by: 'person' },
+    { id: 't2', kind: 'tools', at: 6000, end: 7000, files: ['c.ts'] },
+  ];
+  const finished = turnEditedFiles(rows);
+  assert.deepEqual([...finished.entries()], [[2, ['a.ts', 'b.ts']], [4, ['c.ts']]]);
+  const live = turnEditedFiles(rows, { live: true });
+  assert.deepEqual([...live.entries()], [[2, ['a.ts', 'b.ts']]]);
+  assert.equal(filesChangedLabel(1, en), '1 file changed');
+  assert.equal(filesChangedLabel(3, en), '3 files changed');
 });
 
 test('fuzz: substantive texts never fold away, narration on the way always folds, nothing else changes', () => {

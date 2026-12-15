@@ -147,13 +147,21 @@ object ToolGroups {
     fun failed(e: ChatEvent): Boolean = when (e.kind) { "command" -> (e.exitCode ?: 0) != 0; "orchestrator" -> false; else -> e.isError == true || e.sub?.status == "failed" }
     fun running(e: ChatEvent): Boolean = when (e.kind) { "command" -> e.exitCode == null; "orchestrator" -> false; else -> e.running == true }
 
-    /** Runs of steps in a row (tool calls, commands, orchestrator notes; web/chatitems.ts): each run's first row id → the run. The chat shows the first row as the
-     *  group and leaves the others out (`collapse`). */
+    /** Runs of steps in a row (tool calls, commands, orchestrator notes; web/chatitems.ts): each run's first row id → the run.
+     *  A running subagent stays on its own row so it remains visible when its turn folds. */
     fun runs(rows: List<ChatEvent>): Map<String, List<ChatEvent>> {
         val out = LinkedHashMap<String, List<ChatEvent>>()
         var run = mutableListOf<ChatEvent>()
         fun flush() { if (run.isNotEmpty()) out[run.first().id] = run; run = mutableListOf() }
-        for (e in rows) if (isStep(e)) run.add(e) else flush()
+        for (e in rows) {
+            if (!isStep(e)) { flush(); continue }
+            if (TurnFold.isRunningSubagent(e)) {
+                flush()
+                out[e.id] = listOf(e)
+            } else {
+                run.add(e)
+            }
+        }
         flush()
         return out
     }

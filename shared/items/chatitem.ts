@@ -11,6 +11,7 @@ import { parseInput, splitMcp, toolArgs, toolItem, type ToolItem } from './tooli
 import { noteItem, type NotePart } from './noteitem.ts';
 import { stepNote } from './stepnote.ts';
 import { activityItem } from './activityitem.ts';
+import { foldTurns, type FoldRow } from '../feed/turnfold.ts';
 
 /** What toItem reads: any stored (or served) event. Every field is checked before use. */
 export type ItemEvent = { id?: unknown; at?: unknown; kind?: unknown } & Record<string, unknown>;
@@ -143,9 +144,9 @@ function toolEventItem(ev: ItemEvent, o: ToItemOptions): ChatItem {
   const code = num(ev.exitCode) ?? (t.act === 'command' && ev.isError === true ? exitCodeOf(ev.result) : null);
   let status: ItemStatus =
     valid(ITEM_STATUS_VALUES, ev.status) ??
-    (sub?.status === 'running' ? live(at, o) : sub?.status === 'failed' ? 'failed' : sub?.status === 'stopped' ? 'interrupted' : undefined) ??
+    (sub?.status === 'running' ? 'running' : sub?.status === 'failed' ? 'failed' : sub?.status === 'stopped' ? 'interrupted' : undefined) ??
     (ev.isError === true || (code !== null && code !== 0) ? 'failed' : waiting ? live(at, o) : 'completed');
-  if (status === 'running' && o.liveSince !== undefined && at < o.liveSince) status = 'interrupted';
+  if (status === 'running' && sub?.status !== 'running' && o.liveSince !== undefined && at < o.liveSince) status = 'interrupted';
   const label = toolLabel(t);
   const parsed = parseInput(ev.input);
   const input: Record<string, unknown> = Array.isArray(parsed) ? {} : parsed;
@@ -198,6 +199,8 @@ function toolEventItem(ev: ItemEvent, o: ToItemOptions): ChatItem {
         toolUses: num(sub?.toolUses),
         tokens: num(sub?.tokens),
         result: str(sub?.summary) ?? (str(ev.result) === undefined ? undefined : cutText(str(ev.result)!, max).text),
+        // A running subagent stays visible even when its turn folds.
+        ...(status === 'running' ? { keep: true as const } : {}),
       });
     case 'plan':
       return clean({ ...common, type: 'todo_list' as const, tool: name, quiet: t.quiet === true || undefined });
@@ -353,12 +356,245 @@ function request(ev: ItemEvent, requestKind: 'ask' | 'done' | 'stack', requestSt
   return clean({ ...base(ev, 'request', status), requestKind, requestStatus, title: cutText(title ?? '', ITEM_TITLE_MAX).text, closedReason });
 }
 
-/** The items of a list of events, each next to its event (an event without one gets none). */
-export function withItems<E extends object>(list: E[], o: ToItemOptions = {}): (E & { item?: ChatItem })[] {
-  return list.map((ev) => {
-    const item = toItem(ev as ItemEvent, o);
-    return item ? { ...ev, item } : ev;
-  });
+export type WithItemsOptions = ToItemOptions & {
+  /** Whether the task is currently working (its running turn does not get `keep` stamped). */
+  live?: boolean;
+  /** Whether the task is archived (any still-open ask/done/stack card is `closed`). */
+  archived?: boolean;
+};
+
+const isVoiceEmpty = (ev: ItemEvent) => isObj(ev.voice) && ev.voice.state === 'empty';
+const closesCard = (ev: ItemEvent) => ev.kind === 'user' && !ev.hidden && !ev.explain && ev.by === 'person' && !isVoiceEmpty(ev);
+const movesOn = (ev: ItemEvent) =>
+  ev.kind === 'user' && !ev.hidden && (ev.by === 'person' || ev.by === 'coordinator' || !!ev.handover) && !ev.explain && !ev.asks && ev.mode !== 'wait' && !isVoiceEmpty(ev);
+
+/** Whether an event (or its item) is a running subagent that stays visible when its turn folds. */
+export function isRunningSubagent(ev: ItemEvent, item?: ChatItem | null): boolean {
+  if (item?.type === 'subagent') return item.status === 'running';
+  return ev.kind === 'tool' && isObj(ev.sub) && ev.sub.status === 'running';
+}
+
+/** Deduplicated edited file path(s) of a single event (from its typed `file_change` item or legacy edit fields). */
+export function editedFilesOf(ev: ItemEvent, item?: ChatItem | null): string[] {
+  if (item?.type === 'file_change' && item.path) return [item.path];
+  if (ev.kind === 'fold' && Array.isArray(ev.files)) return ev.files.filter((f): f is string => typeof f === 'string' && f.length > 0);
+  if (ev.kind === 'tool' && (ev.act === 'edit' || ev.name === 'Edit' || ev.name === 'Write' || ev.name === 'NotebookEdit')) {
+    const f = str(ev.file);
+    if (f) return [f];
+    const parsed = parseInput(ev.input);
+    if (Array.isArray(parsed)) return parsed.map((c) => (isObj(c) ? str(c.path) : undefined)).filter((x): x is string => !!x);
+    if (isObj(parsed)) {
+      const p = str(parsed.file_path) ?? str(parsed.path) ?? str(parsed.notebook_path) ?? str(parsed.target_file) ?? str(parsed.TargetFile);
+      if (p) return [p];
+    }
+  }
+  return [];
+}
+
+/** Refine `requestStatus` on every `Request` item using the full event list and task state (matching web/dock.ts). */
+function applyRequestStatus(list: ItemEvent[], items: (ChatItem | null)[], archived: boolean) {
+  let lastClose = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (closesCard(list[i])) {
+      lastClose = i;
+      break;
+    }
+  }
+  let newestOpenAsk = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const ev = list[i];
+    if (ev.hidden || ev.kind !== 'ask' || ev.proposal) continue;
+    if (!ev.answered && !ev.closed && !ev.deciding && i >= lastClose && !archived) {
+      newestOpenAsk = i;
+      break;
+    }
+  }
+  let openDone = -1;
+  if (!archived) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const ev = list[i];
+      if (ev.hidden) continue;
+      if (movesOn(ev)) break;
+      if (ev.kind === 'done') {
+        const chosen = num(ev.chosen) !== undefined || (Array.isArray(ev.chosenMany) && ev.chosenMany.length > 0) || !!str(ev.newTaskId) || (Array.isArray(ev.newTaskIds) && ev.newTaskIds.length > 0);
+        if (!chosen) openDone = i;
+        break;
+      }
+    }
+  }
+  for (let i = 0; i < list.length; i++) {
+    const it = items[i];
+    if (!it || it.type !== 'request') continue;
+    const ev = list[i];
+    let rs: RequestStatus = it.requestStatus;
+    if (it.requestKind === 'ask') {
+      if (str(ev.closed)) rs = 'closed';
+      else if (ev.answered === true) rs = 'answered';
+      else if (!ev.proposal && i < lastClose) rs = 'answered';
+      else if (archived || (!ev.proposal && newestOpenAsk >= 0 && i !== newestOpenAsk)) rs = 'closed';
+      else rs = 'pending';
+    } else if (it.requestKind === 'done') {
+      if (it.requestStatus === 'answered') rs = 'answered';
+      else rs = i === openDone ? 'pending' : 'closed';
+    } else if (it.requestKind === 'stack') {
+      if (str(ev.closed)) rs = 'closed';
+      else if (it.requestStatus === 'answered') rs = 'answered';
+      else rs = archived ? 'closed' : 'pending';
+    }
+    if (rs !== it.requestStatus) {
+      const status: ItemStatus = rs === 'closed' ? 'cancelled' : it.requestKind === 'ask' && rs === 'pending' ? 'pending' : 'completed';
+      items[i] = { ...it, requestStatus: rs, status };
+    }
+  }
+}
+
+/** Build FoldRow[] for visible chat events (mirroring toItems's skips). */
+function foldRowsOf(list: ItemEvent[], items: (ChatItem | null)[]): { visibleIdx: number[]; rows: FoldRow[] } {
+  const visibleIdx: number[] = [];
+  const rows: FoldRow[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const ev = list[i];
+    if (ev.hidden) continue;
+    if (ev.kind === 'user' && ev.by === 'orchestrator') continue;
+    if (ev.kind === 'tool' && ev.quiet) continue;
+    const it = items[i];
+    const kind = str(ev.kind) ?? '';
+    const activity = kind === 'activity';
+    const tone = it?.type === 'notice' ? it.tone : str(ev.tone);
+    const running = isRunningSubagent(ev, it);
+    const files = editedFilesOf(ev, it);
+    visibleIdx.push(i);
+    rows.push({
+      id: str(ev.id) ?? String(i),
+      kind,
+      at: num(ev.at),
+      by: kind === 'command' ? 'you' : str(ev.by),
+      act: activity ? str(ev.act) : undefined,
+      ...((activity && ev.act === 'stop') || kind === 'assistant' || kind === 'status' ? { text: str(ev.text) } : {}),
+      queued: ev.queued === true,
+      cardQ: !!ev.cardQ,
+      ...(tone ? { tone } : {}),
+      ...(running ? { running: true } : {}),
+      ...(files.length ? { files } : {}),
+    });
+  }
+  return { visibleIdx, rows };
+}
+
+/** Stamp `keep` on items of finished turns using the canonical fold rule (shared/feed/turnfold.ts). */
+function applyKeep(list: ItemEvent[], items: (ChatItem | null)[], o: WithItemsOptions) {
+  const live = o.live ?? (o.liveSince !== undefined && o.liveSince !== Infinity);
+  const liveSince = o.liveSince !== undefined && Number.isFinite(o.liveSince) ? o.liveSince : null;
+  const { visibleIdx, rows } = foldRowsOf(list, items);
+  if (!rows.length) return;
+  const out = foldTurns(rows, { mode: 'fold', live, liveSince });
+  // Determine which row indices belong to a running turn so we leave their `keep` unset (except running subagents).
+  const runningIdx = new Set<number>();
+  if (live) {
+    const startsTurn = (r: FoldRow) => r.kind === 'user' && r.by !== 'orchestrator' && !r.queued && !r.cardQ;
+    const turns: [number, number][] = [];
+    let from = 0;
+    rows.forEach((r, i) => {
+      if (startsTurn(r)) {
+        if (i > from) turns.push([from, i]);
+        from = i;
+      }
+    });
+    if (from < rows.length) turns.push([from, rows.length]);
+    turns.forEach(([a, b], t) => {
+      const isRun = t === turns.length - 1 || (liveSince != null && rows.slice(a, b).some((r) => (r.end ?? r.at ?? 0) >= liveSince));
+      if (isRun) for (let i = a; i < b; i++) runningIdx.add(i);
+    });
+  }
+  for (const x of out) {
+    if (x.type === 'row') {
+      if (runningIdx.has(x.i)) continue;
+      const orig = visibleIdx[x.i];
+      const it = items[orig];
+      if (it) items[orig] = { ...it, keep: true };
+    } else {
+      for (const i of x.rows) {
+        const orig = visibleIdx[i];
+        const it = items[orig];
+        if (it) items[orig] = { ...it, keep: it.type === 'subagent' && it.status === 'running' };
+      }
+    }
+  }
+}
+
+/** The items of a list of events, each next to its event (an event without one gets none), with accurate
+ *  `requestStatus` on cards and server-computed `keep` on finished turns. */
+export function withItems<E extends object>(list: E[], o: WithItemsOptions = {}): (E & { item?: ChatItem })[] {
+  const evs = list as ItemEvent[];
+  const items = evs.map((ev) => toItem(ev, o));
+  applyRequestStatus(evs, items, o.archived === true);
+  applyKeep(evs, items, o);
+  return list.map((ev, i) => (items[i] ? { ...ev, item: items[i]! } : ev));
+}
+
+/** A server-folded turn stub sent when a client opts in with `?folded=1`. */
+export type FoldStubEvent = {
+  id: string;
+  at: number;
+  kind: 'fold';
+  foldId: string;
+  ms: number | null;
+  stopped: boolean;
+  count: number;
+  from: string;
+  to: string;
+  files?: string[];
+};
+
+/** Replace each folded finished turn's held rows with a `FoldStubEvent` (for `GET /api/tasks/:id/events?folded=1`). */
+export function foldEventsForWire<E extends object>(list: (E & { item?: ChatItem })[], o: WithItemsOptions = {}): (E & { item?: ChatItem } | FoldStubEvent)[] {
+  const live = o.live ?? (o.liveSince !== undefined && o.liveSince !== Infinity);
+  const liveSince = o.liveSince !== undefined && Number.isFinite(o.liveSince) ? o.liveSince : null;
+  const evs = list as ItemEvent[];
+  const items = list.map((e) => e.item ?? null);
+  const { visibleIdx, rows } = foldRowsOf(evs, items);
+  const out = foldTurns(rows, { mode: 'fold', live, liveSince });
+  const result: (E & { item?: ChatItem } | FoldStubEvent)[] = [];
+  for (const x of out) {
+    if (x.type === 'row') {
+      result.push(list[visibleIdx[x.i]]);
+    } else {
+      const firstEv = evs[visibleIdx[x.rows[0]]];
+      const lastEv = evs[visibleIdx[x.rows[x.rows.length - 1]]];
+      const files = new Set<string>();
+      for (const i of x.rows) for (const f of rows[i].files ?? []) if (f) files.add(f);
+      const firstId = str(firstEv.id) ?? String(x.rows[0]);
+      result.push({
+        id: x.id,
+        at: num(firstEv.at) ?? 0,
+        kind: 'fold',
+        foldId: firstId,
+        ms: x.ms,
+        stopped: x.stopped,
+        count: x.rows.length,
+        from: firstId,
+        to: str(lastEv.id) ?? firstId,
+        ...(files.size ? { files: [...files] } : {}),
+      });
+    }
+  }
+  return result;
+}
+
+/** Return the held events of one folded turn (for `GET /api/tasks/:id/events?fold=<id>`). */
+export function foldSliceForWire<E extends object>(list: (E & { item?: ChatItem })[], foldId: string, o: WithItemsOptions = {}): (E & { item?: ChatItem })[] {
+  const live = o.live ?? (o.liveSince !== undefined && o.liveSince !== Infinity);
+  const liveSince = o.liveSince !== undefined && Number.isFinite(o.liveSince) ? o.liveSince : null;
+  const evs = list as ItemEvent[];
+  const items = list.map((e) => e.item ?? null);
+  const { visibleIdx, rows } = foldRowsOf(evs, items);
+  const out = foldTurns(rows, { mode: 'fold', live, liveSince });
+  for (const x of out) {
+    if (x.type !== 'fold') continue;
+    const firstId = str(evs[visibleIdx[x.rows[0]]].id) ?? '';
+    if (x.id === foldId || firstId === foldId) return x.rows.map((i) => list[visibleIdx[i]]);
+  }
+  return [];
 }
 
 /** When a task's running turn started, for toItem: Infinity when none runs (every open step was interrupted). */
@@ -366,4 +602,16 @@ export function liveSinceOf(task: { busy?: boolean; status?: string; turnStarted
   if (!task) return undefined;
   if (!(task.busy || task.status === 'working')) return Infinity;
   return typeof task.turnStartedAt === 'number' ? task.turnStartedAt : undefined;
+}
+
+/** WithItemsOptions derived from a task. */
+export function itemOptsOf(task: { busy?: boolean; status?: string; turnStartedAt?: number | null } | null | undefined, extra: Partial<WithItemsOptions> = {}): WithItemsOptions {
+  if (!task) return extra;
+  const live = !!(task.busy || task.status === 'working');
+  return {
+    live,
+    liveSince: live && typeof task.turnStartedAt === 'number' ? task.turnStartedAt : undefined,
+    archived: task.status === 'archived',
+    ...extra,
+  };
 }
