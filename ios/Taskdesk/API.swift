@@ -569,6 +569,14 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var sub: StepSub?
     /// The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat.
     var quiet: Bool?
+    /// A server-folded finished turn placeholder (GET /api/tasks/:id/events?folded=1): loads on demand via `?fold=<foldId>`.
+    var foldId: String?
+    var ms: Double?
+    var stopped: Bool?
+    var count: Int?
+    var from: String?
+    var to: String?
+    var files: [String]?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
     /// A part of a note (web/noteitem.ts NotePart): its key, vars and subs.
     struct NotePart: Codable, Equatable { var key: String; var vars: [String: String]? = nil; var subs: [String: NotePart]? = nil }
@@ -1438,13 +1446,20 @@ struct API {
         if let before, let q = before.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { path += "?before=\(q)" }
         return try JSONDecoder().decode(ArchivePage.self, from: await send(path, timeout: 15))
     }
-    func events(_ id: String) async throws -> [ChatEvent] { try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events")) }
+    func events(_ id: String, folded: Bool = false) async throws -> [ChatEvent] {
+        try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events\(folded ? "?folded=1" : "")"))
+    }
     /// The chat's poll: `etag` is the chat the view has; nil `events` means it did not change (a 304 without a body, the
     /// usual answer while nothing happens), so the phone neither downloads nor decodes the whole chat every 2.5 s.
-    func events(_ id: String, etag: String?) async throws -> (events: [ChatEvent]?, etag: String?) {
-        let r = try await exchange("/api/tasks/\(id)/events", ifNoneMatch: etag)
+    func events(_ id: String, etag: String?, folded: Bool = false) async throws -> (events: [ChatEvent]?, etag: String?) {
+        let r = try await exchange("/api/tasks/\(id)/events\(folded ? "?folded=1" : "")", ifNoneMatch: etag)
         if r.notModified { return (nil, r.etag ?? etag) }
         return (try Perf.interval("chat decode") { try JSONDecoder().decode([ChatEvent].self, from: r.data) }, r.etag)
+    }
+    /// The hidden events of one server-folded finished turn (loaded on demand when the user expands the fold).
+    func foldEvents(_ id: String, fold: String) async throws -> [ChatEvent] {
+        let q = fold.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? fold
+        return try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events?fold=\(q)"))
     }
     /// The person's projects and which chat is in which (Projects.swift). Older servers answer 404: then nil.
     func projects() async throws -> ProjectsInfo? {

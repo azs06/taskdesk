@@ -74,8 +74,8 @@ import { DROP_QUOTE, QUOTE_MSG, QUOTE_SELECTION, excerptOf, excerptOfEvent, sour
 /** Tooltip for an owner-only button: its own text, or (a teammate's task) who may use it. */
 const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, action) ? tip : onlyText(task, action));
 
-import { foldItems, toItems, type ChatItem, type Ev, type Item } from "./chatitems.ts";
-import { foldLabel, type ChatSteps } from "./turnfold.ts";
+import { foldItems, toItems, turnFilesOf, type ChatItem, type Ev, type Item } from "./chatitems.ts";
+import { filesChangedLabel, foldLabel, type ChatSteps } from "./turnfold.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
 import type { Action as NoticeAction } from "../shared/contracts/chatitem.gen.ts";
 import { noteText, partText, type NoteIcon } from "./noteitem.ts";
@@ -1082,19 +1082,34 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
 }
 
 /** A finished turn as one line, "Worked for 2m 3s" (web/turnfold.ts): its steps and the texts before its answer,
- *  shown again on a click. */
-function TurnFold({ turn, children }: { turn: Extract<ChatItem, { type: "turn" }>; children: (items: Item[]) => ReactNode }) {
+ *  shown again on a click. When `turn.foldId` is set (loaded via `?folded=1`), the hidden steps are fetched on demand. */
+function TurnFold({ turn, taskId, setupSession, children }: { turn: Extract<ChatItem, { type: "turn" }>; taskId: string; setupSession?: boolean; children: (items: Item[]) => ReactNode }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState<Item[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next && turn.foldId && !turn.items.length && loaded === null && !loading) {
+      setLoading(true);
+      void api.eventsFold(taskId, turn.foldId).then(
+        (evs) => { setLoaded(toItems(evs, { setupSession })); setLoading(false); },
+        () => { setLoaded([]); setLoading(false); },
+      );
+    }
+  };
+  const inner = turn.items.length ? turn.items : (loaded ?? []);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={`tgroup turn-fold ${open ? "open" : ""}`}>
+    <Collapsible open={open} onOpenChange={onOpenChange} className={`tgroup turn-fold ${open ? "open" : ""}`}>
       <CollapsibleTrigger className="tgroup-line">
         <span>{foldLabel(turn, tr)}</span>
         <span className="chev">
           <I.chevron />
         </span>
       </CollapsibleTrigger>
-      <CollapsibleContent className="tgroup-body turn-fold-body">{open && children(turn.items)}</CollapsibleContent>
+      <CollapsibleContent className="tgroup-body turn-fold-body">
+        {open && (loading ? <div className="tstep-running td-shimmer-text">{tr("Loading…")}</div> : children(inner))}
+      </CollapsibleContent>
     </Collapsible>
   );
 }
@@ -1621,6 +1636,8 @@ export function Chat(props: {
   onRemind: (until: number | null, from?: RemindFrom) => void;
   onRemindCustom: () => void;
   onShell: () => void;
+  /** Opens the Changes tab when the person clicks a turn's "N files changed" line. */
+  onOpenChanges?: () => void;
   /** The side panel offers the terminal (developer view): the ⋯ menu then leaves it out. */
   shellInPanel?: boolean;
   onTogglePanel: () => void;
@@ -1742,7 +1759,9 @@ export function Chat(props: {
   // A setup session shows every step; else the person's "Steps in the chat" (a finished turn folds, or no steps).
   const stepsMode: ChatSteps = props.setupSession ? "all" : (props.stepsMode ?? "fold");
   const liveTurn = task.busy || task.status === "working";
-  const items = useMemo(() => foldItems(toItems(events ?? [], { setupSession: props.setupSession }), { mode: stepsMode, live: liveTurn, liveSince: task.turnStartedAt }), [events, props.setupSession, stepsMode, liveTurn, task.turnStartedAt]);
+  const rawItems = useMemo(() => toItems(events ?? [], { setupSession: props.setupSession }), [events, props.setupSession]);
+  const items = useMemo(() => foldItems(rawItems, { mode: stepsMode, live: liveTurn, liveSince: task.turnStartedAt }), [rawItems, stepsMode, liveTurn, task.turnStartedAt]);
+  const turnFiles = useMemo(() => turnFilesOf(rawItems, items, { live: liveTurn, liveSince: task.turnStartedAt }), [rawItems, items, liveTurn, task.turnStartedAt]);
   // The "New" divider (web/newmark.ts): fixed at what was new when the chat opened; the time is saved on leaving.
   const [seenAtOpen] = useState(() => readSeen(task.id));
   const markKey = useMemo(() => {
@@ -2593,17 +2612,40 @@ export function Chat(props: {
     editQueued, cancelQueued, jumpToQuote, react, scrollToEvent, sendNow, startQuote, fork,
     onCommand: props.onCommand, onRetryUnsent: props.onRetryUnsent, onArchive: props.onArchive, onOpenTask: props.onOpenTask,
   };
-  const withMark = (it: ChatItem): ReactNode =>
-    !props.setupSession && itemKey(it) === markKey ? (
-      <Fragment key={`new-${itemKey(it)}`}>
-        <div className="new-mark" role="separator" aria-label={tr("New since you last looked")}>
-          <span>{tr("New")}</span>
-        </div>
+  const withMark = (it: ChatItem): ReactNode => {
+    const key = itemKey(it);
+    const files = turnFiles.get(key);
+    const filesEl = files?.length ? (
+      <button
+        type="button"
+        className="turn-files-line"
+        onClick={() => props.onOpenChanges?.()}
+        disabled={!props.onOpenChanges}
+        title={files.join("\n")}
+      >
+        <I.branch />
+        <span>{filesChangedLabel(files.length, tr)}</span>
+      </button>
+    ) : null;
+    const body = filesEl ? (
+      <Fragment key={key}>
         {renderItem(it)}
+        {filesEl}
       </Fragment>
     ) : (
       renderItem(it)
     );
+    return !props.setupSession && key === markKey ? (
+      <Fragment key={`new-${key}`}>
+        <div className="new-mark" role="separator" aria-label={tr("New since you last looked")}>
+          <span>{tr("New")}</span>
+        </div>
+        {body}
+      </Fragment>
+    ) : (
+      body
+    );
+  };
   const activeNoticeIds = useMemo(() => {
     const out = new Set<string>();
     if (task.busy || !events?.length) return out;
@@ -2620,7 +2662,7 @@ export function Chat(props: {
     else if (a.key === "move") props.onMoveTask?.();
   };
   const renderItem = (it: ChatItem): ReactNode => {
-  if (it.type === "turn") return <TurnFold key={it.id} turn={it}>{(inner) => inner.map(renderItem)}</TurnFold>;
+  if (it.type === "turn") return <TurnFold key={it.id} turn={it} taskId={task.id} setupSession={props.setupSession}>{(inner) => inner.map(renderItem)}</TurnFold>;
   if (it.type === "tools")
     return (
       <ToolGroup

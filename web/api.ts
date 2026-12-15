@@ -434,6 +434,8 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   | ({ kind: 'error'; text: string } & Partial<NoteItem>)
   /** The printed result of a slash command Taskdesk answers itself (/context, /status, /usage, /todos, /agents; server/slashout.ts). */
   | { kind: 'slash'; name: string; text: string }
+  /** A server-folded finished turn placeholder (GET /api/tasks/:id/events?folded=1): expands on demand via `?fold=<foldId>`. */
+  | { kind: 'fold'; foldId: string; ms: number | null; stopped: boolean; count: number; from: string; to: string; files?: string[] }
   /** A message between two tasks' agents. Not rendered yet: the chat skips kinds it does not know. */
 );
 
@@ -771,12 +773,17 @@ const rawApi = {
   events: (id: string) => call<unknown>('GET', `/api/tasks/${id}/events`, undefined, EVENTS_TIMEOUT_MS).then((v) => asList<ChatEvent>(v, 'chat events')),
   /** The whole chat with its version (store.ts eventsVersion), the base of a later `eventsSince`. A service from before
    *  versions sends a plain list: no version then. */
-  eventsFull: (id: string) => call<unknown>('GET', `/api/tasks/${id}/events?v=1`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
+  eventsFull: (id: string, o?: { folded?: boolean }) =>
+    call<unknown>('GET', `/api/tasks/${id}/events?v=1${o?.folded ? '&folded=1' : ''}`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
   /** Only the chat's end, for loading a chat ahead (web/chattail.ts); `older` > 0: the whole chat is longer. */
-  eventsTail: (id: string, n: number) => call<unknown>('GET', `/api/tasks/${id}/events?tail=${n}`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
+  eventsTail: (id: string, n: number, o?: { folded?: boolean }) =>
+    call<unknown>('GET', `/api/tasks/${id}/events?tail=${n}${o?.folded ? '&folded=1' : ''}`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
   /** The `n` events before `before` (an event id), the next older page of a chat loaded in part (scrolling up). */
-  eventsBefore: (id: string, before: string, n: number) =>
-    call<unknown>('GET', `/api/tasks/${id}/events?limit=${n}&before=${encodeURIComponent(before)}`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
+  eventsBefore: (id: string, before: string, n: number, o?: { folded?: boolean }) =>
+    call<unknown>('GET', `/api/tasks/${id}/events?limit=${n}&before=${encodeURIComponent(before)}${o?.folded ? '&folded=1' : ''}`, undefined, EVENTS_TIMEOUT_MS).then((v) => pageOf(v)),
+  /** The hidden events of one server-folded finished turn (loaded on demand when the user expands the fold). */
+  eventsFold: (id: string, foldId: string) =>
+    call<unknown>('GET', `/api/tasks/${id}/events?fold=${encodeURIComponent(foldId)}`, undefined, EVENTS_TIMEOUT_MS).then((v) => asList<ChatEvent>(v, 'chat events')),
   /** What changed in a chat after `version` (a reconnect): the new and changed events, the ids of the ones hidden since.
    *  `reset`: the version is not the service's (it restarted): load the chat again. A service from before deltas sends
    *  the whole chat: `whole`. */

@@ -63,7 +63,7 @@ import { priorityFor, priorityLeft } from '../../web/priority.ts';
 import { claimVoice, joinVoice, voiceOf, voiceResult, voiceTask, type VoiceRef } from '../voice.ts';
 import { claudeCodeReply } from '../movedsignin.ts';
 import { clip } from '../../web/imagerefs.ts';
-import { withItems } from '../../shared/items/chatitem.ts';
+import { foldEventsForWire, foldSliceForWire, itemOptsOf, withItems } from '../../shared/items/chatitem.ts';
 
 /** What a request to /api/tasks/<id>/<action> does, for authz.ts. */
 /** A reminder time for an activity row: "Mon 21 Nov, 09:00", in the time zone of the app that set it (`tz`), else
@@ -1068,21 +1068,44 @@ export function register(router: Router) {
         // is built.
         const q = url.searchParams;
         const since = q.get('since');
+        const opts = itemOptsOf(task);
         // Every event goes out with its typed `item` (shared/items/chatitem.ts) next to its older fields; the stored
         // events stay as they are.
         if (since) {
           const r = eventsSince(task.id, since);
-          return json(res, 200, 'events' in r ? { ...r, events: withItems(r.events) } : r);
+          return json(res, 200, 'events' in r ? { ...r, events: withItems(r.events, opts) } : r);
         }
+        const fold = q.get('fold');
+        const folded = q.get('folded') === '1';
         const limit = tailParam(q.get('limit') ?? q.get('tail'));
         const before = q.get('before') ?? undefined;
-        const tag = `ev.${eventsVersion(task.id)}.${task.owner ?? ''}.${limit ?? ''}.${before ?? ''}.${q.get('v') ?? ''}`;
+        const stateTag = `${task.busy ? 1 : 0}.${task.status}`;
+        const tag = `ev.${eventsVersion(task.id)}.${task.owner ?? ''}.${stateTag}.${limit ?? ''}.${before ?? ''}.${q.get('v') ?? ''}.${folded ? 'f' : ''}.${fold ?? ''}`;
+        if (fold) return jsonVersioned(req, res, tag, () => foldSliceForWire(withItems(getEvents(task.id), opts), fold, opts));
         if (limit) return jsonVersioned(req, res, tag, () => {
+          if (folded) {
+            const all = foldEventsForWire(withItems(getEvents(task.id), opts), opts);
+            let end = all.length;
+            if (before) {
+              end = all.findIndex((e) => e.id === before);
+              if (end < 0) return { events: [], older: 0, version: eventsVersion(task.id) };
+            }
+            const start = Math.max(0, end - limit);
+            const slice = all.slice(start, end);
+            const from = slice.length ? slice[0].id : undefined;
+            return { events: slice, older: start, version: eventsVersion(task.id), ...(from ? { from } : {}) };
+          }
           const page = eventsPage(task.id, { limit, before });
-          return { ...page, events: withItems(page.events) };
+          return { ...page, events: withItems(page.events, opts) };
         });
-        if (q.get('v')) return jsonVersioned(req, res, tag, () => ({ events: withItems(getEvents(task.id)), older: 0, version: eventsVersion(task.id) }));
-        return jsonVersioned(req, res, tag, () => withItems(getEvents(task.id)));
+        if (q.get('v')) return jsonVersioned(req, res, tag, () => {
+          const items = withItems(getEvents(task.id), opts);
+          return { events: folded ? foldEventsForWire(items, opts) : items, older: 0, version: eventsVersion(task.id) };
+        });
+        return jsonVersioned(req, res, tag, () => {
+          const items = withItems(getEvents(task.id), opts);
+          return folded ? foldEventsForWire(items, opts) : items;
+        });
       }
       // The chat as a Markdown file (web/exportmd.ts): what the chat shows, for the web, the desktop app and the phone apps alike.
       if (method === 'GET' && action === 'export.md' && parts.length === 4) {

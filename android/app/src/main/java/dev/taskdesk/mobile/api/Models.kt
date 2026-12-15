@@ -263,6 +263,14 @@ data class ChatEvent(
     val sub: dev.taskdesk.mobile.StepSub? = null,
     /** The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat. */
     val quiet: Boolean? = null,
+    /** A server-folded finished turn placeholder (GET /api/tasks/:id/events?folded=1): expands on demand via `?fold=<foldId>`. */
+    val foldId: String? = null,
+    val ms: Double? = null,
+    val stopped: Boolean? = null,
+    val count: Int? = null,
+    val from: String? = null,
+    val to: String? = null,
+    val files: List<String>? = null,
     /** command rows: where it ran ("mac": on the person's computer) and what it printed. */
     val where: String? = null,
     val output: String? = null,

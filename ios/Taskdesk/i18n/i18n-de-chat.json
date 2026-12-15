@@ -561,5 +561,7 @@
   "From {title}": "Von {title}",
   "Open task": "Aufgabe öffnen",
   "another task": "einer anderen Aufgabe",
-  "Open on desktop to view the full diff": "Auf dem Desktop öffnen, um den gesamten Diff zu sehen"
+  "Open on desktop to view the full diff": "Auf dem Desktop öffnen, um den gesamten Diff zu sehen",
+  "{n} file changed": "{n} Datei geändert",
+  "{n} files changed": "{n} Dateien geändert"
 }

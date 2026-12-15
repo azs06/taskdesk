@@ -118,6 +118,8 @@ struct TaskChat: View {
     /// Bumped by the line above the reply box: the chat scrolls to the card's top.
     @State private var cardJump = 0
     @State private var showRemindPicker = false
+    /// Files changed in a turn, shown in a sheet when the person taps "N files changed".
+    @State private var turnChangesSheet: [String]? = nil
     /// H on a keyboard: Later's times as a dialog.
     @State private var laterByKey = false
     /// The ⋯ menu's Model… (ModelPicker) and Rename (an alert with the title), as Android's chat menu.
@@ -347,7 +349,7 @@ struct TaskChat: View {
     private func rowIndex(_ id: String) -> Int? {
         rows.firstIndex { r in
             if r.id == id { return true }
-            guard case let .turn(tid, inner, _, _) = r, inner.contains(where: { $0.id == id }) else { return false }
+            guard case let .turn(tid, inner, _, _, _) = r, inner.contains(where: { $0.id == id }) else { return false }
             unfolded.insert(tid)
             return true
         }
@@ -387,13 +389,32 @@ struct TaskChat: View {
                     let last = allRows.last?.id
                     ForEach(allRows.suffix(pageLength)) { r in
                         switch r {
-                        case let .turn(id, inner, ms, stopped):
-                            TurnFoldLine(label: TurnFold.label(ms: ms, stopped: stopped) { tr($0, $1) }, open: unfolded.contains(id)) {
-                                if unfolded.contains(id) { _ = unfolded.remove(id) } else { _ = unfolded.insert(id) }
+                        case let .turn(id, inner, ms, stopped, foldId):
+                            let shownInner = inner.isEmpty ? (foldId.flatMap { model.loadedFolds[$0] } ?? []) : inner
+                            let isLoading = foldId.map { model.loadingFolds.contains($0) } ?? false
+                            TurnFoldLine(label: TurnFold.label(ms: ms, stopped: stopped) { tr($0, $1) }, open: unfolded.contains(id), loading: isLoading) {
+                                if unfolded.contains(id) {
+                                    _ = unfolded.remove(id)
+                                } else {
+                                    _ = unfolded.insert(id)
+                                    if inner.isEmpty, let fid = foldId {
+                                        Task { await model.loadFold(fid) }
+                                    }
+                                }
                             } content: {
-                                ForEach(inner) { chatRow($0, last: last) }
+                                ForEach(shownInner) { chatRow($0, last: last) }
                             }
                         default: chatRow(r, last: last)
+                        }
+                        if let changed = model.d.turnFiles[r.id], !changed.isEmpty {
+                            Button { turnChangesSheet = changed } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "doc.badge.ellipsis").font(.system(size: 12))
+                                    Text(TurnFold.filesChangedLabel(changed.count) { tr($0, $1) }).font(.callout)
+                                }
+                                .foregroundStyle(Palette.inkFaint)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     // The agent's text while it writes (the push stream's `delta`): where its message will be. Only the
@@ -678,6 +699,25 @@ struct TaskChat: View {
         .sheet(isPresented: $showRemindPicker) {
             RemindPicker { date in setReminder(date.timeIntervalSince1970 * 1000) }
                 .presentationDetents([.large])
+        }
+        // "N files changed": sheet listing the files edited in that turn.
+        .sheet(isPresented: Binding(get: { turnChangesSheet != nil }, set: { if !$0 { turnChangesSheet = nil } })) {
+            let changed = turnChangesSheet ?? []
+            NavigationStack {
+                List(changed, id: \.self) { path in
+                    Text(path)
+                        .font(.system(.callout, design: .monospaced))
+                        .foregroundStyle(Palette.ink)
+                }
+                .navigationTitle(TurnFold.filesChangedLabel(changed.count) { tr($0, $1) })
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(tr("Done")) { turnChangesSheet = nil }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
         }
         // A card that asks for a written answer: the reply box is its field (its placeholder says so). No keyboard by
         // itself: on a phone it would cover the dock and the options.
@@ -2009,12 +2049,12 @@ enum ChatRow: Identifiable, Equatable {
     case event(ChatEvent)
     case tools([ChatEvent])
     /// A finished turn folded into one line "Worked for 2m 3s" (TurnFold.swift, the person's "Steps in the chat").
-    indirect case turn(id: String, rows: [ChatRow], ms: Double?, stopped: Bool)
+    indirect case turn(id: String, rows: [ChatRow], ms: Double?, stopped: Bool, foldId: String? = nil)
     var id: String {
         switch self {
         case let .event(e): return e.id
         case let .tools(list): return "tools-" + (list.first?.id ?? "")
-        case let .turn(id, _, _, _): return id
+        case let .turn(id, _, _, _, _): return id
         }
     }
 }
