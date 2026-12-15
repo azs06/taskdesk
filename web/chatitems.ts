@@ -54,7 +54,7 @@ export function foldRowOf(it: Item): FoldRow {
   }
   const e = it.ev as ChatEvent & { by?: string; act?: string; text?: string; queued?: boolean; cardQ?: unknown };
   const activity = e.kind === 'activity';
-  return { id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : undefined, ...((activity && e.act === 'stop') || e.kind === 'assistant' ? { text: e.text } : {}), queued: !!e.queued, cardQ: !!e.cardQ };
+  return { id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : undefined, ...((activity && e.act === 'stop') || e.kind === 'assistant' || e.kind === 'status' ? { text: e.text } : {}), queued: !!e.queued, cardQ: !!e.cardQ };
 }
 
 /** The chat's items in the person's "Steps in the chat" mode: finished turns folded, or steps left out. */

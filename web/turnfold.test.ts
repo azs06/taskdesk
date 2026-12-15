@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, substantive, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
+import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, statusWarns, substantive, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
 import { foldItems, toItems } from './chatitems.ts';
 import { rowOf, firstId } from './chatwindow.ts';
 import { newMarkIndex } from './newmark.ts';
@@ -25,6 +25,13 @@ test('turnfold.cases.json substantive: which agent texts stay visible on the way
   for (const c of list) assert.equal(substantive(c.text), c.want, c.name);
   assert.equal(substantive(undefined), false);
   assert.equal(substantive(null), false);
+});
+
+test('turnfold.cases.json statusWarns: which status lines warn', () => {
+  const { statusWarns: list } = JSON.parse(readFileSync(new URL('./turnfold.cases.json', import.meta.url), 'utf8')) as { statusWarns: { name: string; text: string; want: boolean }[] };
+  assert.ok(list.length >= 8);
+  for (const c of list) assert.equal(statusWarns(c.text), c.want, c.name);
+  assert.equal(statusWarns(undefined), false);
 });
 
 test('fuzz: substantive texts never fold away, narration on the way always folds, nothing else changes', () => {

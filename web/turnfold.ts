@@ -4,7 +4,7 @@
 //
 // A turn starts at a message of the person (or Taskdesk, a coordinator, another task): every row up to the next one
 // belongs to it. A queued message (sent while the agent works, not read yet) and a question on a card start none.
-// What folds: tool calls and commands, orchestrator notes, status lines, the "Stopped" row and the agent's short
+// What folds: tool calls and commands, orchestrator notes, status lines (not a warning or error: `statusWarns`), the "Stopped" row and the agent's short
 // texts on the way ("Checking the tests."). Texts that stay: the final answer (the turn's last agent text, unless the
 // person stopped the agent after it), the last agent text before each card (what the agent wrote for the person next
 // to it: the prompt tells it to put there only what the card does not hold, so folding it hid answers the person asked
@@ -68,6 +68,20 @@ export function substantive(text: string | undefined | null): boolean {
   return t.split(PARAGRAPH_BREAK).filter((p) => p.trim()).length >= 3;
 }
 
+const STATUS_RETRY = /\btrying again\b/i;
+const STATUS_WARN = /\b(?:error|failed|fails|could not|couldn't|cannot|can't|did not|didn't|refused|denied|not connected|offline|limit|send it|switch the account|sign in|log in|stop it|move it)\b/i;
+
+/**
+ * A status line (Taskdesk's own text, always English) with a warning or an error the person may have to act on:
+ * something failed or was refused, or it asks them to do something ("Send it again", "Switch the account"). It never
+ * folds and Hide steps shows it. A retry Taskdesk makes by itself ("Trying again in 30 s") is no warning: it heals
+ * on its own. Plain notes ("Restored the code …", "Private session: …") fold as before.
+ */
+export function statusWarns(text: string | undefined | null): boolean {
+  const t = text ?? '';
+  return !STATUS_RETRY.test(t) && STATUS_WARN.test(t);
+}
+
 const STEP_KINDS = new Set(['tool', 'command', 'tools', 'orchestrator']);
 const CARD_KINDS = new Set(['ask', 'done', 'stack']);
 /** A row that is a step: hidden by Hide steps, folded by Fold. */
@@ -79,7 +93,7 @@ const startsTurn = (r: FoldRow) => r.kind === 'user' && r.by !== 'orchestrator' 
 const isSentNow = (r: FoldRow) => r.kind === 'activity' && r.act === 'stop' && (r.text ?? '').startsWith('Sent now');
 /** The person (or another task's agent) stopped the turn. */
 const isStop = (r: FoldRow) => r.kind === 'activity' && r.act === 'stop' && !isSentNow(r);
-const folds = (r: FoldRow) => isStep(r) || r.kind === 'status' || isStop(r) || isSentNow(r);
+const folds = (r: FoldRow) => isStep(r) || (r.kind === 'status' && !statusWarns(r.text)) || isStop(r) || isSentNow(r);
 const lastAt = (r: FoldRow) => r.end ?? r.at ?? 0;
 /** A row of the agent's work, for the turn's time: not the person's own commands, not Taskdesk's status lines (a
  *  usage limit, a folder choice) or activity rows (a reminder, a rename, a reply hours later), not messages. A Stop

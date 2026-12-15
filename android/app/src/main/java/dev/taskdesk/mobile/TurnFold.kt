@@ -78,7 +78,12 @@ object TurnFold {
     private fun isSentNow(r: Row) = r.kind == "activity" && r.act == "stop" && (r.text ?: "").startsWith("Sent now")
     /** The person (or another task's agent) stopped the turn. */
     private fun isStop(r: Row) = r.kind == "activity" && r.act == "stop" && !isSentNow(r)
-    private fun folds(r: Row) = isStep(r) || r.kind == "status" || isStop(r) || isSentNow(r)
+    private fun folds(r: Row) = isStep(r) || (r.kind == "status" && !statusWarns(r.text)) || isStop(r) || isSentNow(r)
+    private val STATUS_RETRY = Regex("""\btrying again\b""", RegexOption.IGNORE_CASE)
+    private val STATUS_WARN = Regex("""\b(?:error|failed|fails|could not|couldn't|cannot|can't|did not|didn't|refused|denied|not connected|offline|limit|send it|switch the account|sign in|log in|stop it|move it)\b""", RegexOption.IGNORE_CASE)
+    /** A status line with a warning or an error the person may have to act on (web turnfold.ts `statusWarns`): it never
+     *  folds and Hide steps shows it. A retry Taskdesk makes by itself ("Trying again in 30 s") is no warning. */
+    fun statusWarns(text: String?): Boolean { val t = text ?: ""; return !STATUS_RETRY.containsMatchIn(t) && STATUS_WARN.containsMatchIn(t) }
     private fun lastAt(r: Row) = r.end ?: r.at ?: 0.0
     /** A row of the agent's work, for the turn's time (web turnfold.ts `works`). */
     private fun works(r: Row) = r.kind != "user" && r.kind != "status" && r.kind != "command" && !(r.kind == "activity" && !isStop(r)) && !(r.kind == "tools" && r.by == "you")
@@ -193,7 +198,7 @@ object TurnFold {
                 else Row(e.id, "tools", calls.first().at, calls.last().at)
             } else {
                 val activity = e.kind == "activity"
-                Row(e.id, e.kind, e.at, null, e.by, if (activity) e.act else null, if ((activity && e.act == "stop") || e.kind == "assistant") e.text else null, e.queued == true, e.cardQ != null)
+                Row(e.id, e.kind, e.at, null, e.by, if (activity) e.act else null, if ((activity && e.act == "stop") || e.kind == "assistant" || e.kind == "status") e.text else null, e.queued == true, e.cardQ != null)
             }
         }
         return fold(read, mode, live, liveSince).map {

@@ -1,5 +1,5 @@
 {
- "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests.",
+ "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests. `statusWarns`: status texts and whether they warn (never fold, shown in Hide steps).",
  "cases": [
   {
    "name": "a finished turn: steps and the text before them fold, the final answer stays",
@@ -2252,6 +2252,159 @@
     "a2",
     "a3"
    ]
+  },
+  {
+   "name": "a status warning on the way never folds; a retry Taskdesk makes by itself and a plain note fold",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Checking."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "s1",
+     "kind": "status",
+     "at": 1700000009500,
+     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3)."
+    },
+    {
+     "id": "s2",
+     "kind": "status",
+     "at": 1700000009600,
+     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays."
+    },
+    {
+     "id": "s3",
+     "kind": "status",
+     "at": 1700000009700,
+     "text": "The agent did not get your last message (the session ended). Send it again."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000010000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 21s: a1 t1 s1 s2 t2]",
+    "s3",
+    "a2"
+   ]
+  },
+  {
+   "name": "Hide steps shows a status warning, not the retry or the plain note",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Checking."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "s1",
+     "kind": "status",
+     "at": 1700000009500,
+     "text": "Claude: The usage limit is near. Trying again in 30 s (1/3)."
+    },
+    {
+     "id": "s2",
+     "kind": "status",
+     "at": 1700000009600,
+     "text": "Restored the code to before “Fix it”: 2 files. The conversation stays."
+    },
+    {
+     "id": "s3",
+     "kind": "status",
+     "at": 1700000009700,
+     "text": "The agent did not get your last message (the session ended). Send it again."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000010000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "s3",
+    "a2"
+   ]
+  },
+  {
+   "name": "a status line without its text folds as before",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000005000
+    },
+    {
+     "id": "s1",
+     "kind": "status",
+     "at": 1700000006000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000007000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 7s: t1 s1]",
+    "a1"
+   ]
   }
  ],
  "substantive": [
@@ -2383,6 +2536,58 @@
   {
    "name": "a German list",
    "text": "Empfehlung:\n\n1. Variante B nehmen.\n2. Danach die alte Seite löschen.",
+   "want": true
+  }
+ ],
+ "statusWarns": [
+  {
+   "name": "a lost message: send it again",
+   "text": "The agent did not get your last message (the session ended). Send it again.",
+   "want": true
+  },
+  {
+   "name": "a retry Taskdesk makes by itself",
+   "text": "Claude: The usage limit is near. Trying again in 30 s (1/3).",
+   "want": false
+  },
+  {
+   "name": "a plain note",
+   "text": "Restored the code to before “Fix it”: 2 files. The conversation stays.",
+   "want": false
+  },
+  {
+   "name": "a usage limit",
+   "text": "You've hit your limit · resets 5pm. Switch the account or provider (⇧A) to go on.",
+   "want": true
+  },
+  {
+   "name": "a refused tool",
+   "text": "Refused Bash: the command writes outside the folder.",
+   "want": true
+  },
+  {
+   "name": "computer not connected",
+   "text": "Your computer is still not connected. This task goes on by itself when it connects, or move it: ⌘K → Run this task on….",
+   "want": true
+  },
+  {
+   "name": "a private session note",
+   "text": "Private session: without the server's connectors (Linear, Slack)",
+   "want": false
+  },
+  {
+   "name": "a crash retry",
+   "text": "Codex stopped shortly after Taskdesk started. Trying again.",
+   "want": false
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "want": false
+  },
+  {
+   "name": "a failure",
+   "text": "The session failed: exit code 1",
    "want": true
   }
  ]

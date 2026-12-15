@@ -57,6 +57,19 @@ class TurnFoldTest {
         assertEquals(false, TurnFold.substantive(null))
     }
 
+    /** Which status lines warn (TurnFold.statusWarns), the same list as the web and iOS. */
+    @Test
+    fun statusWarns() {
+        val text = javaClass.classLoader!!.getResource("turnfold.cases.json")!!.readText()
+        val list = Json.parseToJsonElement(text).jsonObject["statusWarns"]!!.jsonArray
+        assertTrue(list.size >= 8)
+        for (c in list) {
+            val o = c.jsonObject
+            assertEquals(o["name"]!!.jsonPrimitive.content, o["want"]!!.jsonPrimitive.booleanOrNull, TurnFold.statusWarns(o["text"]!!.jsonPrimitive.content))
+        }
+        assertEquals(false, TurnFold.statusWarns(null))
+    }
+
     @Test
     fun modeTimeAndGerman() {
         assertEquals(TurnFold.Mode.FOLD, TurnFold.mode(null, null))

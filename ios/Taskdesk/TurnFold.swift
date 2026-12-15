@@ -77,7 +77,16 @@ enum TurnFold {
     private static func isSentNow(_ r: Row) -> Bool { r.kind == "activity" && r.act == "stop" && (r.text ?? "").hasPrefix("Sent now") }
     /// The person (or another task's agent) stopped the turn.
     private static func isStop(_ r: Row) -> Bool { r.kind == "activity" && r.act == "stop" && !isSentNow(r) }
-    private static func folds(_ r: Row) -> Bool { isStep(r) || r.kind == "status" || isStop(r) || isSentNow(r) }
+    private static func folds(_ r: Row) -> Bool { isStep(r) || (r.kind == "status" && !statusWarns(r.text)) || isStop(r) || isSentNow(r) }
+    private static let statusRetry = try! NSRegularExpression(pattern: #"\btrying again\b"#, options: [.caseInsensitive])
+    private static let statusWarn = try! NSRegularExpression(pattern: #"\b(?:error|failed|fails|could not|couldn't|cannot|can't|did not|didn't|refused|denied|not connected|offline|limit|send it|switch the account|sign in|log in|stop it|move it)\b"#, options: [.caseInsensitive])
+    /// A status line with a warning or an error the person may have to act on (web turnfold.ts `statusWarns`): it never
+    /// folds and Hide steps shows it. A retry Taskdesk makes by itself ("Trying again in 30 s") is no warning.
+    static func statusWarns(_ text: String?) -> Bool {
+        let t = text ?? ""
+        let all = NSRange(t.startIndex..., in: t)
+        return statusRetry.firstMatch(in: t, range: all) == nil && statusWarn.firstMatch(in: t, range: all) != nil
+    }
     private static func lastAt(_ r: Row) -> Double { r.end ?? r.at ?? 0 }
     /// A row of the agent's work, for the turn's time (web turnfold.ts `works`).
     private static func works(_ r: Row) -> Bool {
@@ -181,7 +190,7 @@ enum TurnFold {
         switch r {
         case let .event(e):
             let activity = e.kind == "activity"
-            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : nil, text: (activity && e.act == "stop") || e.kind == "assistant" ? e.text : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
+            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : nil, text: (activity && e.act == "stop") || e.kind == "assistant" || e.kind == "status" ? e.text : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
         case let .tools(list):
             // The agent's calls give the group's time; a group of only commands the person ran is theirs.
             let calls = list.filter { $0.kind == "tool" }

@@ -13,7 +13,7 @@ final class TurnFoldTests: XCTestCase {
         var want: [String]
     }
     private struct Text: Decodable { var name: String; var text: String; var want: Bool }
-    private struct Cases: Decodable { var cases: [Case]; var substantive: [Text] }
+    private struct Cases: Decodable { var cases: [Case]; var substantive: [Text]; var statusWarns: [Text] }
     private let en: (String, [String: String]) -> String = { k, v in v.reduce(k) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) } }
 
     func testCases() throws {
@@ -38,6 +38,15 @@ final class TurnFoldTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(list.count, 20)
         for c in list { XCTAssertEqual(TurnFold.substantive(c.text), c.want, c.name) }
         XCTAssertFalse(TurnFold.substantive(nil))
+    }
+
+    /// Which status lines warn (TurnFold.statusWarns), the same list as the web and Android.
+    func testStatusWarns() throws {
+        let url = try XCTUnwrap(Bundle(for: TurnFoldTests.self).url(forResource: "turnfold.cases", withExtension: "json"))
+        let list = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url)).statusWarns
+        XCTAssertGreaterThanOrEqual(list.count, 8)
+        for c in list { XCTAssertEqual(TurnFold.statusWarns(c.text), c.want, c.name) }
+        XCTAssertFalse(TurnFold.statusWarns(nil))
     }
 
     func testModeAndTime() {
