@@ -12,7 +12,8 @@ final class TurnFoldTests: XCTestCase {
         var rows: [TurnFold.Row]
         var want: [String]
     }
-    private struct Cases: Decodable { var cases: [Case] }
+    private struct Text: Decodable { var name: String; var text: String; var want: Bool }
+    private struct Cases: Decodable { var cases: [Case]; var substantive: [Text] }
     private let en: (String, [String: String]) -> String = { k, v in v.reduce(k) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) } }
 
     func testCases() throws {
@@ -28,6 +29,15 @@ final class TurnFoldTests: XCTestCase {
             }
             XCTAssertEqual(got, c.want, c.name)
         }
+    }
+
+    /// Which agent texts stay visible on the way (TurnFold.substantive), the same list as the web and Android.
+    func testSubstantive() throws {
+        let url = try XCTUnwrap(Bundle(for: TurnFoldTests.self).url(forResource: "turnfold.cases", withExtension: "json"))
+        let list = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url)).substantive
+        XCTAssertGreaterThanOrEqual(list.count, 20)
+        for c in list { XCTAssertEqual(TurnFold.substantive(c.text), c.want, c.name) }
+        XCTAssertFalse(TurnFold.substantive(nil))
     }
 
     func testModeAndTime() {

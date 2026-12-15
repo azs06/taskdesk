@@ -1,5 +1,5 @@
 {
- "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case.",
+ "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests.",
  "cases": [
   {
    "name": "a finished turn: steps and the text before them fold, the final answer stays",
@@ -1603,6 +1603,787 @@
     "u2",
     "a2"
    ]
+  },
+  {
+   "name": "a structured answer on the way stays, the short narration folds (the answer mid-turn, then more work, then a short final text)",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000040000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000050000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000060000,
+     "end": 1700000120000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000126000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 2m 6s: a1 t1 t2]",
+    "a2",
+    "a3"
+   ]
+  },
+  {
+   "name": "Hide steps keeps the substantive text on the way too, only narration hides",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000040000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000050000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000060000,
+     "end": 1700000120000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000126000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "a2",
+    "a3"
+   ]
+  },
+  {
+   "name": "Show all steps: unchanged with substantive texts",
+   "mode": "all",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000040000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000050000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000060000,
+     "end": 1700000120000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000126000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "t1",
+    "a2",
+    "t2",
+    "a3"
+   ]
+  },
+  {
+   "name": "a running turn is unchanged: every text shows as it comes",
+   "mode": "fold",
+   "live": true,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000040000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000050000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000060000,
+     "end": 1700000120000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000126000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "t1",
+    "a2",
+    "t2",
+    "a3"
+   ]
+  },
+  {
+   "name": "German narration folds like English narration",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Ich prüfe jetzt die Tests und baue danach die App neu."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000030000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000031000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 31s: a1 t1]",
+    "a2"
+   ]
+  },
+  {
+   "name": "narration with a bare address folds (no link written for the person)",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Opening https://example.com/login to sign in."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000030000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000031000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 31s: a1 t1]",
+    "a2"
+   ]
+  },
+  {
+   "name": "a long single paragraph on the way stays",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t0",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000005000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000006000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000007000,
+     "end": 1700000030000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000031000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 31s: t0 t1]",
+    "a1",
+    "a2"
+   ]
+  },
+  {
+   "name": "a short final answer stays; a short text before it folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Found it."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Fixed."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 10s: a1 t1]",
+    "a2"
+   ]
+  },
+  {
+   "name": "several substantive texts in one turn all stay, in order, the narration between them folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000011000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t3",
+     "kind": "tools",
+     "at": 1700000022000,
+     "end": 1700000040000
+    },
+    {
+     "id": "a4",
+     "kind": "assistant",
+     "at": 1700000041000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "[Worked for 41s: t1 a2 t2 t3]",
+    "a3",
+    "a4"
+   ]
+  },
+  {
+   "name": "text then Stop: a substantive text before the Stop stays, a short one folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "s1",
+     "kind": "activity",
+     "act": "stop",
+     "at": 1700000012000,
+     "text": "You stopped the agent"
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "[Stopped after 12s: t1 a2 s1]"
+   ]
+  },
+  {
+   "name": "text then Stop in Hide steps: the substantive text and the last text before the Stop stay",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "s1",
+     "kind": "activity",
+     "act": "stop",
+     "at": 1700000012000,
+     "text": "You stopped the agent"
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "a2",
+    "s1"
+   ]
+  },
+  {
+   "name": "text before a card stays as before; a substantive text earlier in the turn stays too",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "I recommend option B.\n\n1. It keeps one server per person.\n2. It needs no new login.\n\nDetails: [the plan](https://example.com/plan)."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000010000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000011000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "Here is the card."
+    },
+    {
+     "id": "c1",
+     "kind": "ask",
+     "at": 1700000022000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "[Worked for 22s: t1 a2 t2]",
+    "a3",
+    "c1"
+   ]
+  },
+  {
+   "name": "compaction inside the turn: the compaction row and the substantive text stay, the rest folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "k1",
+     "kind": "compact",
+     "at": 1700000010000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000011000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000012000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 21s: a1 t1 t2]",
+    "k1",
+    "a2",
+    "a3"
+   ]
+  },
+  {
+   "name": "compaction inside the turn in Hide steps: no compaction line, the substantive text stays",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000,
+     "text": "Checking the tests."
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000,
+     "end": 1700000009000
+    },
+    {
+     "id": "k1",
+     "kind": "compact",
+     "at": 1700000010000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000011000,
+     "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed."
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000012000,
+     "end": 1700000020000
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000021000,
+     "text": "Done."
+    }
+   ],
+   "want": [
+    "u1",
+    "a2",
+    "a3"
+   ]
+  }
+ ],
+ "substantive": [
+  {
+   "name": "empty",
+   "text": "",
+   "want": false
+  },
+  {
+   "name": "only spaces",
+   "text": "   \n  ",
+   "want": false
+  },
+  {
+   "name": "short English narration",
+   "text": "Checking the tests.",
+   "want": false
+  },
+  {
+   "name": "short German narration",
+   "text": "Ich prüfe jetzt die Tests und baue danach die App neu.",
+   "want": false
+  },
+  {
+   "name": "narration with a bare address",
+   "text": "Opening https://example.com/login to sign in.",
+   "want": false
+  },
+  {
+   "name": "an address in code",
+   "text": "Still cut by two letters. Using `https://example.com` now.",
+   "want": false
+  },
+  {
+   "name": "one long paragraph",
+   "text": "The import works for both files: the old export has 1,204 rows and all of them came in, the new one 98 rows. Two rows had a date in the wrong format; I read them as day first, as the rest of the file does. Nothing else changed.",
+   "want": true
+  },
+  {
+   "name": "199 characters",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "want": false
+  },
+  {
+   "name": "200 characters",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "want": true
+  },
+  {
+   "name": "200 umlauts",
+   "text": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää",
+   "want": true
+  },
+  {
+   "name": "spaces around do not count",
+   "text": "  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx  ",
+   "want": false
+  },
+  {
+   "name": "one list item",
+   "text": "Plan:\n- build it",
+   "want": false
+  },
+  {
+   "name": "two list items",
+   "text": "- build it\n- test it",
+   "want": true
+  },
+  {
+   "name": "a numbered list",
+   "text": "1) build\n2) test",
+   "want": true
+  },
+  {
+   "name": "a heading",
+   "text": "## Result\nIt works.",
+   "want": true
+  },
+  {
+   "name": "a PR number is no heading",
+   "text": "#3065 merged.",
+   "want": false
+  },
+  {
+   "name": "a code block",
+   "text": "```\nnpm test\n```",
+   "want": true
+  },
+  {
+   "name": "a table",
+   "text": "| a | b |\n|---|---|\n| 1 | 2 |",
+   "want": true
+  },
+  {
+   "name": "a pipe is no table",
+   "text": "Either a | b here.",
+   "want": false
+  },
+  {
+   "name": "a quote",
+   "text": "> The page says no.",
+   "want": true
+  },
+  {
+   "name": "a link for the person",
+   "text": "See [the PR](https://example.com/pr/1).",
+   "want": true
+  },
+  {
+   "name": "a mail link",
+   "text": "Mail [us](mailto:team@example.com).",
+   "want": true
+  },
+  {
+   "name": "two short paragraphs",
+   "text": "First part.\n\nSecond part:",
+   "want": false
+  },
+  {
+   "name": "three paragraphs",
+   "text": "One.\n\nTwo.\n\nThree.",
+   "want": true
+  },
+  {
+   "name": "two short German paragraphs",
+   "text": "Die Nachricht ist raus.\n\nFür den Dienst gibt es keinen Login. Melde dich einmal an:",
+   "want": false
+  },
+  {
+   "name": "a German list",
+   "text": "Empfehlung:\n\n1. Variante B nehmen.\n2. Danach die alte Seite löschen.",
+   "want": true
   }
  ]
 }

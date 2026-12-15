@@ -4,13 +4,16 @@
 //
 // A turn starts at a message of the person (or Taskdesk, a coordinator, another task): every row up to the next one
 // belongs to it. A queued message (sent while the agent works, not read yet) and a question on a card start none.
-// What folds: tool calls and commands, orchestrator notes, status lines, the "Stopped" row and the agent's texts on the
-// way. Texts that stay: the final answer (the turn's last agent text, unless the person stopped the agent after it)
-// and the last agent text before each card (what the agent wrote for the person next to it: the prompt tells it to put
-// there only what the card does not hold, so folding it hid answers the person asked for). Cards, errors, compaction rows, the
+// What folds: tool calls and commands, orchestrator notes, status lines, the "Stopped" row and the agent's short
+// texts on the way ("Checking the tests."). Texts that stay: the final answer (the turn's last agent text, unless the
+// person stopped the agent after it), the last agent text before each card (what the agent wrote for the person next
+// to it: the prompt tells it to put there only what the card does not hold, so folding it hid answers the person asked
+// for) and every substantive text (`substantive`: a structured or long answer the agent wrote mid-turn, then went on
+// working; folding it hid real answers under "Worked for …"). Cards, errors, compaction rows, the
 // person's messages and every other row stay where they are; the fold line takes the place of the first row it holds.
 // A turn that still runs never folds.
-// Hide steps, the quietest: a finished turn shows only the person's messages, its final answer, the texts before cards and cards (errors and
+// Hide steps, the quietest: a finished turn shows only the person's messages, its final answer, the texts before cards,
+// substantive texts and cards (errors and
 // activity rows such as "You stopped the agent" stay); a running turn its texts as they come, never a step line.
 
 /** The setting's values. `fold`: Fold finished turns; `all`: Show all steps; `hide`: Hide steps. */
@@ -29,11 +32,41 @@ export function chatStepsMode(saved: unknown, developer: boolean | undefined | n
 
 /** What the fold reads of a chat row: its kind (`tools` for a group of tool calls), when it happened (for a group:
  *  the agent's first call, `end` its last; `by: "you"` when the group holds only commands the person ran from a card),
- *  for messages who sent them, and for an activity row its act and text. */
+ *  for messages who sent them, for an activity row its act and text, and for an agent text its text. */
 export type FoldRow = { id: string; kind: string; at?: number; end?: number; by?: string; act?: string; text?: string; queued?: boolean; cardQ?: boolean };
 
 /** One row of what the chat shows: a row of the input (its index) or a fold holding some of them. */
 export type FoldOut = { type: 'row'; i: number } | { type: 'fold'; id: string; rows: number[]; ms: number | null; stopped: boolean };
+
+/**
+ * Texts of this length (characters, trimmed) or longer are substantive. From real histories (30 tasks, 1,453 agent
+ * texts the old rule folded): narration is short and ends at a cliff, 165 texts between 150 and 199 characters but
+ * only 11 between 200 and 249; under 200 they announce the next step with a finding ("The rebase is clean. Pushing
+ * and rebuilding iOS."), from 200 on they report to the person (what is merged, what waits, what they must do).
+ */
+export const SUBSTANTIVE_CHARS = 200;
+const HEADING = /^[ \t]*#{1,6}[ \t]+\S/m;
+const FENCE = /^[ \t]*(```|~~~)/m;
+const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|/m;
+const QUOTE = /^[ \t]*>[ \t]*\S/m;
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+\S/gm;
+const MD_LINK = /\[[^\]\n]+\]\((?:https?:|mailto:|\/)[^)\s]*\)/;
+const PARAGRAPH_BREAK = /\n[ \t]*\n/;
+
+/**
+ * An agent text that stays visible in a finished turn although more work came after it: not short narration that
+ * only announces the next step. Markdown structure (a heading, a code block, a table, a quote, two or more list
+ * items), a link written for the person ([label](url); a bare address in narration, "Using `https://…`", is no
+ * answer), three or more paragraphs, or SUBSTANTIVE_CHARS characters. No word lists: they would know one language.
+ */
+export function substantive(text: string | undefined | null): boolean {
+  const t = (text ?? '').trim();
+  if (!t) return false;
+  if (t.length >= SUBSTANTIVE_CHARS) return true;
+  if (HEADING.test(t) || FENCE.test(t) || TABLE_RULE.test(t) || QUOTE.test(t) || MD_LINK.test(t)) return true;
+  if ((t.match(LIST_ITEM)?.length ?? 0) >= 2) return true;
+  return t.split(PARAGRAPH_BREAK).filter((p) => p.trim()).length >= 3;
+}
 
 const STEP_KINDS = new Set(['tool', 'command', 'tools', 'orchestrator']);
 const CARD_KINDS = new Set(['ask', 'done', 'stack']);
@@ -105,12 +138,14 @@ export function foldTurns(rows: FoldRow[], o: { mode: ChatSteps; live?: boolean;
     const running = o.live && (t === turns.length - 1 || (o.liveSince != null && idx.some((i) => lastAt(rows[i]) >= o.liveSince!)));
     // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
     if (running) return idx.forEach((i) => (o.mode === 'hide' && quietOut(rows[i]) ? null : one(i)));
-    // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
-    // before each card (what the agent tells the person next to the card, e.g. an overview they asked for). Hide steps
-    // keeps the last text before a Stop: it shows no fold line where the text could open again.
+    // The texts that stay: the final answer (the last agent text with no Stop after it), the last agent text before
+    // each card (what the agent tells the person next to the card, e.g. an overview they asked for) and every
+    // substantive text (an answer the agent wrote on the way). Hide steps keeps the last text before a Stop: it shows
+    // no fold line where the text could open again.
     const kept = new Set<number>();
     let last = -1;
     for (const i of idx) {
+      if (rows[i].kind === 'assistant' && substantive(rows[i].text)) kept.add(i);
       if (rows[i].kind === 'assistant') last = i;
       else if (CARD_KINDS.has(rows[i].kind)) {
         if (last >= 0) kept.add(last);
@@ -121,7 +156,7 @@ export function foldTurns(rows: FoldRow[], o: { mode: ChatSteps; live?: boolean;
     const startAt = Math.max(rows[a].at ?? 0, rows[a].kind === 'user' ? lastEnd : 0);
     for (const i of idx) if (works(rows[i])) lastEnd = Math.max(lastEnd, lastAt(rows[i]));
     const held = idx.filter((i) => folds(rows[i]) || (rows[i].kind === 'assistant' && !kept.has(i)));
-    // Hide steps, a finished turn: the person's messages, the final answer, the cards (and errors, activity rows such
+    // Hide steps, a finished turn: the person's messages, the final answer, substantive texts, the cards (and errors, activity rows such
     // as "You stopped the agent"); no steps, no texts on the way, no fold line.
     if (o.mode === 'hide') {
       const hidden = new Set(held);

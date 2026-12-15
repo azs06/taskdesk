@@ -1,9 +1,10 @@
+import Foundation
 import SwiftUI
 
 /// How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
 /// which has the rules; all three apps run web/turnfold.cases.json. A finished turn folds into one line "Worked for
-/// 2m 3s" (or "Stopped after 1m"), all steps show, or (Hide steps) only the messages, final answers, texts before cards and cards. A turn
-/// that still runs never folds.
+/// 2m 3s" (or "Stopped after 1m"), all steps show, or (Hide steps) only the messages, final answers, texts before cards,
+/// substantive texts and cards. A turn that still runs never folds.
 enum ChatSteps: String, CaseIterable, Codable {
     case fold, all, hide
 
@@ -19,7 +20,7 @@ enum ChatSteps: String, CaseIterable, Codable {
 
 enum TurnFold {
     /// What the fold reads of a chat row (web FoldRow): its kind (`tools` for a group of tool calls), when it happened
-    /// (a group: its first call, `end` its last), and for messages who sent them.
+    /// (a group: its first call, `end` its last), for messages who sent them, and for an agent text its text.
     struct Row: Equatable, Decodable {
         var id: String
         var kind: String
@@ -36,6 +37,34 @@ enum TurnFold {
     enum Out: Equatable {
         case row(Int)
         case fold(id: String, rows: [Int], ms: Double?, stopped: Bool)
+    }
+
+    /// Texts this long (UTF-16 units, trimmed, as the web counts) or longer are substantive (web SUBSTANTIVE_CHARS has why).
+    static let substantiveChars = 200
+    private static func re(_ p: String) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: [.anchorsMatchLines]) }
+    private static let marks = [#"^[ \t]*#{1,6}[ \t]+\S"#, #"^[ \t]*(```|~~~)"#, #"^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|"#, #"^[ \t]*>[ \t]*\S"#, #"\[[^\]\n]+\]\((?:https?:|mailto:|/)[^)\s]*\)"#].map(re)
+    private static let listItem = re(#"^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+\S"#)
+    private static let paragraphBreak = re(#"\n[ \t]*\n"#)
+
+    /// An agent text that stays visible in a finished turn although more work came after it (web turnfold.ts
+    /// `substantive`): markdown structure, two or more list items, a [label](url) link, three or more paragraphs, or
+    /// `substantiveChars` characters. Short narration that only announces the next step folds.
+    static func substantive(_ text: String?) -> Bool {
+        let t = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return false }
+        if t.utf16.count >= substantiveChars { return true }
+        let all = NSRange(t.startIndex..., in: t)
+        if marks.contains(where: { $0.firstMatch(in: t, range: all) != nil }) { return true }
+        if listItem.numberOfMatches(in: t, range: all) >= 2 { return true }
+        var parts = 0
+        var from = t.startIndex
+        for m in paragraphBreak.matches(in: t, range: all) {
+            guard let r = Range(m.range, in: t) else { continue }
+            if !t[from..<r.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { parts += 1 }
+            from = r.upperBound
+        }
+        if !t[from...].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { parts += 1 }
+        return parts >= 3
     }
 
     static let stepKinds: Set<String> = ["tool", "command", "tools", "orchestrator"]
@@ -100,11 +129,13 @@ enum TurnFold {
             let running = live && (t == turns.count - 1 || (liveSince.map { s in idx.contains { lastAt(rows[$0]) >= s } } ?? false))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
             if running { out += idx.filter { mode != .hide || !quietOut(rows[$0]) }.map { Out.row($0) }; continue }
-            // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
-            // before each card. Hide steps keeps the last text before a Stop: it shows no fold line where the text could open again.
+            // The texts that stay: the final answer (the last agent text with no Stop after it), the last agent text
+            // before each card and every substantive text. Hide steps keeps the last text before a Stop: it shows no fold
+            // line where the text could open again.
             var kept = Set<Int>()
             var last = -1
             for i in idx {
+                if rows[i].kind == "assistant" && substantive(rows[i].text) { kept.insert(i) }
                 if rows[i].kind == "assistant" { last = i }
                 else if cardKinds.contains(rows[i].kind) { if last >= 0 { kept.insert(last) }; last = -1 }
                 else if isStop(rows[i]) && mode != .hide { last = -1 }
@@ -150,7 +181,7 @@ enum TurnFold {
         switch r {
         case let .event(e):
             let activity = e.kind == "activity"
-            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : nil, text: activity && e.act == "stop" ? e.text : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
+            return Row(id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : nil, text: (activity && e.act == "stop") || e.kind == "assistant" ? e.text : nil, queued: e.queued == true, cardQ: e.cardQ != nil)
         case let .tools(list):
             // The agent's calls give the group's time; a group of only commands the person ran is theirs.
             let calls = list.filter { $0.kind == "tool" }

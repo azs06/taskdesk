@@ -44,6 +44,19 @@ class TurnFoldTest {
         }
     }
 
+    /** Which agent texts stay visible on the way (TurnFold.substantive), the same list as the web and iOS. */
+    @Test
+    fun substantive() {
+        val text = javaClass.classLoader!!.getResource("turnfold.cases.json")!!.readText()
+        val list = Json.parseToJsonElement(text).jsonObject["substantive"]!!.jsonArray
+        assertTrue(list.size >= 20)
+        for (c in list) {
+            val o = c.jsonObject
+            assertEquals(o["name"]!!.jsonPrimitive.content, o["want"]!!.jsonPrimitive.booleanOrNull, TurnFold.substantive(o["text"]!!.jsonPrimitive.content))
+        }
+        assertEquals(false, TurnFold.substantive(null))
+    }
+
     @Test
     fun modeTimeAndGerman() {
         assertEquals(TurnFold.Mode.FOLD, TurnFold.mode(null, null))

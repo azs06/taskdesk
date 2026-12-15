@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { CHAT_STEPS, FOLD_KEYS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
+import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, substantive, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
 import { foldItems, toItems } from './chatitems.ts';
 import { rowOf, firstId } from './chatwindow.ts';
 import { newMarkIndex } from './newmark.ts';
@@ -17,6 +17,45 @@ test('turnfold.cases.json: every case reads as the case says', () => {
     const got = foldTurns(c.rows, { mode: c.mode, live: c.live, liveSince: c.liveSince }).map((x) => (x.type === 'row' ? c.rows[x.i].id : `[${foldLabel(x, en)}: ${x.rows.map((i) => c.rows[i].id).join(' ')}]`));
     assert.deepEqual(got, c.want, c.name);
   }
+});
+
+test('turnfold.cases.json substantive: which agent texts stay visible on the way', () => {
+  const { substantive: list } = JSON.parse(readFileSync(new URL('./turnfold.cases.json', import.meta.url), 'utf8')) as { substantive: { name: string; text: string; want: boolean }[] };
+  assert.ok(list.length >= 20);
+  for (const c of list) assert.equal(substantive(c.text), c.want, c.name);
+  assert.equal(substantive(undefined), false);
+  assert.equal(substantive(null), false);
+});
+
+test('fuzz: substantive texts never fold away, narration on the way always folds, nothing else changes', () => {
+  const pieces = ['Checking the tests.', 'Ich prüfe das.', 'Pushing now.', '- one', '- two', '1. first', '## Heading', '```', '| a | b |', '|---|---|', '> quote', '[link](https://example.com)', 'https://example.com', '', 'A longer sentence that explains what the agent found in the logs and why it matters.', 'ä', '🙂'];
+  let seed = 11;
+  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
+  const text = () => Array.from({ length: 1 + rnd(6) }, () => pieces[rnd(pieces.length)]).join(rnd(3) ? ' ' : rnd(2) ? '\n' : '\n\n');
+  const kinds = ['user', 'assistant', 'assistant', 'assistant', 'tools', 'tool', 'command', 'orchestrator', 'ask', 'done', 'error', 'compact', 'activity', 'status'];
+  for (let run = 0; run < 500; run++) {
+    const rows: FoldRow[] = Array.from({ length: rnd(30) }, (_, i) => {
+      const kind = kinds[rnd(kinds.length)];
+      return { id: `r${i}`, kind, at: 1000 * i, by: 'person', ...(kind === 'assistant' ? { text: text() } : {}), ...(kind === 'activity' && rnd(3) === 0 ? { act: 'stop' } : {}) };
+    });
+    const bare = rows.map((r) => (r.kind === 'assistant' ? { ...r, text: undefined } : r)); // the rule before: no text read
+    for (const mode of ['fold', 'hide'] as ChatSteps[]) {
+      const live = rnd(3) === 0;
+      const out = foldTurns(rows, { mode, live });
+      const shown = new Set(out.flatMap((x) => (x.type === 'row' ? [x.i] : [])));
+      const held = new Set(out.flatMap((x) => (x.type === 'fold' ? x.rows : [])));
+      // A substantive agent text always shows on its own row (finished or running turn).
+      rows.forEach((r, i) => r.kind === 'assistant' && substantive(r.text) && assert.ok(shown.has(i), `run ${run} ${mode}: substantive ${r.id} shows`));
+      // The old rule (no texts) shows a subset of the new one: keeping texts never hides another row.
+      const before = foldTurns(bare, { mode, live });
+      for (const x of before) if (x.type === 'row') assert.ok(shown.has(x.i), `run ${run} ${mode}: ${rows[x.i].id} still shows`);
+      // Every row once, in fold mode.
+      if (mode === 'fold') assert.equal(shown.size + held.size, rows.length, `run ${run}: every row once`);
+      // A text that is not substantive and differs only in its text folds exactly where the old rule folded it.
+      for (const x of before) if (x.type === 'fold') for (const i of x.rows) if (rows[i].kind === 'assistant' && !substantive(rows[i].text)) assert.ok(held.has(i) || mode === 'hide', `run ${run}: narration ${rows[i].id} folds`);
+    }
+  }
+  assert.equal(SUBSTANTIVE_CHARS, 200);
 });
 
 test('every row shows once: folded or not, nothing is lost or doubled', () => {

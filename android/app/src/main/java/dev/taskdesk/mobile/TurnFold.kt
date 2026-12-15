@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 /**
  * How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
  * which has the rules; all three apps run web/turnfold.cases.json (TurnFoldTest). A finished turn folds into one line
- * "Worked for 2m 3s" (or "Stopped after 1m"), all steps show, or only messages, texts before cards and cards. A running turn never folds.
+ * "Worked for 2m 3s" (or "Stopped after 1m"), all steps show, or only messages, texts before cards, substantive texts and
+ * cards. A running turn never folds.
  * Pure; the chat (ui/ChatScreen.kt) draws the fold line.
  */
 object TurnFold {
@@ -23,7 +24,7 @@ object TurnFold {
 
     /** What the fold reads of a chat row (web FoldRow): its kind (`tools` for a group of tool calls), when it
      *  happened (a group: the agent's first call, `end` its last; `by = "you"` for a group of only the person's
-     *  commands), for messages who sent them, and for an activity row its act and text. */
+     *  commands), for messages who sent them, for an activity row its act and text, and for an agent text its text. */
     @Serializable
     data class Row(
         val id: String,
@@ -41,6 +42,30 @@ object TurnFold {
     sealed interface Out {
         data class One(val i: Int) : Out
         data class Fold(val id: String, val rows: List<Int>, val ms: Double?, val stopped: Boolean) : Out
+    }
+
+    /** Texts this long (UTF-16 units, trimmed, as the web counts) or longer are substantive (web SUBSTANTIVE_CHARS has why). */
+    const val SUBSTANTIVE_CHARS = 200
+    private val MARKS = listOf(
+        Regex("""^[ \t]*#{1,6}[ \t]+\S""", RegexOption.MULTILINE),
+        Regex("""^[ \t]*(```|~~~)""", RegexOption.MULTILINE),
+        Regex("""^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|""", RegexOption.MULTILINE),
+        Regex("""^[ \t]*>[ \t]*\S""", RegexOption.MULTILINE),
+        Regex("""\[[^\]\n]+\]\((?:https?:|mailto:|/)[^)\s]*\)"""),
+    )
+    private val LIST_ITEM = Regex("""^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+\S""", RegexOption.MULTILINE)
+    private val PARAGRAPH_BREAK = Regex("""\n[ \t]*\n""")
+
+    /** An agent text that stays visible in a finished turn although more work came after it (web turnfold.ts
+     *  `substantive`): markdown structure, two or more list items, a [label](url) link, three or more paragraphs, or
+     *  [SUBSTANTIVE_CHARS] characters. Short narration that only announces the next step folds. */
+    fun substantive(text: String?): Boolean {
+        val t = (text ?: "").trim()
+        if (t.isEmpty()) return false
+        if (t.length >= SUBSTANTIVE_CHARS) return true
+        if (MARKS.any { it.containsMatchIn(t) }) return true
+        if (LIST_ITEM.findAll(t).count() >= 2) return true
+        return t.split(PARAGRAPH_BREAK).count { it.isNotBlank() } >= 3
     }
 
     private val STEP_KINDS = setOf("tool", "command", "tools", "orchestrator")
@@ -103,11 +128,13 @@ object TurnFold {
             val running = live && (t == turns.lastIndex || (liveSince != null && idx.any { lastAt(rows[it]) >= liveSince }))
             // Hide steps while the turn runs: the agent's texts as they come, no step lines (the Working line shows the work).
             if (running) { idx.filter { mode != Mode.HIDE || !quietOut(rows[it]) }.forEach { out.add(Out.One(it)) }; return@forEachIndexed }
-            // The texts that stay: the final answer (the last agent text with no Stop after it) and the last agent text
-            // before each card. Hide steps keeps the last text before a Stop: it shows no fold line where the text could open again.
+            // The texts that stay: the final answer (the last agent text with no Stop after it), the last agent text
+            // before each card and every substantive text. Hide steps keeps the last text before a Stop: it shows no fold
+            // line where the text could open again.
             val kept = HashSet<Int>()
             var last = -1
             for (i in idx) {
+                if (rows[i].kind == "assistant" && substantive(rows[i].text)) kept.add(i)
                 if (rows[i].kind == "assistant") last = i
                 else if (rows[i].kind in CARD_KINDS) { if (last >= 0) kept.add(last); last = -1 }
                 else if (isStop(rows[i]) && mode != Mode.HIDE) last = -1
@@ -166,7 +193,7 @@ object TurnFold {
                 else Row(e.id, "tools", calls.first().at, calls.last().at)
             } else {
                 val activity = e.kind == "activity"
-                Row(e.id, e.kind, e.at, null, e.by, if (activity) e.act else null, if (activity && e.act == "stop") e.text else null, e.queued == true, e.cardQ != null)
+                Row(e.id, e.kind, e.at, null, e.by, if (activity) e.act else null, if ((activity && e.act == "stop") || e.kind == "assistant") e.text else null, e.queued == true, e.cardQ != null)
             }
         }
         return fold(read, mode, live, liveSince).map {
