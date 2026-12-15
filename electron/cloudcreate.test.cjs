@@ -302,7 +302,7 @@ test('Hostinger: a retry of a VPS already being set up takes it and its script, 
   const http = async (method, p, body) => {
     calls.push({ method, path: p, body });
     if (p === '/api/vps/v1/virtual-machines/2') return { state, ipv4: [{ address: '192.0.2.50' }] };
-    if (method === 'GET' && p === '/api/vps/v1/post-install-scripts') return { data: [{ id: 555, name: `Taskdesk setup ${id}` }] };
+    if (method === 'GET' && p === '/api/vps/v1/post-install-scripts') return { data: [{ id: 555, name: `Taskdesk setup ${id}`, content: 'UD' }] };
     if (p === '/api/vps/v1/templates') return [{ id: 7, name: 'Ubuntu 24.04' }];
     if (method === 'POST' && p.endsWith('/setup')) throw new cc.ProviderError('other', 'refused', 422);
     if (method === 'DELETE') return {};
@@ -313,12 +313,33 @@ test('Hostinger: a retry of a VPS already being set up takes it and its script, 
   assert.equal(r.id, '2');
   assert.equal(r.scriptId, '555');
   assert.ok(!calls.some((c) => c.method === 'POST'), 'no second setup');
-  // Still "initial": the retry sets it up with the script of the first try (no second script), and a sure refusal removes it.
+  // Still "initial": the retry sets it up with the script of the first try (same content, no second script), and a sure refusal removes it.
   state = 'initial';
   calls.length = 0;
   await assert.rejects(cc.createServer({ provider: 'hostinger', http, vps, userData: 'UD', requestId: id, retry: true, wait: async () => {} }));
   assert.ok(!calls.some((c) => c.method === 'POST' && c.path === '/api/vps/v1/post-install-scripts'));
   assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === '/api/vps/v1/post-install-scripts/555'));
+});
+
+test('Hostinger: a retry replaces a stale post-install script with the fresh userData', async () => {
+  const id = 'ab12cd34ef567890';
+  const vps = { id: '2', hostname: 'srv', ip: '192.0.2.50', dataCenter: 9 };
+  const calls = [];
+  const http = async (method, p, body) => {
+    calls.push({ method, path: p, body });
+    if (p === '/api/vps/v1/virtual-machines/2') return { state: 'initial', ipv4: [{ address: '192.0.2.50' }] };
+    if (method === 'GET' && p === '/api/vps/v1/post-install-scripts') return { data: [{ id: 555, name: `Taskdesk setup ${id}`, content: 'OLD_UD' }] };
+    if (method === 'DELETE') return {};
+    if (method === 'POST' && p === '/api/vps/v1/post-install-scripts') return { id: 556, ...body };
+    if (p === '/api/vps/v1/templates') return [{ id: 7, name: 'Ubuntu 24.04' }];
+    if (method === 'POST' && p.endsWith('/setup')) return { id: 2 };
+    throw new Error(`no route ${method} ${p}`);
+  };
+  const r = await cc.createServer({ provider: 'hostinger', http, vps, userData: 'NEW_UD', requestId: id, retry: true, wait: async () => {} });
+  assert.equal(r.scriptId, '556');
+  assert.ok(calls.some((c) => c.method === 'DELETE' && c.path === '/api/vps/v1/post-install-scripts/555'), 'stale script removed');
+  assert.deepEqual(calls.find((c) => c.method === 'POST' && c.path === '/api/vps/v1/post-install-scripts').body, { name: `Taskdesk setup ${id}`, content: 'NEW_UD' });
+  assert.equal(calls.find((c) => c.method === 'POST' && c.path.endsWith('/setup')).body.post_install_script_id, 556);
 });
 
 test('lookup gaps: Akamai reads every page, Hostinger never takes a VPS without this request’s script, DigitalOcean stops without tag:create', async () => {

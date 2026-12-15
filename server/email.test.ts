@@ -1,7 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commandOf, internalAddress, isAutomatic, senderVerified, serversFor, splitMail, toEmail, withRest, isAddress } from './email.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { simpleParser } from 'mailparser';
+import type { ChatEvent } from './store.ts';
+
+// The adapter test at the end sends a mail through email.ts, which reads the mailbox's password from the vaults and,
+// on a computer, from the kit's own store (the Keychain on a Mac). So this file gets its own data folder, home and kit
+// folder and the kit's file store, before anything of Taskdesk is imported: never the person's real ones.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-email-'));
+fs.mkdirSync(path.join(dir, 'home'));
+process.env.TASKDESK_DATA = path.join(dir, 'data');
+process.env.HOME = path.join(dir, 'home');
+process.env.TASKDESK_KIT_HOME = path.join(dir, 'kit');
+process.env.TASKDESK_KIT_SECRETS = 'file';
+
+const { commandOf, internalAddress, isAutomatic, senderVerified, serversFor, splitMail, toEmail, withRest, isAddress } = await import('./email.ts');
 
 const headers = (h: Record<string, string>) => ({ headers: new Map(Object.entries(h)) }) as never;
 
@@ -132,4 +147,43 @@ test('addresses and mail text', () => {
   assert.equal(isAddress('ada at example'), false);
   assert.equal(isAddress('"a"@example.com'), false);
   assert.equal(toEmail('See [the PR](https://example.com/1) and ![x](https://example.com/a.png)\n\n\n\nok'), 'See the PR (https://example.com/1) and https://example.com/a.png\n\nok');
+});
+
+// Email has no buttons, so a card's text is the whole mail: cardAsk and cardDone list its choices, numbered, with one
+// hint in the person's language. Only a card whose question the agent's mail right before already asked (repeatsAsk)
+// comes without its list: then the adapter puts the numbered choices above the hint, as a mail of its own needs them.
+test('a card goes out by email with its choices once', async () => {
+  const nodemailer = (await import('nodemailer')).default;
+  const { DATA_DIR } = await import('./store.ts');
+  const ch = await import('./channels.ts');
+  const { emailChannel } = await import('./email.ts');
+  type Ask = Extract<ChatEvent, { kind: 'ask' }>;
+  const box = path.join(DATA_DIR, 'channels', 'email', 'local');
+  fs.mkdirSync(box, { recursive: true });
+  fs.writeFileSync(path.join(box, 'config.json'), JSON.stringify({ address: 'agent@example.com', allow: ['ada@example.com'], to: 'ada@example.com', thread: null, uidValidity: null, lastUid: 0 }));
+  fs.writeFileSync(path.join(box, 'secret.json'), JSON.stringify({ user: 'agent@example.com', imap: { host: 'imap.example.com', port: 993, secure: true }, smtp: { host: 'smtp.example.com', port: 465, secure: true }, authserv: ['example.com'] }));
+  const mails: { text: string }[] = [];
+  const createTransport = nodemailer.createTransport;
+  nodemailer.createTransport = (() => ({ sendMail: async (m: { text: string }) => (mails.push(m), { messageId: `<m${mails.length}@example.com>` }) })) as never;
+  // No TLS and no lookup of the (made-up) mail server.
+  const plain = process.env.TASKDESK_EMAIL_PLAIN;
+  process.env.TASKDESK_EMAIL_PLAIN = '1';
+  try {
+    const ask: Ask = { id: 'a1', at: 1, kind: 'ask', question: 'Book the big room for Friday?', options: [{ label: 'Yes', description: '10 to 12, for six people' }, { label: '[No](https://example.com/rooms)' }], links: [], commands: [] };
+    for (const [ev, lang, before] of [[ask, 'en', null], [ask, 'en', 'One more thing: book the big room for Friday?']] as const) {
+      const out = ch.outgoingMd(ev, !!emailChannel.buttons, lang, before)!;
+      await ch.say(null, out.text, [], { choices: out.choices, card: out.card, via: emailChannel, strict: true });
+    }
+    assert.deepEqual(
+      mails.map((m) => m.text),
+      [
+        '❓ **Book the big room for Friday?**\n\n1. Yes – 10 to 12, for six people\n2. No (https://example.com/rooms)\n\n_Answer with a number, or write._',
+        '1. Yes\n2. [No](https://example.com/rooms)\n\n_Answer with a number, or write._',
+      ],
+    );
+  } finally {
+    nodemailer.createTransport = createTransport;
+    if (plain === undefined) delete process.env.TASKDESK_EMAIL_PLAIN;
+    else process.env.TASKDESK_EMAIL_PLAIN = plain;
+  }
 });

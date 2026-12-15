@@ -273,6 +273,7 @@ process.on('exit', () => {
 function closeUp(key: string) {
   const u = ups.get(key);
   if (!u) return;
+  if (u.timer) clearTimeout(u.timer);
   ups.delete(key);
   void u.client.then((c) => c.close()).catch(() => {});
 }
@@ -328,7 +329,10 @@ const macOs = (cfg: Cfg) => (cfg.type as string | undefined) === 'mac' && (!cfg.
 
 type Req = { jsonrpc: '2.0'; id: string | number; method: string; params?: Record<string, unknown> };
 
-async function answer(key: string, cacheKey: string, name: string, cfg: Cfg, cwd: string, m: Req): Promise<{ result?: unknown; error?: { code: number; message: string; data?: unknown } }> {
+async function answer(key: string, cacheKey: string, name: string, cfg: Cfg, cwd: string, m: Req, signal?: AbortSignal): Promise<{ result?: unknown; error?: { code: number; message: string; data?: unknown } }> {
+  const throwIfAborted = () => {
+    if (signal?.aborted) throw signal.reason ?? new Error('Cancelled');
+  };
   const cached = loadCache()[cacheKey];
   if (m.method === 'ping') return { result: {} };
   if (m.method === 'initialize') {
@@ -349,12 +353,14 @@ async function answer(key: string, cacheKey: string, name: string, cfg: Cfg, cwd
   }
   const isList = m.method.endsWith('/list') && !m.params?.cursor;
   if (isList && fresh(cached) && cached!.lists[m.method]) return { result: cached!.lists[m.method] };
+  throwIfAborted();
   const client = await upstream(key, cacheKey, name, cfg, cwd);
+  throwIfAborted();
   const running = ups.get(key);
   if (running) running.busy++;
   let result;
   try {
-    result = await client.request({ method: m.method, params: m.params } as never, ResultSchema, { timeout: CALL_TIMEOUT, resetTimeoutOnProgress: true });
+    result = await client.request({ method: m.method, params: m.params } as never, ResultSchema, { signal, timeout: CALL_TIMEOUT, resetTimeoutOnProgress: true });
   } finally {
     if (running) {
       running.busy--;
@@ -445,10 +451,35 @@ export function proxyServer(name: string, config: McpServerConfig, cwd = os.home
   const key = `${name}:${crypto.createHash('sha1').update(JSON.stringify(cfg) + (cfg.type && cfg.type !== 'stdio' ? '' : cwd) + kitStamp(name)).digest('hex').slice(0, 12)}`;
   const cacheKey = opts.cacheKey ?? key;
   let page: number | null = null; // this session's page
+  const inflight = new Map<string | number, AbortController>();
+  const cancelOne = (id: string | number, reason: string) => {
+    const ac = inflight.get(id);
+    if (!ac) return;
+    inflight.delete(id);
+    ac.abort(reason);
+  };
+  const cancelAll = (reason: string) => {
+    for (const [id, ac] of [...inflight]) {
+      inflight.delete(id);
+      ac.abort(reason);
+    }
+  };
   const instance = {
     async connect(t: Transport) {
+      const prevOnClose = t.onclose;
+      t.onclose = () => {
+        cancelAll('Session closed');
+        prevOnClose?.();
+      };
       t.onmessage = (msg: JSONRPCMessage) => {
-        if (!('method' in msg) || !('id' in msg)) return; // notifications and stray responses
+        if ('method' in msg && !('id' in msg)) {
+          if (msg.method === 'notifications/cancelled') {
+            const params = (msg as { params?: { requestId?: string | number; reason?: string } }).params;
+            if (params?.requestId !== undefined) cancelOne(params.requestId, params.reason ?? 'Cancelled');
+          }
+          return;
+        }
+        if (!('method' in msg) || !('id' in msg)) return; // stray responses
         let m = msg as unknown as Req;
         const call = m.method === 'tools/call' ? (m.params as ToolCall | undefined) : undefined;
         const paged = call?.name ? pageTools(cacheKey) : null;
@@ -462,27 +493,35 @@ export function proxyServer(name: string, config: McpServerConfig, cwd = os.home
           void t.send({ jsonrpc: '2.0', id: m.id, result: realPointerRefusal(why, userName(cfg.person ?? null), macOs(cfg)) } as JSONRPCMessage).catch(() => {});
           return;
         }
+        const ac = new AbortController();
+        inflight.set(m.id, ac);
         const tabs = opts.tabs;
         const run = (): Promise<Awaited<ReturnType<typeof answer>>> => {
-          if (!tabs || m.method !== 'tools/call') return answer(key, cacheKey, name, cfg, cwd, m);
+          if (!tabs || m.method !== 'tools/call') return answer(key, cacheKey, name, cfg, cwd, m, ac.signal);
           // One call at a time per browser, so every tab a call touches belongs to its task (chrome-devtools-mcp
           // runs its tools one at a time anyway).
           const prev = callChains.get(key) ?? Promise.resolve();
           const mine = prev
             .catch(() => {})
             .then(async () => {
+              if (ac.signal.aborted) throw ac.signal.reason ?? new Error('Cancelled');
               tabs.mark(tabs.task, call?.name);
               try {
-                return await answer(key, cacheKey, name, cfg, cwd, m);
+                return await answer(key, cacheKey, name, cfg, cwd, m, ac.signal);
               } finally {
                 tabs.mark(null);
               }
             });
-          callChains.set(key, mine.catch(() => {}));
+          const tail = mine.catch(() => {});
+          callChains.set(key, tail);
+          void tail.finally(() => {
+            if (callChains.get(key) === tail) callChains.delete(key);
+          });
           return mine;
         };
         run()
           .then((r) => {
+            if (ac.signal.aborted) return null;
             if (paged && call?.name && r.result && !(r.result as ToolResult).isError) {
               const pid = (m.params as ToolCall).arguments?.pageId;
               if (call.name === 'new_page') page = selectedPage(r.result as ToolResult) ?? page;
@@ -492,16 +531,25 @@ export function proxyServer(name: string, config: McpServerConfig, cwd = os.home
             if (macOs(cfg) && call?.name && r.result) return { ...r, result: withPanelNote(call.name, r.result) };
             return r;
           })
-          .then((r) => t.send({ jsonrpc: '2.0', id: m.id, ...(r.error ? { error: r.error } : { result: r.result }) } as JSONRPCMessage))
+          .then((r) => {
+            if (!r || ac.signal.aborted) return;
+            return t.send({ jsonrpc: '2.0', id: m.id, ...(r.error ? { error: r.error } : { result: r.result }) } as JSONRPCMessage);
+          })
           .catch((e: unknown) => {
+            if (ac.signal.aborted) return;
             const err = e as { code?: unknown; message?: string; data?: unknown };
             const code = typeof err.code === 'number' ? err.code : -32603;
             void t.send({ jsonrpc: '2.0', id: m.id, error: { code, message: err.message ?? String(e), ...(err.data !== undefined ? { data: err.data } : {}) } } as JSONRPCMessage).catch(() => {});
+          })
+          .finally(() => {
+            if (inflight.get(m.id) === ac) inflight.delete(m.id);
           });
       };
       await t.start();
     },
-    async close() {},
+    async close() {
+      cancelAll('Proxy closed');
+    },
   };
   return { type: 'sdk', name, instance } as unknown as McpSdkServerConfigWithInstance;
 }

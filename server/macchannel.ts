@@ -1524,6 +1524,50 @@ export async function installChromeOnMac(
   return r;
 }
 
+/**
+ * Opens the Taskdesk extension's Chrome Web Store page in Chrome on `person`'s paired computer, for the phone app's
+ * "Open on my computer" (Settings › Agent browser › Your Chrome; the web's Add to Chrome opens the same page where it
+ * runs). Only the extension's id goes over the channel, never an address: the computer checks it (32 letters a-p) and
+ * builds the one Web Store address itself (macagent.ts and electron/computeragent.cjs `openChromeStore`), so a server
+ * cannot make it open anything else. Nothing is installed by it: Chrome's own Add to Chrome there does that. Only a
+ * computer that says it can (cap `chrome-store`). The person's click only: routes/browser.ts refuses agents.
+ */
+export async function openChromeStoreOnMac(person: string | null, ext: string, macId?: string | null, timeoutMs = 20_000): Promise<MacResult> {
+  const conn = connFor(person, macId);
+  const started = Date.now();
+  let r: MacResult;
+  if (!/^[a-p]{32}$/.test(ext)) r = { exitCode: null, output: '', ms: 0, error: 'This server names no Chrome Web Store item for the extension.' };
+  else if (!conn?.ready) r = { exitCode: null, output: '', ms: 0, error: 'Your computer is not connected.', offline: true };
+  else if (!conn.info.caps?.includes('chrome-store')) r = { exitCode: null, output: '', ms: 0, mac: conn.host, error: `Update Taskdesk on your ${computerName(conn.node.platform ?? 'mac')}, then try again: this version cannot open the Chrome Web Store page from the phone yet.` };
+  else {
+    const id = randomUUID();
+    const key = keyOf(person);
+    const cid = conn.node.id;
+    const msg = { t: 'chrome-store', id, ext };
+    r = await new Promise<MacResult>((resolve) => {
+      const timer = setTimeout(() => {
+        jobsOf(key, cid).delete(id);
+        resolve({ exitCode: null, output: '', ms: Date.now() - started, mac: conn.host, error: `No answer from the computer after ${Math.round(timeoutMs / 1000)} s.` });
+      }, timeoutMs);
+      const job: Job = { resolve, timer, away: null, msg, started, timeoutMs, sentTo: conn.agent };
+      jobsOf(key, cid).set(id, job);
+      conn.ws.send(JSON.stringify({ ...msg, timeoutMs }));
+    });
+  }
+  log({
+    at: started,
+    person: keyOf(person),
+    taskId: 'browser',
+    command: 'open the Taskdesk extension in the Chrome Web Store',
+    ...(conn?.host ? { mac: conn.host } : {}),
+    approvedBy: 'the person, in the phone app',
+    exitCode: r.exitCode,
+    ms: r.ms || Date.now() - started,
+    ...(r.error ? { error: r.error } : {}),
+  });
+  return r;
+}
+
 /** The calls of the Taskdesk Chrome the phone app makes on the person's Mac (macagent.ts macBrowserOp). */
 export const MAC_BROWSER_OPS = ['status', 'sites', 'preview', 'open', 'send', 'share'] as const;
 export type MacBrowserOp = (typeof MAC_BROWSER_OPS)[number];

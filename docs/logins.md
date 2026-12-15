@@ -226,6 +226,8 @@ every end: `server/sealed.ts` (server, Mac setup, the Mac's companion share), `i
   back to the phone by themselves (companion share, `phoneNeeds`); on-request vaults and vaults added on the phone
   alone need their setup again.
 
+Connector sign-ins at "Asks you" use these boxes too, but never `release`: their vault is at "Never", and a device opens its `keep` box only to refresh the sign-in itself and hand the server a short-lived access token ([security-model.md](security-model.md) "Connector sign-ins: the device mints the access token").
+
 ## Devices: the phone and any number of computers
 
 A device holds the keys of the person's vaults: the phone (its Secure Enclave key, Face ID) and each computer (a Mac:

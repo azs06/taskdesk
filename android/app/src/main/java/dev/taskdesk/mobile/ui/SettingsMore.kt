@@ -170,8 +170,9 @@ internal fun ClipboardRow(call: SettingsCall, offline: Boolean) {
 /** Your Chrome (server/chromebridge.ts, the web's ChromeBridgeRow): its state and the tabs agents hold (In use); while it
  *  is not connected Connect (a one-time code to paste into the extension on the computer) and Developer install on the
  *  paired computer; while it is connected Update & reload extension (on the computer), Reload extension and Disconnect
- *  Chrome, which asks first. Add to Chrome and the .zip download stay on the computer's app: both are for the browser
- *  there. */
+ *  Chrome, which asks first. Open on my computer is the web's Add to Chrome: the extension's Chrome Web Store page opens
+ *  in Chrome on the paired computer, where its own Add to Chrome installs it. The .zip download stays on the computer's
+ *  app: it is a file to unpack there (Developer install on your computer writes the same files from here). */
 @Composable
 internal fun ChromeRow(call: SettingsCall, onNote: (Note) -> Unit) {
     val p = LocalPalette.current
@@ -192,6 +193,10 @@ internal fun ChromeRow(call: SettingsCall, onNote: (Note) -> Unit) {
     val tabs = o["tabCount"]?.jsonPrimitive?.intOrNull
     val claims = runCatching { o["claims"]?.jsonArray?.map { it.jsonObject } }.getOrNull().orEmpty()
     val storeUrl = o["storeUrl"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    // The default paired computer, where Open on my computer opens the store page (null: none paired).
+    val pc = runCatching { o["computer"]?.jsonObject }.getOrNull()
+    val pcName = pc?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty()
+    val pcOnline = pc?.get("online")?.jsonPrimitive?.booleanOrNull == true
     fun act(work: suspend () -> Unit) = scope.launch {
         busy = true
         runCatching { work() }.onFailure { onNote(Note(false, it.message ?: tr("Failed."))) }
@@ -209,6 +214,12 @@ internal fun ChromeRow(call: SettingsCall, onNote: (Note) -> Unit) {
     fun connectCode() = act {
         pasteCode = json.parseToJsonElement(call("/api/chromebridge/code", "POST", emptyMap())).jsonObject["pasteCode"]?.jsonPrimitive?.contentOrNull
         steps = null
+    }
+    fun openStore() = act {
+        val r = json.parseToJsonElement(call("/api/chromebridge/open-store", "POST", emptyMap())).jsonObject
+        val name = r["computer"]?.jsonPrimitive?.contentOrNull ?: pcName
+        val inChrome = r["openedChrome"]?.jsonPrimitive?.booleanOrNull != false
+        onNote(Note(true, if (inChrome) tr("Opened in Chrome on {name}.", "name" to name) else tr("Chrome was not found on {name}. Opened in its default browser.", "name" to name)))
     }
     fun install() = act {
         val r = json.parseToJsonElement(call("/api/chromebridge/install", "POST", emptyMap())).jsonObject
@@ -241,6 +252,17 @@ internal fun ChromeRow(call: SettingsCall, onNote: (Note) -> Unit) {
             TextButton(onClick = { confirmDisconnect = true }, enabled = !busy) { Text(tr("Disconnect Chrome"), color = p.danger) }
         } else {
             Text(tr("Lets agents see and drive your real Chrome tabs in the background through browser_mac (several agents at once, per-tab claims, never steals focus)."), style = MaterialTheme.typography.bodySmall, color = p.inkMuted)
+            if (storeUrl.isNotEmpty()) {
+                OutlinedButton(onClick = { openStore() }, enabled = !busy && pcOnline) { Text(tr("Open on my computer")) }
+                Text(
+                    when {
+                        pc == null -> tr("No computer paired.")
+                        !pcOnline -> tr("{name} is offline.", "name" to pcName)
+                        else -> tr("Opens the extension in the Chrome Web Store, in Chrome on {name}. Add to Chrome there installs it.", "name" to pcName)
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = p.inkMuted,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { connectCode() }, enabled = !busy) { Text(tr("Connect")) }
                 if (online) TextButton(onClick = { install() }, enabled = !busy) { Text(tr("Developer install on your computer")) }

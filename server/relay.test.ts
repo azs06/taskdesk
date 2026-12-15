@@ -424,3 +424,23 @@ test('RelayChild: waits for close so stdout and frames arriving after exit are n
   assert.equal(c.offset, Buffer.byteLength('{"id":1,"result":{"ok":true}}\n'));
 
 });
+
+for (const exitedFirst of [false, true]) test(`relay: an explicit stop skips detached replay wait (child already exited: ${exitedFirst})`, async () => {
+  const sock = path.join(dir, `stop-${exitedFirst}.sock`);
+  const marker = sock + '.ready';
+  const script = `require('fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid));${exitedFirst ? '' : 'setInterval(() => {}, 1000);'}`;
+  const relay = spawn(...serveCmd(['serve', sock, '--', process.execPath, '-e', script]), { stdio: 'ignore', env });
+  try {
+    await until('detached session ready', () => fs.existsSync(sock) && fs.existsSync(marker) && Number(fs.readFileSync(marker, 'utf8')));
+    const pid = Number(fs.readFileSync(marker, 'utf8'));
+    if (exitedFirst) await until('child reaped', () => {
+      try { process.kill(pid, 0); return false; } catch { return true; }
+    });
+    assert.equal(relay.kill('SIGTERM'), true);
+    await until('relay stopped without waiting for reattach', () => relay.exitCode !== null, 3000);
+    assert.equal(relay.exitCode, 0);
+    assert.equal(fs.existsSync(sock), false);
+  } finally {
+    if (relay.exitCode === null) relay.kill('SIGKILL');
+  }
+});

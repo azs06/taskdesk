@@ -365,7 +365,8 @@ async function useUnlocked(query, { force = false } = {}) {
   keychainWrite(LIVE, user(), JSON.stringify(updated))
   const check = live()
   if (!check?.claudeAiOauth || Object.keys(check.mcpOAuth ?? {}).length !== Object.keys(blob?.mcpOAuth ?? {}).length) {
-    keychainWrite(LIVE, user(), raw)
+    if (raw === null) keychainDelete(LIVE, user())
+    else keychainWrite(LIVE, user(), raw)
     throw new Error('Switch could not be verified; the previous login was put back.')
   }
   if (leaving) blockFromUsage(leaving) // keep a full window of the account we leave

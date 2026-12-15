@@ -226,6 +226,48 @@ test('the Taskdesk Chrome from the phone app runs on the person\'s own Mac and a
   }
 });
 
+test('Open on my computer (phone app): the Web Store page of the extension opens in Chrome on the person\'s own computer, nothing else', async () => {
+  const opened: string[] = [];
+  agent.setStoreOpener((url) => (opened.push(url), { openedChrome: true, hasChrome: true }));
+  const ext = 'abcdefghijklmnopabcdefghijklmnop';
+  const r = await mc.openChromeStoreOnMac('ann', ext);
+  assert.equal(r.exitCode, 0, r.error);
+  assert.deepEqual(opened, [`https://chromewebstore.google.com/detail/${ext}`]);
+  assert.equal((JSON.parse(r.output) as { openedChrome: boolean }).openedChrome, true);
+  assert.match(fs.readFileSync(path.join(data, 'mac-log.jsonl'), 'utf8'), /open the Taskdesk extension in the Chrome Web Store/);
+  // Only an extension id goes over the channel, and the computer builds the address itself: nothing else opens.
+  assert.notEqual((await mc.openChromeStoreOnMac('ann', 'https://evil.example/')).exitCode, 0);
+  const bad = await agent.execute({ t: 'chrome-store', ext: 'https://evil.example/' });
+  assert.notEqual(bad.exitCode, 0);
+  assert.equal(opened.length, 1);
+  // Another person has no computer here.
+  assert.equal((await mc.openChromeStoreOnMac('bob', ext)).offline, true);
+  // The API (routes/browser.ts): the person's call opens the server's store item there; an agent's never.
+  const { callApi } = await import('./tools.ts');
+  const ann = { person: 'ann', actor: { kind: 'person', person: 'ann' } } as const;
+  try {
+    const st = await callApi(ann as never, 'GET', '/api/chromebridge');
+    assert.equal(st.status, 200, JSON.stringify(st.body));
+    const pc = (st.body as { computer: { name: string; online: boolean } }).computer;
+    assert.equal(pc.online, true);
+    const got = await callApi(ann as never, 'POST', '/api/chromebridge/open-store', {});
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.equal((got.body as { computer: string }).computer, pc.name, 'the page names the computer it opened on');
+    assert.equal(opened.length, 2);
+    assert.match(opened[1], /^https:\/\/chromewebstore\.google\.com\/detail\/[a-p]{32}$/);
+    const asAgent = { person: 'ann', actor: { kind: 'agent', taskId: task.id } } as const;
+    assert.equal((await callApi(asAgent as never, 'POST', '/api/chromebridge/open-store', {})).status, 403);
+    assert.equal((await callApi({ ...ann, via: task.id } as never, 'POST', '/api/chromebridge/open-store', {})).status, 403, 'a person call made by an agent');
+    assert.equal(opened.length, 2);
+    // Bob has no computer: the phone gets why, as a conflict.
+    const bob = { person: 'bob', actor: { kind: 'person', person: 'bob' } } as const;
+    assert.equal(((await callApi(bob as never, 'GET', '/api/chromebridge')).body as { computer: unknown }).computer, null);
+    assert.equal((await callApi(bob as never, 'POST', '/api/chromebridge/open-store', {})).status, 409);
+  } finally {
+    mc.setMacNotify((taskId, text, mode) => heard.push({ taskId, text, mode }));
+  }
+});
+
 test('secret output is neither returned nor kept', async () => {
   const r = await mc.runOnMac('ann', task.id, { command: 'echo s3cr3t', secret: true }, 'Ann');
   assert.equal(r.exitCode, 0);

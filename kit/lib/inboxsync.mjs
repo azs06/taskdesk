@@ -530,16 +530,24 @@ export async function syncGmail(src, c, { fetcher = fetch, dir = CONFIG_DIR, now
   if (src.cursor) {
     try {
       ids = new Set()
-      let page = ''
-      let done = false
-      for (let i = 0; i < 5; i++) {
-        const h = await get(`/history?startHistoryId=${encodeURIComponent(src.cursor)}&historyTypes=messageAdded&labelId=INBOX&maxResults=500${page ? `&pageToken=${page}` : ''}`, GMAIL_COST.history)
-        for (const e of h.history ?? []) for (const a of e.messagesAdded ?? []) if (a.message?.threadId) ids.add(a.message.threadId)
-        if (!h.nextPageToken) {
-          done = true
-          break
+      let done = true
+      // Gmail's labels are per message: the person's own answer, written in Gmail itself (the phone's Gmail app), is
+      // SENT and never INBOX, so the INBOX history alone missed it, and the conversation stayed in Needs you though
+      // it was answered (answeredToDone in server/inbox.ts). SENT brings its thread in too; one not in the inbox
+      // reads as nothing (gmailThread). One label per history request, so two walks from the same cursor.
+      for (const label of ['INBOX', 'SENT']) {
+        let page = ''
+        let walked = false
+        for (let i = 0; i < 5; i++) {
+          const h = await get(`/history?startHistoryId=${encodeURIComponent(src.cursor)}&historyTypes=messageAdded&labelId=${label}&maxResults=500${page ? `&pageToken=${page}` : ''}`, GMAIL_COST.history)
+          for (const e of h.history ?? []) for (const a of e.messagesAdded ?? []) if (a.message?.threadId) ids.add(a.message.threadId)
+          if (!h.nextPageToken) {
+            walked = true
+            break
+          }
+          page = h.nextPageToken
         }
-        page = h.nextPageToken
+        if (!walked) done = false
       }
       // More than one run can read (a long outage, a mail burst): a catch-up of the newest threads instead.
       if (!done || ids.size > MAX_THREADS) ids = null

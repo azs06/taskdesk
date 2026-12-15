@@ -157,5 +157,11 @@
  "Linux computer": "Linux-Computer",
  "computer": "Computer",
  "Default": "Standard",
- "Computer": "Computer"
+ "Computer": "Computer",
+ "Open on my computer": "Auf meinem Computer öffnen",
+ "Opens the extension in the Chrome Web Store, in Chrome on {name}. Add to Chrome there installs it.": "Öffnet die Erweiterung im Chrome Web Store, in Chrome auf {name}. Dort installiert „Zu Chrome hinzufügen“ sie.",
+ "No computer paired.": "Kein Computer gekoppelt.",
+ "{name} is offline.": "{name} ist offline.",
+ "Opened in Chrome on {name}.": "In Chrome auf {name} geöffnet.",
+ "Chrome was not found on {name}. Opened in its default browser.": "Chrome wurde auf {name} nicht gefunden. Im Standardbrowser geöffnet."
 }

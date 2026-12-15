@@ -584,8 +584,12 @@ export const emailChannel: Channel = {
     const sec = files.secret(person);
     const cfg = files.read(person);
     if (!sec || !cfg.to || !cfg.address) return;
+    // A card's text lists its choices already, numbered, with the hint in the person's language (no buttons here). Only a
+    // card the agent's mail right before already asked comes without them (`repeatsAsk`): they go above its hint.
+    // Compared as the mail shows them (`toEmail`), put in as written, so an image's label stays.
+    const choices = msg.choices ?? [];
     let text = msg.parts.join('\n\n');
-    if (msg.choices?.length) text += `\n\n${msg.choices.map((c, n) => `${n + 1}. ${c.label}`).join('\n')}\n\nAnswer with the number.`;
+    if (choices.length && !choices.every((c, n) => text.includes(`${n + 1}. ${toEmail(c.label)}`))) text = `${choices.map((c, n) => `${n + 1}. ${c.label}`).join('\n')}\n\n${text}`;
     const attachments = msg.media.map((f) => readAttachment(person, f)).filter((a): a is { filename: string; content: Buffer } => !!a);
     const t = cfg.thread;
     const info = await (await smtpClient(sec)).sendMail({

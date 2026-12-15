@@ -10,11 +10,11 @@
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
 import { cancelFollowUp, cancelSend, createSend, readOut, restoreSend, setUndoSeconds, undoSecondsFor } from '../inboxsend.ts';
-import { findThread } from '../inbox.ts';
+import { briefThread, findThread } from '../inbox.ts';
 
 const brief = (person: string | null, id: string | undefined) => {
   const t = id ? findThread(person, id) : undefined;
-  return t ? { ...t, messages: t.messages.slice(-1), count: t.messages.length } : undefined;
+  return t ? briefThread(t) : undefined;
 };
 
 export function register(router: Router) {

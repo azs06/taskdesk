@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { DATA_DIR, broadcast } from './store.ts';
 import { setAside } from './setaside.ts';
 import { AUTO_DEFAULT, cleanLevel, cleanState, keptThreads, lastOther, MAX_MESSAGES, MAX_THREADS, type AutoDraft, type InboxData, type InboxMessage, type InboxSource, type InboxThread, type SourceSync, type ThreadState } from '../web/inbox-rules.ts';
+import { searchParticipants } from '../web/inboxsearch.ts';
 
 export type { InboxData, InboxMessage, InboxSource, InboxThread } from '../web/inbox-rules.ts';
 
@@ -407,6 +408,14 @@ function setDraftOn(t: InboxThread, draft: unknown, by: 'agent' | 'person') {
   t.draft = { text, at: Date.now(), by, state: 'ready', note: str(d.note, 300), to: str(d.to, 400) ?? t.draft?.to };
   if (t.state === 'needs' || t.state === 'done') t.state = 'draft';
 }
+
+/** The list leaves out all but the newest message of each thread (a thread opens with GET /api/inbox/threads/:id). */
+export const briefThread = (t: InboxThread) => ({
+  ...t,
+  messages: t.messages.slice(-1),
+  count: t.messages.length,
+  searchParticipants: t.messages.length > 1 ? searchParticipants(t.messages) : undefined,
+});
 
 export function findThread(person: string | null, id: string): InboxThread | undefined {
   return readInbox(person).threads.find((t) => t.id === id);

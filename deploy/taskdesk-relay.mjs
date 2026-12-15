@@ -133,6 +133,7 @@ function serve(sockPath, argv) {
   let stdoutDone = false;
   let detachedAt = Date.now();
   let lingerTimer = null;
+  let stopping = false;
 
   const child = spawn(argv[0], argv.slice(1), { stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {});
@@ -164,6 +165,7 @@ function serve(sockPath, argv) {
       client.end(`\0x ${exitCode}\n`, () => done());
       return;
     }
+    if (stopping) return done();
     if (!lingerTimer) lingerTimer = setTimeout(done, LINGER_MS);
   }
   function done() {
@@ -226,6 +228,11 @@ function serve(sockPath, argv) {
   });
   server.listen(sockPath, () => fs.chmodSync(sockPath, 0o600));
   for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => {
+    if (s === 'SIGTERM') {
+      // An explicit stop has no future client. A normal service restart only detaches.
+      stopping = true;
+      if (!client || client.destroyed) finish();
+    }
     child.kill('SIGTERM');
   });
 }

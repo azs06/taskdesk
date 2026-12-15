@@ -10,7 +10,7 @@ import { extFeatureOn, notInStoreText, refreshStoreVersion, storeChannel, storeV
 import { getTask } from '../store.ts';
 import { serverUpdate } from '../serverupdate.ts';
 import { can } from '../authz.ts';
-import { type MacBrowserOp, computerChromePort, installChromeOnMac, macBrowserOnMac, macStatus } from '../macchannel.ts';
+import { type MacBrowserOp, computerChromePort, installChromeOnMac, macBrowserOnMac, macStatus, openChromeStoreOnMac, pairedComputers } from '../macchannel.ts';
 import { viaPhoneListener } from './webhooks.ts';
 import { framable } from '../framecheck.ts';
 
@@ -86,7 +86,10 @@ export function register(router: Router) {
       if (method === 'GET' && parts.length === 2) {
         void refreshStore(); // the status shows the last answer; never waits for the store
         const s = store();
-        return json(res, 200, { ...chromeBridgeStatus(ctx.person), macOnline: macStatus(ctx.person).online, dir: '~/.taskdesk/chrome-extension', serverUrl: wssUrl, storeUrl: chromeStoreUrl(s.channel), storeVersion: storeVersion(s.id), storeChannel: s.channel });
+        // The default paired computer, where the phone app's Open on my computer opens the Web Store page (null: none).
+        const pc = pairedComputers(ctx.person).find((c) => c.primary) ?? null;
+        const computer = pc ? { name: pc.name, platform: pc.platform, online: pc.online } : null;
+        return json(res, 200, { ...chromeBridgeStatus(ctx.person), macOnline: macStatus(ctx.person).online, computer, dir: '~/.taskdesk/chrome-extension', serverUrl: wssUrl, storeUrl: chromeStoreUrl(s.channel), storeVersion: storeVersion(s.id), storeChannel: s.channel });
       }
       if (method === 'GET' && parts[2] === 'download' && parts.length === 3) {
         if (agent) return json(res, 403, { error: 'Only the person can download the Chrome extension bundle.' });
@@ -126,6 +129,22 @@ export function register(router: Router) {
           reloaded,
           status: chromeBridgeStatus(ctx.person),
         });
+      }
+      // The phone app's Open on my computer: the extension's Chrome Web Store page (the item this server points people
+      // to) opens in Chrome on the person's paired computer, where its Add to Chrome installs it. Only that one page:
+      // the computer gets the item's id and builds the address itself (macchannel.ts openChromeStoreOnMac).
+      if (method === 'POST' && parts[2] === 'open-store' && parts.length === 3) {
+        if (agent) return json(res, 403, { error: 'Only the person can open the Chrome Web Store on their computer, in Settings › Agent browser › Your Chrome.' });
+        const s = store();
+        if (!s.id) return json(res, 409, { error: 'This server names no Chrome Web Store item for the extension. Use Developer install on your computer.' });
+        const body = await readBody(req);
+        const r = await openChromeStoreOnMac(ctx.person, s.id, typeof body.mac === 'string' && body.mac ? body.mac : undefined);
+        if (r.exitCode !== 0) return json(res, r.offline ? 409 : 400, { error: r.error || 'Could not open the Chrome Web Store on your computer.' });
+        let meta: { openedChrome?: boolean; hasChrome?: boolean } = {};
+        try {
+          meta = JSON.parse(r.output) as typeof meta;
+        } catch {}
+        return json(res, 200, { ok: true, computer: r.mac ?? null, openedChrome: !!meta.openedChrome, hasChrome: !!meta.hasChrome });
       }
       if (method === 'POST' && parts[2] === 'code' && parts.length === 3) {
         if (agent) return json(res, 403, { error: 'Only the person can connect Chrome, in Settings › Agent browser › Your Chrome.' });

@@ -134,6 +134,7 @@ func serve(sockPath string, argv []string) {
 	stdoutDone := false
 	detachedAt := time.Now()
 	var lingerTimer *time.Timer
+	stopping := false
 	lingerMs := envMs("RELAY_LINGER_MS", 10*60_000)
 	detachedMs := envMs("RELAY_DETACHED_MS", 30*60_000)
 
@@ -158,6 +159,12 @@ func serve(sockPath string, argv []string) {
 				<-c.ended
 				done()
 			}()
+			return
+		}
+		// An explicit unit stop (including Send now) has no future client. A normal
+		// service restart only detaches, so it still gets the full replay window.
+		if stopping {
+			done()
 			return
 		}
 		if lingerTimer == nil {
@@ -300,7 +307,15 @@ func serve(sockPath string, argv []string) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() {
-		for range sigs {
+		for sig := range sigs {
+			if sig == syscall.SIGTERM {
+				mu.Lock()
+				stopping = true
+				if cl == nil || cl.isGone() {
+					finish()
+				}
+				mu.Unlock()
+			}
 			if cmd.Process != nil {
 				cmd.Process.Signal(syscall.SIGTERM)
 			}

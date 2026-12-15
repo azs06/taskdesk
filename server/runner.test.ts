@@ -1512,6 +1512,42 @@ test('an incognito task runs in its box: no Taskdesk prompt, tools or name; Task
   }
 });
 
+for (const engine of ['Codex', 'Claude']) test(`Send now during a ${engine} upload includes the queued reply in the first prompt once`, async (t) => {
+  const { sendNow } = await import('./runner.ts');
+  const task = ownTask('sam');
+  if (engine === 'Codex') {
+    codexFallback(t);
+    store.updateTask(task.id, { provider: 'codex-fb', model: '' });
+    codexWorks(task.id);
+  } else {
+    fs.writeFileSync(path.join(log, 'read-stdin'), '');
+    t.after(() => fs.rmSync(path.join(log, 'read-stdin'), { force: true }));
+  }
+  const unit = path.join(log, unitForTask(task.id));
+  const file = path.join(data, 'uploads', 'people', 'sam', 'd', 'slow.txt');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'x');
+  const [hold, held, release] = ['hold-upload', 'upload-held', 'release-upload'].map((m) => path.join(log, m));
+  fs.writeFileSync(hold, '');
+  t.after(() => { for (const m of [hold, held, release]) fs.rmSync(m, { force: true }); });
+  const first = send(task.id, `original request, see ${file}`, 'continue', 'person', undefined, { person: 'sam' });
+  try {
+    await until('the upload holds', () => fs.existsSync(held));
+    await send(task.id, 'urgent correction', 'continue', 'person', undefined, { person: 'sam' });
+    const ev = store.getEvents(task.id).find((e) => e.kind === 'user' && e.text === 'urgent correction');
+    assert.ok(ev?.kind === 'user' && ev.queued);
+    await sendNow(task.id, ev.id);
+    await sendNow(task.id, ev.id);
+  } finally {
+    fs.writeFileSync(release, '');
+    await first;
+  }
+  if (engine === 'Codex') assert.equal(fs.readFileSync(unit + '.codex-starts', 'utf8').trim(), 'start');
+  const prompt = fs.readFileSync(unit + (engine === 'Codex' ? '.codex-stdin' : '.stdin'), 'utf8');
+  assert.match(prompt, /original request[\s\S]*urgent correction/);
+  assert.equal(prompt.split('urgent correction').length, 2);
+});
+
 test("a line sent while a turn starts reaches Claude Code after the task's text (#2946)", async () => {
   // The turn's start holds at its upload copy while the second line comes.
   const file = path.join(data, 'uploads', 'people', 'sam', 'd', 'hold.txt');

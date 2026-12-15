@@ -315,6 +315,10 @@ test('Settings parity: the phone reads and changes what the web shows on AI prov
   assert.equal(ok('GET', '/api/chromebridge/tabs'), false);
   assert.equal(ok('POST', '/api/chromebridge/tabs/1/share'), false);
   assert.equal(ok('POST', '/api/chromebridge/install/x'), false);
+  // Open on my computer: the extension's Chrome Web Store page in Chrome on the person's computer (a POST only).
+  assert.equal(ok('POST', '/api/chromebridge/open-store'), true);
+  assert.equal(ok('GET', '/api/chromebridge/open-store'), false);
+  assert.equal(ok('POST', '/api/chromebridge/open-store/x'), false);
   // Agent browser › Taskdesk Chrome: state, sites, cookie names, open, send, share; never its settings.
   assert.equal(ok('GET', '/api/macbrowser'), true);
   assert.equal(ok('GET', '/api/macbrowser/sites'), true);

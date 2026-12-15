@@ -33,6 +33,9 @@ struct ChromeBridgeInfo: Decodable {
     var macOnline: Bool?
     /// The extension in the Chrome Web Store (empty until it is published).
     var storeUrl: String?
+    /// The default paired computer, where Open on my computer opens the store page (nil: none paired).
+    struct Computer: Decodable { var name: String; var platform: String?; var online: Bool }
+    var computer: Computer?
 }
 
 /// GET /api/macbrowser: the Taskdesk Chrome (a Chrome profile of its own on the person's Mac, server/macbrowser.ts).
@@ -70,6 +73,10 @@ struct ChromeBridgeOffer: Decodable { var pasteCode: String; var storeUrl: Strin
 
 /// POST /api/chromebridge/install: the extension written on the person's computer (and reloaded when it was connected).
 struct ChromeBridgeInstall: Decodable { var dir: String?; var openedChrome: Bool?; var reloaded: Bool? }
+
+/// POST /api/chromebridge/open-store: the extension's Chrome Web Store page opened on the person's computer
+/// (`openedChrome` false: Chrome was not found there, so its default browser has it).
+struct ChromeStoreOpened: Decodable { var computer: String?; var openedChrome: Bool? }
 
 /// Import from your computer (GET /api/import-computer): the paired computer, what a scan found, the last results.
 struct ImportComputerState: Decodable {
@@ -111,6 +118,10 @@ extension API {
     /// Developer install, or Update & reload while connected: the paired computer writes the extension's files.
     func chromeBridgeInstall() async throws -> ChromeBridgeInstall {
         try JSONDecoder().decode(ChromeBridgeInstall.self, from: await send("/api/chromebridge/install", method: "POST", body: [:], timeout: 40))
+    }
+    /// Open on my computer: the extension's Chrome Web Store page in Chrome on the paired computer.
+    func chromeBridgeOpenStore() async throws -> ChromeStoreOpened {
+        try JSONDecoder().decode(ChromeStoreOpened.self, from: await send("/api/chromebridge/open-store", method: "POST", body: [:], timeout: 30))
     }
     // The Taskdesk Chrome (routes/browser.ts `macbrowser`): on a server each call runs on the paired Mac.
     func macBrowser() async throws -> MacBrowserInfo {

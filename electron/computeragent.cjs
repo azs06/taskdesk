@@ -31,6 +31,7 @@ const { randomUUID } = require('node:crypto');
 const { t: L } = require('./i18n.cjs');
 const { DEVICE_CAPS } = require('./devicekey.cjs');
 const { createAgentsCheck } = require('./agentsready.cjs');
+const { findChrome } = require('./platform.cjs');
 
 const OUTPUT_MAX = 20_000;
 const FILE_MAX = 200_000;
@@ -132,9 +133,10 @@ function machine(home = os.homedir()) {
  *  POSIX scripts run as they are: Linux. Windows runs commands and file actions. `cua`: Cua Driver is here
  *  (cuadriver.cjs), so the server may start its MCP server (`cua-driver mcp`, and on Windows only that) for computer use. */
 // "chrome-extra": chrome-install writes the extension's extra files too (popup, confirm page, icons; server checks it).
+// "chrome-store": chrome-store opens the extension's Chrome Web Store page in Chrome here (openChromeStore).
 // `device`: this computer holds a key for the person's vaults (devicekey.cjs): it answers what the Mac's logins helper
 // answers (set up, link with the phone, give it vaults, approve a release).
-const capsFor = (platform, cua = false, device = false, channel = false) => [...(platform === 'windows' ? ['resume'] : ['spawn', 'resume']), 'chrome-extra', ...(cua ? ['cua'] : []), ...(device ? DEVICE_CAPS : []), ...(channel ? ['update-channel'] : [])];
+const capsFor = (platform, cua = false, device = false, channel = false) => [...(platform === 'windows' ? ['resume'] : ['spawn', 'resume']), 'chrome-extra', 'chrome-store', ...(cua ? ['cua'] : []), ...(device ? DEVICE_CAPS : []), ...(channel ? ['update-channel'] : [])];
 
 /** Claude Code's config text → signed in (it names an account) and its email; no secret is read. The same rule as
  *  server/claudethere.ts `claudeOfConfig` (the Mac's service), tested with the same cases. */
@@ -247,6 +249,7 @@ function jobText(m) {
   if (m.t === 'run') return String(m.command || '');
   if (m.t === 'action') return `${m.name} ${m.args?.path ?? ''}${m.name === 'file.write' ? ` (${Buffer.byteLength(String(m.args?.content ?? ''))} bytes)` : ''}`;
   if (m.t === 'chrome-install') return 'Install or update the Taskdesk Chrome extension (code from the Taskdesk server) in ~/.taskdesk/chrome-extension';
+  if (m.t === 'chrome-store') return 'Open the Taskdesk extension in the Chrome Web Store';
   if (m.t === 'spawn') return typeof m.script === 'string' && m.script ? m.script : (Array.isArray(m.argv) ? m.argv : []).join(' ');
   return String(m.t);
 }
@@ -288,6 +291,28 @@ function openFolder(dir, { platform = process.platform, spawnFn = spawn, onError
     onError(e);
     return null;
   }
+}
+
+/**
+ * The phone app's "Open on my computer" (server macchannel.ts openChromeStoreOnMac): the Taskdesk extension's page in
+ * the Chrome Web Store, in Google Chrome here (a running Chrome takes it as a new tab), else in the default browser. The
+ * server sends only the extension's id; the address is built here, so nothing but that one store page can open.
+ */
+function openChromeStore(ext, { platform = process.platform, spawnFn = spawn, find = findChrome, onError = () => {} } = {}) {
+  if (typeof ext !== 'string' || !/^[a-p]{32}$/.test(ext)) throw new Error('not a Chrome extension id');
+  const url = `https://chromewebstore.google.com/detail/${ext}`;
+  const chrome = find(platform);
+  if (chrome) {
+    try {
+      const child = spawnFn(chrome, [url], { detached: true, stdio: 'ignore', windowsHide: true });
+      child?.on?.('error', onError);
+      child?.unref?.();
+      return { url, openedChrome: true, hasChrome: true };
+    } catch (e) {
+      onError(e);
+    }
+  }
+  return { url, openedChrome: false, hasChrome: !!chrome, openedBrowser: !!openFolder(url, { platform, spawnFn, onError }) };
 }
 
 /** Ends a process and what it started: its group elsewhere, its tree on Windows. */
@@ -345,6 +370,9 @@ function createAgent({ server, platform = platformName(), host = os.hostname(), 
     // says: `auto` is the server's word only, and a command that runs unasked could read that key as this user. So the
     // rule that makes its approvals count is kept here, not on the server (docs/logins.md "Windows and Linux").
     if (m.auto === true && m.t !== 'chrome-install' && !device?.hasKey?.()) return { ok: true };
+    // chrome-store runs nothing and reads nothing: it opens the one Web Store page built here (openChromeStore), where
+    // Chrome itself asks before it adds the extension. The person's own click on the phone started it.
+    if (m.t === 'chrome-store') return { ok: true };
     const task = taskOf(m);
     const key = task.id || '?';
     if (task.id && (grants.get(key) ?? 0) > Date.now()) return { ok: true };
@@ -385,6 +413,10 @@ function createAgent({ server, platform = platformName(), host = os.hostname(), 
     const started = Date.now();
     const timeoutMs = Math.min(Math.max(Number(m.timeoutMs) || 600_000, 1_000), 600_000);
     try {
+      if (m.t === 'chrome-store') {
+        const r = openChromeStore(m.ext, { onError: (e) => log(`open Chrome Web Store failed: ${e?.message || e}`) });
+        return { exitCode: 0, output: JSON.stringify(r), ms: Date.now() - started };
+      }
       if (m.t === 'chrome-install') {
         const allow = ['manifest.json', 'background.js', 'config.js'];
         const files = m.files && typeof m.files === 'object' ? m.files : null;
@@ -642,7 +674,7 @@ function createAgent({ server, platform = platformName(), host = os.hostname(), 
         if (Array.isArray(m.agents)) void agents.setBins(m.agents).then(() => status.state === 'connected' && sendOn(sock, statsOf()), () => {});
         return;
       }
-      if ((m.t === 'run' || m.t === 'action' || m.t === 'chrome-install') && typeof m.id === 'string') return onJob(m);
+      if ((m.t === 'run' || m.t === 'action' || m.t === 'chrome-install' || m.t === 'chrome-store') && typeof m.id === 'string') return onJob(m);
       if (m.t === 'ack' && typeof m.id === 'string') {
         if (jobs.get(m.id)?.state === 'done') jobs.delete(m.id);
         return;
@@ -772,4 +804,4 @@ function confirmText({ task, command, kind, purpose }) {
   };
 }
 
-module.exports = { baseEnv, claudeOfConfig, claudeHere, commandPreview, PURPOSES, platformName, channelUrl, onPath, shellFor, expandPath, samePath, insideAny, machine, capsFor, helloOf, channelAnswer, toolSpawn, checkFileAction, jobText, taskOf, openFolder, createAgent, shouldRun, confirmText, GRANT_MS, ASK_MS };
+module.exports = { baseEnv, claudeOfConfig, claudeHere, commandPreview, PURPOSES, platformName, channelUrl, onPath, shellFor, expandPath, samePath, insideAny, machine, capsFor, helloOf, channelAnswer, toolSpawn, checkFileAction, jobText, taskOf, openFolder, openChromeStore, createAgent, shouldRun, confirmText, GRANT_MS, ASK_MS };

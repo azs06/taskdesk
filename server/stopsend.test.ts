@@ -468,3 +468,21 @@ describe('no usable account after Stop', () => {
     });
   }
 });
+
+test('Codex keeps replies sent during Send now shutdown behind the selected message', async () => {
+  const { id, unit } = await working('codex');
+  try {
+    await send(id, 'urgent correction', 'continue', 'person', undefined, SAM);
+    await sendNow(id, userEv(id, 'urgent correction')!.id);
+    await send(id, 'later detail', 'continue', 'person', undefined, SAM);
+    await until('Codex read the correction', () => reads('codex', unit, 1).length > 0);
+    assert.match(reads('codex', unit, 1)[0], /urgent correction/);
+    assert.doesNotMatch(reads('codex', unit, 1)[0], /later detail/);
+    assert.equal(userEv(id, 'later detail')?.queued, true);
+    fs.writeFileSync(path.join(log, unit + '.codex.1.release'), '');
+    await until('Codex read the later detail', () => reads('codex', unit, 2).length > 0);
+    assert.deepEqual(reads('codex', unit, 2), ['later detail']);
+  } finally {
+    await finish('codex', id, unit);
+  }
+});

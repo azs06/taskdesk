@@ -556,8 +556,16 @@ const hostinger = {
     if (!ubuntu) throw new ProviderError('other', 'Hostinger does not offer plain Ubuntu 24.04 for this VPS right now. Set it up in hPanel instead, with the user data from the setup page.');
     let dc = vps.dataCenter;
     if (!dc) dc = ((await http('GET', '/api/vps/v1/data-centers')) || [])[0]?.id;
-    // A retry of the same request takes the script of the try before (same name) instead of a second one.
-    const script = (retry && requestId && (await hostingerScript(http, requestId))) || (await http('POST', '/api/vps/v1/post-install-scripts', { name: scriptName(requestId), content: userData }));
+    // A retry of the same request reuses the script of the try before (same name) only when its content still matches;
+    // after onMiss() refreshes the setup token (or when content is missing), delete the stale script and make a new one.
+    let script = retry && requestId ? await hostingerScript(http, requestId) : null;
+    if (script && script.content !== userData) {
+      await http('DELETE', `/api/vps/v1/post-install-scripts/${encodeURIComponent(script.id)}`).catch((err) => {
+        if (err?.status !== 404) throw err;
+      });
+      script = null;
+    }
+    if (!script) script = await http('POST', '/api/vps/v1/post-install-scripts', { name: scriptName(requestId), content: userData });
     try {
       await http('POST', `/api/vps/v1/virtual-machines/${encodeURIComponent(vps.id)}/setup`, { template_id: ubuntu.id, data_center_id: dc, post_install_script_id: script.id, hostname: NAME, install_monarx: false, enable_backups: false, ...(key ? { ssh_keys: [key.publicKey] } : {}) });
     } catch (err) {

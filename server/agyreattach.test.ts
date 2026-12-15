@@ -28,12 +28,17 @@ fs.writeFileSync(
   `import fs from 'node:fs';
 import readline from 'node:readline';
 const L = process.env.FAKE_LOG;
+let pending;
 const out = (m) => process.stdout.write(JSON.stringify(m) + '\\n');
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const m = JSON.parse(line);
   if (m.method === 'initialize') out({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1 } });
   else if (m.method === 'session/new') out({ jsonrpc: '2.0', id: m.id, result: { sessionId: 'judge-1' } });
   else if (m.method === 'session/resume') out({ jsonrpc: '2.0', id: m.id, result: { sessionId: m.params.sessionId } });
+  else if (m.method === 'session/cancel' && pending) {
+    fs.writeFileSync(L + '/cancelled', m.params.sessionId);
+    out({ jsonrpc: '2.0', id: pending, result: { stopReason: 'cancelled' } });
+  }
   else if (m.method === 'session/prompt') {
     const text = (m.params.prompt || []).map((p) => p.text || '').join('');
     if (m.params.sessionId === 'judge-1') {
@@ -42,6 +47,10 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
       return;
     }
     fs.appendFileSync(L + '/prompts', JSON.stringify({ sessionId: m.params.sessionId, text }) + '\\n');
+    if (m.params.sessionId === 'agy-busy' && text.includes('long-running step')) {
+      pending = m.id;
+      return;
+    }
     out({ jsonrpc: '2.0', method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Continued cleanly after restart.' } } } });
     out({ jsonrpc: '2.0', id: m.id, result: { stopReason: 'end_turn' } });
   } else if (m.method === 'session/close') out({ jsonrpc: '2.0', id: m.id, result: {} });
@@ -156,4 +165,26 @@ test('recover: Antigravity reattach with exit 75 (session gone) falls back to re
   assert.equal(prompts.length, 1);
   assert.equal(prompts[0].sessionId, 'agy-sess-1');
   assert.match(prompts[0].text, /Taskdesk service restarted while you were working/);
+});
+
+test('Antigravity Send now cancels the running step and delivers through the selected reply once', { timeout: 30_000 }, async () => {
+  const { send, sendNow, stop } = await import('./runner.ts');
+  const { id } = store.createTask({ prompt: 'p', cwd: work, model: '', provider: 'antigravity', owner: 'sam', createdBy: { kind: 'person', person: 'sam' } });
+  store.updateTask(id, { sessionId: 'agy-busy', sessionProvider: 'antigravity' });
+  const file = path.join(log, 'prompts');
+  const prompts = () => fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { sessionId: string; text: string }).filter((p) => p.sessionId === 'agy-busy') : [];
+  const first = send(id, 'long-running step', 'continue');
+  try {
+    await until('Antigravity is working', () => prompts().length === 1);
+    for (const text of ['earlier reply', 'urgent reply', 'later reply']) await send(id, text, 'continue', 'person', undefined, { person: 'sam' });
+    const ev = store.getEvents(id).find((e) => e.kind === 'user' && e.text === 'urgent reply');
+    assert.ok(ev?.kind === 'user' && ev.queued);
+    await sendNow(id, ev.id);
+    await until('selected and later replies both arrived', () => prompts().length >= 3);
+    await first;
+    assert.equal(fs.readFileSync(path.join(log, 'cancelled'), 'utf8'), 'agy-busy');
+    assert.deepEqual(prompts().map((p) => p.text.match(/(?:earlier|urgent|later) reply/g)), [null, ['earlier reply', 'urgent reply'], ['later reply']]);
+  } finally {
+    stop(id);
+  }
 });

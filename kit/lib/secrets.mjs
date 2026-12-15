@@ -48,6 +48,11 @@ function fileWrite(service, account, value) {
   touchMeta(service, account)
 }
 function fileDelete(service, account) {
+  if (service === 'Claude Code-credentials') {
+    const had = fs.existsSync(CLAUDE_CREDS)
+    fs.rmSync(CLAUDE_CREDS, { force: true })
+    return had
+  }
   const all = readJson(STORE, {})
   if (all[service]?.[account] === undefined) return false
   delete all[service][account]

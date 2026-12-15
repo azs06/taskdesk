@@ -96,7 +96,7 @@ test('a Windows PC pairs like a Mac: it waits, the person trusts it; it runs com
   const st = mc.macStatus('ann');
   assert.equal(st.online, true);
   assert.equal(st.info?.home, 'C:\\Users\\ann', 'a Windows home folder is kept');
-  assert.deepEqual(st.info?.caps, ['resume', 'chrome-extra']);
+  assert.deepEqual(st.info?.caps, ['resume', 'chrome-extra', 'chrome-store']);
   assert.equal(mc.liveComputerPlatform('ann'), 'windows');
   // No task sessions or tools there: no "my computer" place, and a spawn ends with why.
   assert.equal(mc.macCanSpawn('ann'), false);
@@ -127,7 +127,7 @@ test('a Windows PC with Cua Driver: cua_pc only with "without asking", and it st
   await until('connected', () => pc.status().state === 'connected');
   mc.setMacAuto('ann', true);
   // Not installed yet: no Cua tools.
-  assert.deepEqual(mc.macStatus('ann').info?.caps, ['resume', 'chrome-extra']);
+  assert.deepEqual(mc.macStatus('ann').info?.caps, ['resume', 'chrome-extra', 'chrome-store']);
   assert.equal(mc.computerCua('ann'), null);
   // Installed: the app tells the server at once.
   installed = bin;

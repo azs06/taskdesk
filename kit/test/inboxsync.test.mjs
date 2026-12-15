@@ -272,6 +272,36 @@ function fakeApis() {
   return { fetcher, asked }
 }
 
+test('runSync: the person\'s own answer written in Gmail itself (SENT, not INBOX) brings its conversation in', async () => {
+  fs.writeFileSync(path.join(dir, 'connectors.json'), JSON.stringify({ connectors: { 'google-work': { recipe: 'google', type: 'stdio', email: 'me@example.com', env: { USER_GOOGLE_EMAIL: 'me@example.com', WORKSPACE_MCP_CREDENTIALS_DIR: '${TASKDESK_KIT_HOME}/google' } } } }))
+  fs.mkdirSync(path.join(dir, 'google'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'google', 'me@example.com.json'), JSON.stringify({ token: 'ya29.ok', expiry: '2999-01-01T00:00:00Z', refresh_token: 'r', client_id: 'c', token_uri: 'https://oauth2.googleapis.com/token' }))
+  // t1: Jane asked (INBOX), the person answered in Gmail (SENT only). t2: a new mail the person sent, not in the inbox.
+  const t1 = { id: 't1', messages: [msg('m1', 'Jane <jane@example.com>', 'Can we talk price?'), msg('m2', 'Me <me@example.com>', 'Sure, Friday', ['SENT'])] }
+  const t2 = { id: 't2', messages: [msg('m3', 'Me <me@example.com>', 'Lunch?', ['SENT'])] }
+  const labels = []
+  const fetcher = async url => {
+    const u = new URL(url)
+    const ok = j => new Response(JSON.stringify(j), { status: 200 })
+    if (u.pathname.endsWith('/profile')) return ok({ emailAddress: 'me@example.com', historyId: '600' })
+    if (u.pathname.endsWith('/history')) {
+      const label = u.searchParams.get('labelId')
+      labels.push(label)
+      return ok({ historyId: '600', history: label === 'SENT' ? [{ messagesAdded: [{ message: { id: 'm2', threadId: 't1' } }, { message: { id: 'm3', threadId: 't2' } }] }] : [] })
+    }
+    if (u.pathname.endsWith('/threads/t1')) return ok(t1)
+    if (u.pathname.endsWith('/threads/t2')) return ok(t2)
+    if (u.pathname.endsWith('/threads')) return ok({ threads: [{ id: 't1' }] }) // the inbox mirror
+    return new Response('{}', { status: 404 })
+  }
+  const r = (await s.runSync({ sources: [{ id: 'g', channel: 'email', connector: 'google-work', account: 'me@example.com', cursor: '590' }] }, { fetcher, dir, now: 1796690100_000 })).results[0]
+  assert.equal(r.error, undefined, r.error)
+  assert.deepEqual(labels, ['INBOX', 'SENT'])
+  assert.deepEqual([r.ok, r.catchup, r.cursor], [true, undefined, '600'])
+  assert.deepEqual(r.threads.map(t => t.ext), ['t1'], 'only the conversation in the inbox')
+  assert.deepEqual(r.threads[0].messages.map(m => [m.id, m.fromMe]), [['m1', false], ['m2', true]], 'the answer is there: answeredToDone can close it')
+})
+
 test('runSync: Gmail and Slack end to end, cursors, an old cursor, an unsupported channel', async () => {
   fs.writeFileSync(path.join(dir, 'connectors.json'), JSON.stringify({ connectors: {
     'google-work': { recipe: 'google', type: 'stdio', email: 'me@example.com', env: { USER_GOOGLE_EMAIL: 'me@example.com', WORKSPACE_MCP_CREDENTIALS_DIR: '${TASKDESK_KIT_HOME}/google' } },

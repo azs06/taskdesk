@@ -88,3 +88,27 @@ test('search: known threads over whole threads, Gmail\'s own search with known h
   const r2 = await api('GET', '/api/inbox/search?q=' + encodeURIComponent('old contract'));
   assert.ok(r2.body.local.includes(o.body.id));
 });
+
+test('search: list rows and whole threads agree on earlier senders and recipients', async () => {
+  const { searchThreads } = await import('../web/inboxsearch.ts');
+  const source = (await api('POST', '/api/inbox/sources', { channel: 'email', account: 'history@example.com' })).body.source;
+  const now = Date.now();
+  const messages = [
+    { id: 'a', from: 'Build Robot', addr: 'bot@mail.example.org', to: 'team@example.org', text: 'first message', at: now - 2 },
+    { id: 'b', from: 'Me', fromMe: true, text: 'my reply', at: now - 1 },
+    { id: 'c', from: 'Buyer', text: 'last reply', at: now },
+  ];
+  const { id } = (await api('POST', '/api/inbox/threads', { source: source.id, ext: 'history', messages })).body;
+  const list = (await api('GET', '/api/inbox')).body;
+  const brief = list.threads.find((t: { id: string }) => t.id === id);
+  assert.equal(brief.count, 3);
+  assert.deepEqual(brief.messages.map((m: { id: string }) => m.id), ['c']);
+  assert.ok(!JSON.stringify(brief).includes('first message'));
+  for (const [q, expected] of [
+    ['-from:me', false], ['-to:team@example.org', false], ['from:buyer', true], ['to:example.org', true],
+  ] as const) {
+    const result = await api('GET', '/api/inbox/search?q=' + encodeURIComponent(q));
+    assert.equal(result.body.local.includes(id), expected, q);
+    assert.equal(searchThreads([brief], q, now).length > 0, expected, q);
+  }
+});

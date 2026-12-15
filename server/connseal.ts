@@ -1,4 +1,5 @@
-// Sealed connectors (docs/security-model.md "Connector sign-ins", kit/docs/connectors.md "Levels"). A connector at
+// Sealed connectors (docs/security-model.md "Connectors that ask you" and its design section "Connector sign-ins: the
+// device mints the access token", kit/docs/connectors.md "Levels"). A connector at
 // "Asks you" keeps its sign-in on the server only sealed to the person's devices, exactly like a Passwords vault at
 // "Asks you" (pwstore.ts): its credential (the kit's export, kit/lib/credseal.mjs: OAuth tokens, a Google or
 // Microsoft token file) is an item of the person's vault that asks (secrets.ts CRED_SERVICE), whose key only their
@@ -8,6 +9,8 @@
 //              read of the person's connectors, logins.ts): export, store at "Asks you" (only the vault's public key is
 //              needed), its own keys follow to "Asks you" unless a connector that does not ask uses them too, then
 //              the kit drops the clear copies. Idempotent: nothing in the clear, nothing to do.
+//   (Being replaced, TAS-519: an approval no longer opens the sign-in for the server; the approving device refreshes it
+//   itself and hands over only a short-lived access token. The design is in docs/security-model.md.)
 //   approve    a task's request of the connector (vault.ts) is linked to a key request (sitelogins.ts, kind
 //              `secret`) for the credential and those keys: any one of the person's devices approves it with Face ID
 //              or Touch ID and hands over the vault's token; the values go into that approval's memory (vault.ts
