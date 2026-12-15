@@ -2616,7 +2616,7 @@ export function Chat(props: {
     const key = itemKey(it);
     const files = turnFiles.get(key);
     const filesEl = files?.length ? (
-      <button
+      <button /* design-lint: allow inline turn files summary row */
         type="button"
         className="turn-files-line"
         onClick={() => props.onOpenChanges?.()}

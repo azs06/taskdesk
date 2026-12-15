@@ -253,7 +253,7 @@ fun TurnFoldLine(label: String, open: Boolean, loading: Boolean = false, onToggl
             Text(label, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (open) Column(Modifier.padding(start = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (loading) Text(tr("Loading…"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint)
+            if (loading) ShimmerText(tr("Loading…"), style = MaterialTheme.typography.labelSmall)
             else content()
         }
     }

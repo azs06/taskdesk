@@ -370,7 +370,7 @@ struct TurnFoldLine<Content: View>: View {
             if open {
                 VStack(alignment: .leading, spacing: 14) {
                     if loading {
-                        ProgressView().controlSize(.small)
+                        ShimmerText(tr("Loading…"), font: .footnote)
                     } else {
                         content()
                     }

@@ -267,13 +267,6 @@ export function originOf(ev: ItemEvent): Origin {
   return { kind: 'taskdesk' };
 }
 
-function actionOf(x: unknown): Action | undefined {
-  if (!isObj(x)) return undefined;
-  const key = valid(ACTION_KEY_VALUES, x.key);
-  if (!key) return undefined;
-  return clean({ key, arg: str(x.arg) });
-}
-
 /** The item of one event, or null for a kind no app shows (an old `mail` row, anything unknown). Never throws. */
 export function toItem(ev: ItemEvent, o: ToItemOptions = {}): ChatItem | null {
   try {
