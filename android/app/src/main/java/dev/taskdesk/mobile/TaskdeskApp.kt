@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import com.google.firebase.FirebaseApp
+import dev.taskdesk.mobile.push.NeedsYouSound
 import com.google.firebase.FirebaseOptions
 
 class TaskdeskApp : Application() {
@@ -49,21 +50,26 @@ class TaskdeskApp : Application() {
     }
 
     companion object {
+        /** The bases of a task's channels; the id posted to adds the sound (NeedsYouSound.channel). */
         const val CHANNEL_TASKS = "tasks"
         const val CHANNEL_OTHER = "other"
         const val CHANNEL_PRIORITY = "priority"
         val pushBuilt: Boolean get() = BuildConfig.FCM_APP_ID.isNotEmpty()
 
-        /** The notification channels, named in the app's language; again after a language change renames them (same ids). */
+        /** The notification channels, named in the app's language; again after a language change renames them (same ids)
+         *  and after a change of the Needs you sound (a task's channel id names its sound, NeedsYouSoundRules). */
         fun createChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_TASKS, tr("Tasks that need you"), NotificationManager.IMPORTANCE_HIGH))
+            // A task's channels carry this phone's "Sound when a task needs you" (NeedsYouSound): one id per sound.
+            NeedsYouSound.makeChannel(ctx, nm, CHANNEL_TASKS) { NotificationChannel(it, tr("Tasks that need you"), NotificationManager.IMPORTANCE_HIGH) }
             nm.createNotificationChannel(NotificationChannel(CHANNEL_OTHER, tr("Reminders and sign-ins"), NotificationManager.IMPORTANCE_DEFAULT))
             // Priority tasks (Priority.kt): their cards show as heads-up, so they get through while the phone is in use.
-            nm.createNotificationChannel(NotificationChannel(CHANNEL_PRIORITY, tr("Priority tasks"), NotificationManager.IMPORTANCE_HIGH).apply {
-                description = tr("Cards of the tasks you marked as priority")
-                enableVibration(true)
-            })
+            NeedsYouSound.makeChannel(ctx, nm, CHANNEL_PRIORITY) {
+                NotificationChannel(it, tr("Priority tasks"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = tr("Cards of the tasks you marked as priority")
+                    enableVibration(true)
+                }
+            }
         }
     }
 }

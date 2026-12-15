@@ -35,6 +35,7 @@ test('archivePage: newest archived first, pages by a cursor without gaps or repe
   assert.deepEqual(p1.tasks.map((t) => t.id), ['a3', 'a2']);
   assert.equal(p1.next, '300_a2');
   const p2 = archivePage(list, { before: p1.next, limit: 2 });
+  assert.equal(p2.total, p1.total);
   assert.deepEqual(p2.tasks.map((t) => t.id), ['a4', 'a1']);
   assert.equal(p2.next, null);
   // A task archived after the first page went out does not move the second page.

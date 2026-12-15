@@ -4,6 +4,7 @@
 // question or wants a plan approved (PreToolUse on AskUserQuestion|ExitPlanMode). The script opens the
 // app on that very session (claude://code/continue), and does nothing while Claude is already in front.
 // Every session, also background ones. Off by default.
+import { updateEventHooks } from './eventhooks.mjs'
 import path from 'node:path'
 import { HOME, KIT, readJson, writeJson } from './util.mjs'
 
@@ -22,21 +23,7 @@ const EVENTS = [
 /** Adds (on) or removes (off) the focus hooks; anything else in hooks stays as it is. */
 export function applyFocus(on) {
   const s = readJson(SETTINGS, {})
-  s.hooks ??= {}
-  for (const [event] of EVENTS) {
-    const groups = (s.hooks[event] ?? [])
-      .map(g => ({ ...g, hooks: (g.hooks ?? []).filter(h => !ours(h)) }))
-      .filter(g => g.hooks.length)
-    if (groups.length) s.hooks[event] = groups
-    else delete s.hooks[event]
-  }
-  if (on) {
-    for (const [event, matcher] of EVENTS) {
-      s.hooks[event] ??= []
-      s.hooks[event].push(matcher ? { matcher, hooks: [hook()] } : { hooks: [hook()] })
-    }
-  }
-  if (!Object.keys(s.hooks).length) delete s.hooks
+  updateEventHooks(s, EVENTS, ours, on ? hook : null)
   writeJson(SETTINGS, s, { mode: 0o644 })
   return on ? 'desktop app comes to the front when a session needs you' : 'focus hooks off'
 }

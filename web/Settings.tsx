@@ -1,3 +1,4 @@
+import { PHONE_QUERY, useMedia } from "./useMedia.ts";
 // Settings (⌘, · the gear in the sidebar · ⌘K "Settings"): every setting of Taskdesk on one screen, like the
 // iPhone's Settings. Left the sections, right the open one. The heavy sections are the existing dialogs
 // (accounts, connectors, Your Mac, places, iPhone pairing, Taskdesk Chrome), drawn inside <Embedded> so they keep
@@ -191,7 +192,7 @@ export function Settings({
   const current = sections.find((s) => s.id === section) ?? sections[0];
   // A phone (full screen, under 700 px) works like a phone's own settings: the list of sections first, then one page
   // with a back button to the list. Beside the chat keeps its strip of sections above the page.
-  const narrow = useNarrow();
+  const narrow = useMedia(PHONE_QUERY);
   const phone = narrow && !beside;
   // Wide screens: Settings is a window over the app (the app stays visible behind a dimmed backdrop; esc or a click
   // on the backdrop closes it); a phone keeps the full screen.
@@ -520,20 +521,6 @@ export function Settings({
     </div>
     </>
   );
-}
-
-/** Under 700 px wide (a phone, or a narrow window), following changes. */
-function useNarrow() {
-  const q = "(max-width: 700px)";
-  const [on, setOn] = useState(() => matchMedia(q).matches);
-  useEffect(() => {
-    const m = matchMedia(q);
-    const f = () => setOn(m.matches);
-    f();
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
-  return on;
 }
 
 /** A block of rows in one quiet box (the Models page's look): an optional head inside the box. `note`: extra detail

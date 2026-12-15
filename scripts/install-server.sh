@@ -895,6 +895,9 @@ elif [ -f /usr/local/sbin/taskdesk-backup ]; then
   # Backups set up earlier: the installed taskdesk-backup comes along with every update (fixes to restore, too).
   install -m 0750 -o root -g root "$ROOT/scripts/server/taskdesk-backup" /usr/local/sbin/taskdesk-backup && ok "taskdesk-backup updated"
 fi
+# An update runs none of the optional scripts again: the commands they copied into /usr/local get this version here.
+step "Installed server commands"
+"$APP/scripts/server/refresh-commands.sh" 2>&1 | sed 's/^/  /' || warn "scripts/server/refresh-commands.sh failed (see above)"
 
 TS_NAME=""
 if have tailscale; then TS_NAME="$( (tailscale status --json 2>/dev/null || true) | jq -r '.Self.DNSName // empty' 2>/dev/null | sed 's/\.$//' || true)"; fi

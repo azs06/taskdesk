@@ -150,6 +150,7 @@ fun IssuesScreen(
     val ctx = IssueRules.GroupCtx(list.me, list.people.map { it.id }, list.groups.map { it.id }, list.labels.map { it.name })
     val cmp = IssueRules.sorter(view.order, view.desc)
     val lanes = !simple && !view.list && view.groupBy == IssueRules.GroupBy.WHO
+    val byTaskId = remember(tasks) { tasks.associateBy { it.id } }
     val shown = IssueRules.filter(list.issues, view.who, group?.takeIf { g -> list.groups.any { it.id == g } }, query, list.me, team, simple)
     // The board's columns by another grouping: one at a time, picked in a row of chips.
     val columns = if (simple || view.list || lanes) emptyList() else
@@ -358,7 +359,7 @@ fun IssuesScreen(
     if (display) DisplaySheet(view, onDismiss = { display = false }, onSimple = { display = false; actions.setStyle("simple") }) { actions.view(it) }
 
     editing?.let { id -> list.issues.firstOrNull { it.id == id } }?.let { i ->
-        IssueEditor(i, list, tasks, simple = simple, offline = offline, onDismiss = { editing = null },
+        IssueEditor(i, list, byTaskId, simple = simple, offline = offline, onDismiss = { editing = null },
             onOpenTask = { t -> editing = null; actions.openTask(t) },
         ) { fields ->
             editing = null
@@ -371,7 +372,7 @@ fun IssuesScreen(
         // From a board column: the column's status, priority, group or label.
         val colKey = col?.first?.takeIf { !simple && !view.list && !lanes }
         val colStatus = colKey?.takeIf { view.groupBy == IssueRules.GroupBy.STATUS }
-        IssueEditor(null, list, tasks, simple = simple, offline = offline, onDismiss = { adding = false }, onOpenTask = {},
+        IssueEditor(null, list, byTaskId, simple = simple, offline = offline, onDismiss = { adding = false }, onOpenTask = {},
             defaults = IssueDefaults(
                 status = colStatus ?: if (forMe) "todo" else "backlog",
                 assignee = if (forMe) list.me else null,
@@ -641,7 +642,7 @@ class IssueDefaults(val status: String, val assignee: String?, val group: String
 private fun IssueEditor(
     issue: Issue?,
     list: IssueList,
-    tasks: List<TaskItem>,
+    byTaskId: Map<String, TaskItem>,
     simple: Boolean,
     offline: Boolean,
     onDismiss: () -> Unit,
@@ -659,7 +660,7 @@ private fun IssueEditor(
     var labels by remember { mutableStateOf((issue?.labels ?: defaults?.labels).orEmpty().toSet()) }
     var due by remember { mutableStateOf(issue?.due) }
     var remind by remember { mutableStateOf(issue?.remind.orEmpty().toSet()) }
-    val from = issue?.taskId?.let { id -> tasks.firstOrNull { it.id == id } }
+    val from = issue?.taskId?.let(byTaskId::get)
 
     fun save() {
         if (issue == null) {

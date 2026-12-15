@@ -103,12 +103,14 @@ enum SettingsTree {
         ]
     }
 
-    /// Settings › Notifications (`NotificationsView`): push to this phone, then the kinds that reach it.
+    /// Settings › Notifications (`NotificationsView`): push to this phone, its sound when a task needs you, then the kinds
+    /// that reach it.
     enum Notifications {
         static let notifications = "Notifications" // i18n-ignore
+        static let sound = "Sound when a task needs you" // i18n-ignore
         static let reaches = "What reaches this device" // i18n-ignore
         static let groups = [
-            Group(title: "", rows: [notifications]),
+            Group(title: "", rows: [notifications, sound]),
             Group(title: reaches, rows: []),
         ]
     }

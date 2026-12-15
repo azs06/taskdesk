@@ -1,3 +1,4 @@
+import { applyDueFields } from './duefields.ts';
 // Issues (docs/todos.md): the person's to-dos grown into an issue tracker like Linear, shared with the team.
 // One file for the whole server, <data>/issues.json: every issue, the groups and the labels. Before it each person had
 // their own to-do file (<data>/todos.json, <data>/people/<id>/todos.json); `migrate` moves them in once and keeps the old
@@ -14,7 +15,7 @@ import { DATA_DIR, broadcast, eventsLoaded, getEvents, getTask, listTasks, onCha
 import { setAside } from './setaside.ts';
 import { isMultiplayer, listPeople } from './people.ts';
 import { dueZone, personZone } from './cronzone.ts';
-import { cleanDue, cleanGroupName, cleanRemind, nextColor, pastFires, type Zone } from '../web/todos.ts';
+import { cleanDue, cleanGroupName, nextColor, pastFires, type Zone } from '../web/todos.ts';
 import { cleanLabel, groupKeyFor, ISSUE_STATUSES, type IssueStatus } from '../web/issues.ts';
 
 export type { IssueStatus } from '../web/issues.ts';
@@ -308,15 +309,8 @@ function fieldsOf(f: File, me: string, body: Record<string, unknown>): { error?:
       set.assignee = p.id;
     }
   }
-  if ('due' in body) {
-    if (body.due === null || body.due === '') set.due = null;
-    else {
-      const d = cleanDue(body.due);
-      if (!d) return { error: 'due must be "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" (local time).', set };
-      set.due = d;
-    }
-  }
-  if ('remind' in body) set.remind = cleanRemind(body.remind);
+  const error = applyDueFields(body, set);
+  if (error) return { error, set };
   if ('taskId' in body) set.taskId = isTaskId(body.taskId) ? (body.taskId as string) : null;
   if ('agentTask' in body) set.agentTask = isTaskId(body.agentTask) ? (body.agentTask as string) : null;
   if ('order' in body && Number.isFinite(Number(body.order))) set.order = Number(body.order);

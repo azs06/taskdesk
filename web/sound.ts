@@ -1,10 +1,12 @@
-// The sound when a task newly lands in Needs you (Settings › Tasks and replies › "Sound when a task needs you", this device, on
-// by default). Built-in sounds are made with Web Audio (no sound files in the repo); shared sounds are audio files
+// The sound when a task newly lands in Needs you (Settings › Notifications › "Sound when a task needs you", this device, on
+// by default). Built-in sounds are made with Web Audio; shared sounds are audio files
 // anyone on this Taskdesk added once (server/sounds.ts), so everyone here can pick them. Which sound plays is this
 // device's choice. The desktop app may play any time (Electron needs no click first); a browser only after the person
-// clicked or typed in the page once, so the context is made, or resumed, at the first gesture.
+// clicked or typed in the page once, so the context is made, or resumed, at the first gesture. The phone apps play the
+// same built-ins (soundtones.ts) from WAV files on a task's push (soundwav.ts; ios PushSound.swift, android NeedsYouSound.kt).
 import { plainApi, type SharedSound } from "./api.ts";
 import { t } from "./i18n.ts";
+import { BUILTIN, type SoundTone } from "./soundtones.ts";
 
 export const SOUND_OFF_KEY = "needsYouSoundOff";
 const PICK_KEY = "needsYouSound";
@@ -13,56 +15,7 @@ export const OWN_MAX = 1_000_000;
 
 export type SoundChoice = { id: string; name: string; own: boolean; mine?: boolean; removable?: boolean };
 
-type Tone = { freq: number; at: number; dur: number; type?: OscillatorType; to?: number; vol?: number };
-
-// Each built-in: tones with a quick attack and a soft decay (`to`: the pitch it glides to).
-const BUILTIN: { id: string; name: string; tones: Tone[] }[] = [
-  {
-    id: "chime",
-    name: "Chime", // i18n-ignore: SoundPick shows the built-in names translated
-    tones: [
-      { freq: 659.25, at: 0, dur: 0.6 },
-      { freq: 880, at: 0.12, dur: 0.6 },
-    ],
-  },
-  { id: "pop", name: "Pop", tones: [{ freq: 880, to: 330, at: 0, dur: 0.12, vol: 0.35 }] },
-  {
-    id: "ding",
-    name: "Ding", // i18n-ignore
-    tones: [
-      { freq: 1318.5, at: 0, dur: 1.1, type: "triangle" },
-      { freq: 2637, at: 0, dur: 0.5, vol: 0.05 },
-    ],
-  },
-  {
-    id: "marimba",
-    name: "Marimba", // i18n-ignore
-    tones: [
-      { freq: 523.25, at: 0, dur: 0.3 },
-      { freq: 2093, at: 0, dur: 0.08, vol: 0.06 },
-      { freq: 783.99, at: 0.14, dur: 0.35 },
-      { freq: 3136, at: 0.14, dur: 0.08, vol: 0.06 },
-    ],
-  },
-  {
-    id: "arpeggio",
-    name: "Arpeggio", // i18n-ignore
-    tones: [
-      { freq: 523.25, at: 0, dur: 0.35, type: "triangle" },
-      { freq: 659.25, at: 0.09, dur: 0.35, type: "triangle" },
-      { freq: 783.99, at: 0.18, dur: 0.35, type: "triangle" },
-      { freq: 1046.5, at: 0.27, dur: 0.6, type: "triangle" },
-    ],
-  },
-  {
-    id: "knock",
-    name: "Knock", // i18n-ignore
-    tones: [
-      { freq: 220, to: 120, at: 0, dur: 0.09, vol: 0.5 },
-      { freq: 220, to: 120, at: 0.16, dur: 0.09, vol: 0.5 },
-    ],
-  },
-];
+type Tone = SoundTone;
 
 let ctx: AudioContext | null = null;
 

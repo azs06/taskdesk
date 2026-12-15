@@ -637,8 +637,8 @@ test('a site without a known item: the approval lists the vault once and fetches
 });
 
 test('setup routes: the person or their own agent (a task tool), never another person\'s agent', () => {
-  assert.equal(_personOf({ person: null, actor: { kind: 'system' } }, true), '');
-  assert.equal(_personOf({ person: null, actor: { kind: 'system' }, via: 't1' }, true), '');
+  assert.equal(_personOf({ person: null, actor: { kind: 'system' } }), '');
+  assert.equal(_personOf({ person: null, actor: { kind: 'system' }, via: 't1' }), '');
 });
 
 test('review fixes: the approval is the one the phone showed, a deny during the fetch wins, only the setup\'s token opens a vault', async () => {

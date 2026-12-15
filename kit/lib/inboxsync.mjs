@@ -894,14 +894,18 @@ export async function readable({ fetcher = fetch, dir = CONFIG_DIR } = {}) {
 
 // ---- sending (the person's Send: exactly the approved text, in the same conversation) ----
 
-/** "A <a@x>, \"B, C\" <b@x>" → its addresses, commas inside quotes kept. */
+/** "A <a@x>, \"B, C\" <b@x>" → its addresses, commas inside quotes kept. A semicolon separates too, as Outlook copies
+ *  a list ("a@x; b@x"), so what New mail accepts (web/mailview.ts splitAddressList) is also what it sends. A group
+ *  (RFC 5322: "Team: a@x, b@x;", and "undisclosed-recipients:;" of a mail sent only in Bcc) gives its members: the
+ *  label before the colon is no address, and the semicolon ends the group. */
 export function splitAddresses(v) {
   const out = []
   let cur = ''
   let quoted = false
   for (const ch of String(v ?? '')) {
     if (ch === '"') quoted = !quoted
-    if (ch === ',' && !quoted) {
+    if (ch === ':' && !quoted && !/[@<]/.test(cur)) cur = ''
+    else if ((ch === ',' || ch === ';') && !quoted) {
       if (cur.trim()) out.push(cur.trim())
       cur = ''
     } else cur += ch

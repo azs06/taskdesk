@@ -4,6 +4,7 @@ import dev.taskdesk.mobile.tr
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.taskdesk.mobile.SettingsTree
 import dev.taskdesk.mobile.TaskdeskApp
+import dev.taskdesk.mobile.push.NeedsYouSound
+import dev.taskdesk.mobile.push.NeedsYouSoundRules
 import dev.taskdesk.mobile.push.NotifyKinds
 import dev.taskdesk.mobile.push.Push
 import kotlinx.coroutines.launch
@@ -54,6 +59,9 @@ fun NotificationsSection(demo: Boolean) {
     val enabled by Push.enabled.collectAsState()
     val off by Push.off.collectAsState()
     val configured by Push.configured.collectAsState()
+    remember { NeedsYouSound.load(ctx) }
+    val soundOn by NeedsYouSound.on.collectAsState()
+    val soundPick by NeedsYouSound.pick.collectAsState()
     var osAllowed by remember { mutableStateOf(Push.osAllowed(ctx)) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
@@ -97,11 +105,32 @@ fun NotificationsSection(demo: Boolean) {
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         if (built && on) {
+            // Sound when a task needs you, like the web's switch and Sound picker (NeedsYouSound): picking plays it.
+            Toggle(tr(SettingsTree.Notifications.SOUND), null, soundOn, true) { v -> NeedsYouSound.set(ctx, v, soundPick) }
+            if (soundOn) SoundRow(soundPick) { id -> NeedsYouSound.set(ctx, true, id); NeedsYouSound.preview(ctx, id) }
+            HelpText(tr("Plays on a task's notification, also while the app is open. System sound: this device's own. This device only."), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Head(tr(SettingsTree.Notifications.REACHES))
             NotifyKinds.all.forEach { k ->
                 Toggle(tr(k.title), tr(k.detail), k.id !in off, true) { v -> Push.setKind(ctx, k.id, v) }
             }
             HelpText(tr("What you turn off still waits in the app. This device only."), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+    }
+}
+
+/** The Sound picker: the web's built-ins, then the system's sound. */
+@Composable
+private fun SoundRow(current: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SettingsRow(tr("Sound"), value = NeedsYouSound.name(current), onClick = { open = true }, chevron = false)
+        DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+            (NeedsYouSoundRules.builtins + NeedsYouSoundRules.SYSTEM).forEach { id ->
+                DropdownMenuItem(
+                    text = { Text(NeedsYouSound.name(id), fontWeight = if (id == current) FontWeight.SemiBold else null) },
+                    onClick = { open = false; onPick(id) },
+                )
+            }
         }
     }
 }

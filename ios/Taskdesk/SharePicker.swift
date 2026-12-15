@@ -74,7 +74,7 @@ struct SharePicker: View {
                             }
                             .buttonStyle(.plain)
                         }
-                        archiveMore
+                        ArchiveMore(section: section)
                     }
                 }
                 if section == .archived {
@@ -106,15 +106,6 @@ struct SharePicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel"), action: cancel) } }
             .task { if store.tasks.isEmpty { await store.refresh() } }
-        }
-    }
-
-    /// The end of the Archive while more pages wait: it loads the next one when it scrolls into view.
-    @ViewBuilder private var archiveMore: some View {
-        if section == .archived && store.archiveMore {
-            VStack(alignment: .leading, spacing: 10) { SkeletonRows(count: 2) }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .onAppear { Task { await store.loadArchive() } }
         }
     }
 }

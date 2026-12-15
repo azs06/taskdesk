@@ -38,6 +38,11 @@ final class DictationJobs: ObservableObject {
     @Published private(set) var errors: [String: String] = [:]
     private var shown: [String: @MainActor (String) -> Void] = [:]
 
+    /// A recording whose text could not be written down (upload, server error, too long): it stays on disk for Try
+    /// again until it works or the person closes the error (#3122). In memory only.
+    private struct Failed { let file: URL; let heard: String; let before: String; let api: API?; let keep: @MainActor (String) -> Void }
+    private var failed: [String: [Failed]] = [:]
+
     func working(_ box: String) -> Bool { jobs.contains { $0.box == box && !$0.taken } }
 
     /// Combined live preview text of jobs still being transcribed for `box` (shown in grey until the final text replaces it).
@@ -50,7 +55,8 @@ final class DictationJobs: ObservableObject {
 
     /// Starts writing down a finished recording for a box. `keep`: where the text goes when no screen shows the box.
     func start(box: String, file: URL, heard: String, before: String = "", api: API?, keep: @escaping @MainActor (String) -> Void) {
-        errors[box] = nil
+        // A failed recording of this box keeps its error and Try again.
+        if failed[box] == nil { errors[box] = nil }
         let job = Job(box: box, file: file, heard: heard, onDevice: SpeechToText.onDevice, before: String(before.suffix(1500)))
         jobs.append(job)
         Task {
@@ -59,10 +65,27 @@ final class DictationJobs: ObservableObject {
                 self.finish(job.id, said: said, keep: keep)
             } catch {
                 log.error("Dictation failed: \(error.localizedDescription, privacy: .public)")
-                if let j = self.jobs.first(where: { $0.id == job.id }), !j.taken { self.errors[box] = error.localizedDescription }
-                self.finish(job.id, said: nil, keep: keep)
+                self.fail(job.id, error.localizedDescription, api: api, keep: keep)
             }
         }
+    }
+
+    /// The text could not be written down: the recording stays for Try again, unless Send or × took it meanwhile.
+    private func fail(_ id: UUID, _ message: String, api: API?, keep: @escaping @MainActor (String) -> Void) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        let job = jobs.remove(at: i)
+        guard !job.taken else { return } // the outbox owns the recording now, or × deleted it
+        failed[job.box, default: []].append(Failed(file: job.file, heard: job.heard, before: job.before, api: api, keep: keep))
+        errors[job.box] = message
+    }
+
+    func canRetry(_ box: String) -> Bool { failed[box] != nil }
+
+    /// Try again: the box's failed recordings are written down once more, in the order they were made.
+    func retry(_ box: String) {
+        let again = failed.removeValue(forKey: box) ?? []
+        errors[box] = nil
+        for f in again { start(box: box, file: f.file, heard: f.heard, before: f.before, api: f.api, keep: f.keep) }
     }
 
     private func finish(_ id: UUID, said: String?, keep: @MainActor (String) -> Void) {
@@ -119,7 +142,11 @@ final class DictationJobs: ObservableObject {
     }
 
     func error(_ box: String) -> String? { errors[box] }
-    func clearError(_ box: String) { errors[box] = nil }
+    /// × on the error: the box's failed recordings are deleted too.
+    func clearError(_ box: String) {
+        errors[box] = nil
+        for f in failed.removeValue(forKey: box) ?? [] { try? FileManager.default.removeItem(at: f.file) }
+    }
 
     /// A screen that shows the box: it gets each text that is ready while it is open.
     func show(_ box: String, put: @escaping @MainActor (String) -> Void) { shown[box] = put }
@@ -159,6 +186,9 @@ struct DictationJobStatus: View {
             HStack(spacing: 6) {
                 Label(tr("Not transcribed: {error}", ["error": e]), systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.danger).lineLimit(2)
                 Spacer(minLength: 4)
+                if jobs.canRetry(box) {
+                    Button(tr("Try again")) { jobs.retry(box) }.font(.footnote.weight(.semibold)).buttonStyle(.borderless)
+                }
                 Button { jobs.clearError(box) } label: {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkFaint).frame(width: 28, height: 28)
                 }

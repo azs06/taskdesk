@@ -59,8 +59,12 @@ const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
 /** Every word somewhere in the task's title, prompt, brief, folder or id. */
 export function matches(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd'> & { brief?: string }, q: string): boolean {
+  return matchesWords(t, words(q));
+}
+
+function matchesWords(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd'> & { brief?: string }, terms: string[]): boolean {
   const hay = `${t.title ?? ''} ${t.prompt ?? ''} ${t.brief ?? ''} ${t.cwd ?? ''} ${t.id}`.toLowerCase();
-  return words(q).every((w) => hay.includes(w));
+  return terms.every((w) => hay.includes(w));
 }
 
 /**
@@ -75,14 +79,19 @@ export function archivePage<T extends Pick<Task, 'id' | 'title' | 'prompt' | 'cw
   const asked = Math.floor(Number(opts.limit));
   const limit = Math.min(MAX_PAGE, asked > 0 ? asked : PAGE);
   const cur = parseCursor(opts.before);
-  const q = (opts.q ?? '').trim();
-  const sorted = list
-    .filter((t) => t.status === 'archived' && (!q || matches(t, q)))
-    .sort((a, b) => archivedTime(b) - archivedTime(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-  const after = cur ? sorted.filter((t) => archivedTime(t) < cur.time || (archivedTime(t) === cur.time && t.id < cur.id)) : sorted;
+  const terms = words(opts.q ?? '');
+  let total = 0;
+  const after: T[] = [];
+  for (const t of list) {
+    if (t.status !== 'archived' || (terms.length && !matchesWords(t, terms))) continue;
+    // The total includes earlier pages, but only the remaining rows need sorting.
+    total++;
+    if (!cur || archivedTime(t) < cur.time || (archivedTime(t) === cur.time && t.id < cur.id)) after.push(t);
+  }
+  after.sort((a, b) => archivedTime(b) - archivedTime(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   const tasks = after.slice(0, limit);
   const last = tasks[tasks.length - 1];
-  return { tasks, next: after.length > limit && last ? `${archivedTime(last)}_${last.id}` : null, total: sorted.length };
+  return { tasks, next: after.length > limit && last ? `${archivedTime(last)}_${last.id}` : null, total };
 }
 
 export function parseCursor(s: string | null | undefined): { time: number; id: string } | null {

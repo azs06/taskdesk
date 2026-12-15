@@ -520,6 +520,8 @@ All of them are optional, safe to run again, take `--dry-run` (shows every file 
 | `TASKDESK_MULTIPLAYER=1` | wrapper, sudoers, lists | Several people (above); `scripts/add-person.sh` per person. |
 | — | `scripts/server/browser-exit.sh` | VPN and proxy exits for the server browser (below). |
 
+Updates keep the commands these scripts installed (`taskdesk-backup`, `taskdesk-reboot-if-needed`, `taskdesk-join`, …) at the server's version; settings and timers change only when you run the script again.
+
 `sudo /srv/taskdesk/app/scripts/doctor-server.sh` checks the parts that are installed (sockets, wrapper, people, hardening, limits, reboots, backups, exits) and skips the others.
 
 Not in these scripts (do it your own way if you want it): a regular malware/rootkit scan (e.g. a weekly `rkhunter`/`clamav` timer) and a weekly `docker system prune` per person; a remote desktop for the server.

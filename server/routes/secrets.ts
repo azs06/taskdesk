@@ -16,7 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
-import type { Ctx } from '../ctx.ts';
+import { personOf } from '../requestperson.ts';
+import { byAgent } from '../ctx.ts';
 import { getPerson, isMultiplayer } from '../people.ts';
 import { fromThisMachine } from '../identity.ts';
 import { broadcast } from '../store.ts';
@@ -30,13 +31,6 @@ import { kitText } from '../kit.ts';
 const AGENT_OK = new Set(['set']);
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 
-function personOf(ctx: Ctx): string | null {
-  if (!isMultiplayer()) return '';
-  if (!ctx.person) return null;
-  if (ctx.actor.kind === 'person' && ctx.actor.person === ctx.person) return ctx.person;
-  return ctx.actor.kind === 'agent' && ctx.actor.person === ctx.person ? ctx.person : null;
-}
-const byAgent = (ctx: Ctx) => ctx.actor.kind === 'agent' || !!ctx.via;
 /** A key changed: the connectors' state reads its keys too (the shared count), so it is read again first. */
 const changed = (p: string) => {
   const tell = () => broadcast({ type: 'secrets', ...(p ? { person: p } : {}) });

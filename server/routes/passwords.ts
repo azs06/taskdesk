@@ -26,7 +26,8 @@
 // password is the person's own click in the app only (never an agent, never a request from this server itself).
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
-import type { Ctx } from '../ctx.ts';
+import { personOf } from '../requestperson.ts';
+import { byAgent, type Ctx } from '../ctx.ts';
 import { isMultiplayer } from '../people.ts';
 import { isServer } from '../mode.ts';
 import { fromThisMachine } from '../identity.ts';
@@ -46,13 +47,6 @@ import { checkMoveItems, copyConnected, createVault, deleteItem, deleteVault, ge
 // stay the person's (and changing an item is login_change, which keeps the old values).
 const AGENT_OK = new Set(['vault', 'item', 'import', 'preview', 'generate']);
 
-function personOf(ctx: Ctx): string | null {
-  if (!isMultiplayer()) return '';
-  if (!ctx.person) return null;
-  if (ctx.actor.kind === 'person' && ctx.actor.person === ctx.person) return ctx.person;
-  return ctx.actor.kind === 'agent' && ctx.actor.person === ctx.person ? ctx.person : null;
-}
-const byAgent = (ctx: Ctx) => ctx.actor.kind === 'agent' || !!ctx.via;
 const changed = (p: string) => broadcast({ type: 'site-logins', ...(p ? { person: p } : {}) });
 const MAX_FILE = 30 * 1024 * 1024;
 const formatOf = (body: Record<string, unknown>) =>

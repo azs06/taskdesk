@@ -5,7 +5,9 @@ import { norm } from "./inboxsearch.ts";
 
 export type Addr = { name: string; email: string };
 
-/** Split on recipient separators, keeping the unfinished entry after the last comma. */
+/** Split on recipient separators, a comma or a semicolon (as Outlook copies a list: "a@x; b@x"), outside quotes and
+ *  angle brackets, keeping the unfinished entry after the last one. A group ("Team: a@x, b@x;", "undisclosed-recipients:;")
+ *  gives its members: the label before the colon is no recipient (kit/lib/inboxsync.mjs splitAddresses, the same). */
 export function splitAddressList(value: string): string[] {
   const entries: string[] = [];
   let start = 0;
@@ -21,7 +23,8 @@ export function splitAddressList(value: string): string[] {
     if (quoted) continue;
     if (ch === "<") angle = true;
     if (ch === ">") angle = false;
-    if (ch === "," && !angle) {
+    if (ch === ":" && !angle && !/[@<]/.test(value.slice(start, i))) start = i + 1;
+    else if ((ch === "," || ch === ";") && !angle) {
       entries.push(value.slice(start, i));
       start = i + 1;
     }
@@ -189,8 +192,8 @@ export function styledHtml(html: string): boolean {
   return /\bbgcolor\s*=|background(-color)?\s*:\s*(?!transparent|none|inherit|initial)[#a-z]|<table[^>]*\bwidth\s*=\s*["']?[4-9]\d\d/i.test(html);
 }
 
-/** One address for a header: a name with a comma or quote is quoted ("Doe, Max" <m@x>), so the list splits right. */
-export const formatAddr = (a: Addr) => (!a.name ? a.email : /[",;<>@]/.test(a.name) ? `"${a.name.replace(/"/g, "")}" <${a.email}>` : `${a.name} <${a.email}>`);
+/** One address for a header: a name with a comma, colon or quote is quoted ("Doe, Max" <m@x>), so the list splits right. */
+export const formatAddr = (a: Addr) => (!a.name ? a.email : /[",:;<>@]/.test(a.name) ? `"${a.name.replace(/"/g, "")}" <${a.email}>` : `${a.name} <${a.email}>`);
 
 /** The thread's people for the compose's To on Reply (the sender) and Reply all (sender + the others, never me). */
 export function replyRecipients(from: string, to: string | undefined, cc: string | undefined, me: string[], all: boolean): { to: string; cc: string } {

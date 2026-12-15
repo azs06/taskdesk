@@ -101,12 +101,13 @@ object SettingsTree {
         )
     }
 
-    /** Settings › Notifications (NotificationsPage): this phone's push and the kinds that reach it. */
+    /** Settings › Notifications (NotificationsPage): this phone's push, its sound when a task needs you, and the kinds that reach it. */
     object Notifications {
         const val NOTIFICATIONS = "Notifications"
+        const val SOUND = "Sound when a task needs you"
         const val REACHES = "What reaches this device"
         val groups = listOf(
-            Group("", listOf(NOTIFICATIONS)),
+            Group("", listOf(NOTIFICATIONS, SOUND)),
             Group(REACHES, emptyList()),
         )
     }

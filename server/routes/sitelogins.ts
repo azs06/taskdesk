@@ -20,7 +20,7 @@ import { encodeToken, isManagerId } from '../pwmanagers.ts';
 import type http from 'node:http';
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
-import type { Ctx } from '../ctx.ts';
+import { personOf } from '../requestperson.ts';
 import { isMultiplayer } from '../people.ts';
 import { isServer } from '../mode.ts';
 import { checkFreeToken, computerByKey, denyLogin, getLoginGrant, macAskOf, setIndex, setPhoneToken, loginGrantsOf, onLoginGrantChange, overview, putVault, removeMacKey, removeVault } from '../sitelogins.ts';
@@ -66,14 +66,6 @@ onVaultGrantChange((g) => changed(g.person));
 onSmsChange((r) => changed(r.person));
 import { fromThisMachine } from '../identity.ts';
 
-/** The person a request acts for (the person, or their own agent), or null. */
-function personOf(ctx: Ctx, _own?: boolean): string | null {
-  if (!isMultiplayer()) return '';
-  if (!ctx.person) return null;
-  if (ctx.actor.kind === 'person' && ctx.actor.person === ctx.person) return ctx.person;
-  return ctx.actor.kind === 'agent' && ctx.actor.person === ctx.person ? ctx.person : null;
-}
-
 export function register(router: Router) {
   router.add(async (ctx, req, res, url) => {
     const { parts, method } = route(req, url);
@@ -81,12 +73,12 @@ export function register(router: Router) {
     if (!isServer()) return json(res, 200, { available: false });
     const what = parts[2];
     if (!what && method === 'GET') {
-      const p = personOf(ctx, false);
+      const p = personOf(ctx);
       if (p === null) return json(res, 403, { error: 'Forbidden' });
       return json(res, 200, { available: true, person: p, ...overview(p), requests: openRequests(p), phoneOnly: phoneOnly(p) });
     }
     if (method !== 'POST') return json(res, 404, { error: 'Not found' });
-    const p = personOf(ctx, true);
+    const p = personOf(ctx);
     if (p === null) return json(res, 403, { error: 'Only the person themself sets up their vaults (the setup on their Mac).' });
     // Read the lists again now (a login added in 1Password since the Mac's last round): it only asks the person's Mac to
     // read its item vaults, nothing is set up or shown, so the person's agents may ask too.

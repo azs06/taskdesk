@@ -843,7 +843,7 @@ struct TaskListView: View {
             let rest = unpinned(store.list(section))
             if !rest.isEmpty {
                 // One section, with a head only under Pinned: it is never made anew when the pins come or go.
-                Section { ForEach(rest) { t in row(t) }; archiveMore } header: { if !pins.isEmpty { listHead(tr("Tasks"), rest.count) } }
+                Section { ForEach(rest) { t in row(t) }; ArchiveMore(section: section) } header: { if !pins.isEmpty { listHead(tr("Tasks"), rest.count) } }
             }
             if section == .archived {
                 // The archive comes in pages (Store.loadArchive): the first when it opens, the next at its end.
@@ -863,7 +863,7 @@ struct TaskListView: View {
         ForEach(sections, id: \.projectId) { sec in
             Section {
                 ForEach(sec.ids.compactMap { byId[$0] }) { t in row(t) }
-                if sec == sections.last { archiveMore }
+                if sec == sections.last { ArchiveMore(section: section) }
             } header: {
                 if let id = sec.projectId, let p = store.projects?.project(id) {
                     projectHead(p, count: sec.count, folded: folded.contains(id))
@@ -905,15 +905,6 @@ struct TaskListView: View {
                     .frame(width: 32, height: 28).contentShape(Rectangle())
             }
             .accessibilityLabel(tr("Project {name}", ["name": p.name]))
-        }
-    }
-
-    /// The end of the Archive while more pages wait: it loads the next one when it scrolls into view.
-    @ViewBuilder private var archiveMore: some View {
-        if section == .archived && store.archiveMore {
-            VStack(alignment: .leading, spacing: 10) { SkeletonRows(count: 2) }
-                .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                .onAppear { Task { await store.loadArchive() } }
         }
     }
 
@@ -2016,5 +2007,19 @@ private struct ServerSwitchEffects: ViewModifier {
         content
             .sheet(isPresented: $addServer) { NavigationStack { PairView(onClose: { addServer = false }) }.environmentObject(store) }
             .onChange(of: current) { _, _ in onSwitch() }
+    }
+}
+
+/// Load the next archive page when its placeholder comes into view.
+struct ArchiveMore: View {
+    @EnvironmentObject var store: Store
+    let section: Section4
+
+    var body: some View {
+        if section == .archived && store.archiveMore {
+            VStack(alignment: .leading, spacing: 10) { SkeletonRows(count: 2) }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .onAppear { Task { await store.loadArchive() } }
+        }
     }
 }

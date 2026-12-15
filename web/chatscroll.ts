@@ -11,6 +11,15 @@ export function atBottom(scrollHeight: number, scrollTop: number, clientHeight: 
   return scrollHeight - scrollTop - clientHeight <= BOTTOM_SLACK;
 }
 
+/** A scroll event of a chat that follows the bottom, not at the bottom now: does the person leave the bottom? Only when
+ *  the chat moved up (`top` below the last one, `prevTop`): the person scrolled towards older messages. Content that
+ *  grew below the view (a widget or an image that loads, the chat getting narrower when the side panel opens) moves
+ *  nothing, and the event only reported the gap the chat closes at once: it keeps following. Without this a chat opened
+ *  together with such growth stayed somewhere in the middle. Web only (the phone apps leave the bottom on a drag). */
+export function leavesBottom(prevTop: number, top: number): boolean {
+  return top < prevTop - 1;
+}
+
 type Ev = { kind: string; hidden?: unknown; by?: unknown };
 
 /** A row the pill counts as a message: what the agent writes, a card, a done report, an error. Tool calls, status rows

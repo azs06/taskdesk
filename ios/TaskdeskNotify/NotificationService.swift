@@ -28,6 +28,8 @@ final class NotificationService: UNNotificationServiceExtension {
             if let b = (content.userInfo["badge"] as? Int) ?? content.badge?.intValue { content.badge = NSNumber(value: PushBadges.set(sid, b)) }
             if let task = content.userInfo["taskId"] as? String { content.threadIdentifier = PushBadges.thread(sid: sid, taskId: task) }
         }
+        // The phone's own "Sound when a task needs you" (PushSound.swift): Taskdesk's sound, the system's or none.
+        PushSound.apply(to: content)
         contentHandler(content)
         handler = nil
     }

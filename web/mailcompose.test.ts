@@ -65,6 +65,13 @@ test("recipientsProblem: someone in To, every part an address", () => {
   assert.equal(recipientsProblem({ to: '"Doe, Max" <max@example.com>', cc: "", bcc: "" }), null, "a comma inside quotes");
 });
 
+test("recipientsProblem and lastPart: a semicolon separates like a comma, as Outlook copies a list (#3037)", () => {
+  assert.equal(recipientsProblem({ to: "a@example.com; Bob <b@example.com>;", cc: "", bcc: "" }), null);
+  assert.equal(recipientsProblem({ to: '"Doe; Max" <max@example.com>', cc: "", bcc: "" }), null, "a semicolon inside quotes");
+  assert.deepEqual(recipientsProblem({ to: "a@example.com", cc: "b@example.com; bob", bcc: "" }), { field: "cc", bad: "bob" });
+  assert.deepEqual(lastPart("a@example.com; Ja"), { before: "a@example.com, ", part: "Ja" });
+});
+
 test("sendingSource: the draft's channel, else the filtered one, else the first mail channel; isBlank", () => {
   const s = (id: string, channel = "email", connector: string | undefined = "g") => ({ id, channel, connector, account: id, level: 1, addedAt: 0, styleState: "none" }) as InboxSource;
   const sources = [s("slack1", "slack"), s("m1"), s("m2"), s("m3", "email", "")];

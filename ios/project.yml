@@ -103,6 +103,7 @@ targets:
     sources:
       - TaskdeskNotify
       - Taskdesk/PushSeal.swift
+      - Taskdesk/PushSound.swift  # the phone's "Sound when a task needs you" on a task's push
       - Taskdesk/I18n.swift  # tr(): the app's language, without the App Group: the phone's own language (L10n)
       - path: Taskdesk/i18n  # the German (i18n-de-*.json), copied flat into the extension's bundle like the app's
         buildPhase: resources

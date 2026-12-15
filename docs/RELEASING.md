@@ -451,6 +451,14 @@ every Mach-O file inside, also those of the service: `runtime/bin/node`, node-pt
 sharp's `.node` and dylibs, `bin/taskdesk-guard` and `bin/taskdesk-logins` (Touch ID), and `taskdesk-net` and
 `taskdesk-fn` in `Contents/Resources/app/electron`, each with `electron/entitlements.mac.plist`.
 
+**The public docs.** https://taskdesk.dev/docs/ is part of every release, with nothing to run: the website's deploy
+(repository `taskdeskdev/website`, every 10 minutes) builds `/docs/` from the newest stable tag `vX.Y.Z` of this repository
+and `/docs/beta/` from the newest beta tag `vX.Y.Z-beta.N` while it is newer than the stable one (`scripts/docs-release.sh`
+there, from `docs/` and `kit/docs/` at the tag). So a doc change goes live with the next beta (beta docs) and the next
+stable release (stable docs), not on merge. Which files are public is `docs-published.txt` in the website repository: a
+page whose source is renamed or removed here must be changed there in the same week, or the docs build fails and the
+site keeps its committed copy.
+
 **Linux package repositories.** The publish job also signs: every .rpm (`rpmsign`), `SHA256SUMS` (`SHA256SUMS.asc`),
 apt's index and dnf's `repomd.xml`, all with one GPG key (`scripts/linux-repo.mjs`). apt's flat repository index
 (`InRelease`, `Release`, `Release.gpg`, `Packages`, `Packages.gz`) goes onto the release `desktop`, InRelease last;

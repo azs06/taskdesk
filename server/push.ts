@@ -533,6 +533,17 @@ export function inLang(person: string | null, text: string): string {
   }
 }
 
+/**
+ * The `aps` of a task's push to an iPhone. `mutable-content` runs the app's notification service extension also on a
+ * direct push (the relay sets it on every alert): it plays the phone's own "Sound when a task needs you" (Taskdesk's
+ * sound, the system's or none; ios PushSound.swift), so the server need not know it; `default` stays for an app
+ * without the extension. content-available: the push also wakes the app in the background, so it loads the newest
+ * list before it opens (ios Push.swift AppDelegate). The push relay builds its own aps and leaves it out.
+ */
+export function taskAps(alert: Record<string, string>, badge: number, thread: string, category: string, prio: boolean): Record<string, unknown> {
+  return { alert, sound: 'default', badge, 'content-available': 1, 'mutable-content': 1, 'thread-id': thread, category, ...(prio ? { 'interruption-level': 'time-sensitive' } : {}) };
+}
+
 export async function notifyTask(task: Task, before?: View): Promise<number> {
   const events = getEvents(task.id);
   const kind = kindOf(task, events, before);
@@ -553,10 +564,8 @@ export async function notifyTask(task: Task, before?: View): Promise<number> {
   for (const d of devices) {
     const alert: Record<string, string> = say(d.person);
     if (card?.kind === 'ask' && card.answerLabel) alert.subtitle = inLang(d.person ?? task.owner ?? null, `Recommended: ${card.answerLabel}`);
-    // content-available: the push also wakes the app in the background, so it loads the newest list before it opens
-    // (ios Push.swift AppDelegate). The push relay builds its own aps and leaves it out.
     const payload = {
-      aps: { alert, sound: 'default', badge: badgeFor(d.person), 'content-available': 1, 'thread-id': task.id, category: categoryOf(card), ...(prio ? { 'interruption-level': 'time-sensitive' } : {}) },
+      aps: taskAps(alert, badgeFor(d.person), task.id, categoryOf(card), prio),
       taskId: task.id,
       ...(prio ? { priority: true } : {}),
       ...(card?.kind === 'ask' ? { askId: card.askId, ...(card.answer ? { answer: card.answer } : {}) } : {}),

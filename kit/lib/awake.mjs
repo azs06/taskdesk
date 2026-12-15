@@ -5,6 +5,7 @@
 // `pmset disablesleep`, which needs a sudoers rule for exactly that call. Off by default.
 import fs from 'node:fs'
 import os from 'node:os'
+import { updateEventHooks } from './eventhooks.mjs'
 import path from 'node:path'
 import { HOME, KIT, readJson, tryRun, writeJson } from './util.mjs'
 
@@ -37,21 +38,7 @@ export function sudoersHint() {
 export function applyAwake(on) {
   if (on && process.platform !== 'darwin') return 'awake: macOS only, not set up'
   const s = readJson(SETTINGS, {})
-  s.hooks ??= {}
-  for (const [event] of EVENTS) {
-    const groups = (s.hooks[event] ?? [])
-      .map(g => ({ ...g, hooks: (g.hooks ?? []).filter(h => !ours(h)) }))
-      .filter(g => g.hooks.length)
-    if (groups.length) s.hooks[event] = groups
-    else delete s.hooks[event]
-  }
-  if (on) {
-    for (const [event, matcher, mode] of EVENTS) {
-      s.hooks[event] ??= []
-      s.hooks[event].push(matcher ? { matcher, hooks: [hook(mode)] } : { hooks: [hook(mode)] })
-    }
-  }
-  if (!Object.keys(s.hooks).length) delete s.hooks
+  updateEventHooks(s, EVENTS, ours, on ? hook : null)
   writeJson(SETTINGS, s, { mode: 0o644 })
   if (!on) allowSleep()
   return on ? 'Mac stays awake (lid closed too) while a session works' : 'awake hooks off, sleep allowed'

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forLists, linkTarget, mainOf, readSidePicks, rollUp, shownSide, sideChatsOf, sideRedirect, stepChat, stepSide, type SideTask } from './sidechats.ts';
+import { forLists, linkTarget, mainOf, readSidePicks, rollUp, shownSide, sideChatCounts, sideChatsOf, sideRedirect, stepChat, stepSide, type SideTask } from './sidechats.ts';
 import { viewOf } from './view.ts';
 
 const t = (id: string, more: Partial<SideTask> = {}): SideTask => ({ id, createdAt: 0, status: 'input', busy: false, pending: null, ...more });
@@ -107,4 +107,11 @@ test('the kept side chat picks: broken storage reads as none', () => {
   assert.deepEqual(readSidePicks('nope'), {});
   assert.deepEqual(readSidePicks('[1]'), {});
   assert.deepEqual(readSidePicks(null), {});
+});
+
+test('badge counts match the tabs for open, archived and unrelated tasks', () => {
+  const all = [t('m'), t('a', { status: 'archived' }), t('other'),
+    ...['m', 'a'].flatMap(sideOf => [t(sideOf + '1', { sideOf }), t(sideOf + '2', { sideOf, status: 'archived' })])];
+  const count = sideChatCounts(all);
+  for (const main of all) assert.equal(count(main), sideChatsOf(main, all).length);
 });

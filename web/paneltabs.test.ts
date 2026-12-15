@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLOSED, activeTab, hidePanel, keepOnly, closeTab, filePath, fileTab, instanceFor, instId, instKey, instOf, isNarrow, newTab, nextInstance, openTab, splitKey, toolOf, panelMode, readAll, restore, setOne, showPanel, toggleTab, visibleTabs, writeAll, type PanelTabs, type TabId } from './paneltabs.ts';
+import { CLOSED, activeTab, hidePanel, keepOnly, closeTab, filePath, fileTab, instanceFor, instId, instKey, instOf, isNarrow, newTab, nextInstance, openTab, splitKey, toolOf, panelMode, readAll, setOne, showPanel, toggleTab, visibleTabs, writeAll, type PanelTabs, type TabId } from './paneltabs.ts';
 
 const all = () => true;
 
@@ -70,15 +70,6 @@ test('narrow tools take the details width', () => {
   assert.equal(isNarrow('jobs'), true);
   assert.equal(isNarrow('local-browser'), false);
   assert.equal(isNarrow(null), false);
-});
-
-test('restore: the preview and the side pane as they were open, details from the person’s pick', () => {
-  assert.deepEqual(restore({}), CLOSED);
-  assert.deepEqual(restore({ preview: true }), { tabs: ['local-browser'], active: 'local-browser', open: true });
-  const pane = { tabs: [{ kind: 'changes' as const }, { kind: 'file' as const, path: 'src/a.ts' }, { kind: 'files' as const }], active: 1 };
-  assert.deepEqual(restore({ pane, details: true }), { tabs: ['changes', 'files', 'details'], active: 'files', open: true });
-  assert.deepEqual(restore({ preview: true, pane, details: true }).active, 'local-browser');
-  assert.deepEqual(restore({ details: true }), { tabs: ['details'], active: 'details', open: true });
 });
 
 test('storage: broken data is dropped, duplicates and unknown tabs go, the newest tasks stay', () => {

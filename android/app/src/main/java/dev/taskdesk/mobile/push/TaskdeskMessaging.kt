@@ -45,8 +45,9 @@ class TaskdeskMessaging : FirebaseMessagingService() {
         // A priority task's card (push.ts `priority: "true"`): its own high-importance channel, shown as heads-up.
         val priority = taskId != null && d["priority"] == "true"
         val channel = when {
-            priority -> TaskdeskApp.CHANNEL_PRIORITY
-            taskId != null -> TaskdeskApp.CHANNEL_TASKS
+            // A task's channels play this phone's Needs you sound (NeedsYouSound).
+            priority -> NeedsYouSound.channel(this, TaskdeskApp.CHANNEL_PRIORITY)
+            taskId != null -> NeedsYouSound.channel(this, TaskdeskApp.CHANNEL_TASKS)
             else -> TaskdeskApp.CHANNEL_OTHER
         }
         val b = NotificationCompat.Builder(this, channel)

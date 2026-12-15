@@ -133,3 +133,20 @@ export function pageToOpen<P extends { url: string; at: number }>(pages: P[] | u
   if (!p) return null;
   return p.at > Math.max(seen ?? 0, since) ? p : null;
 }
+
+/** The pages this device has shown, per task (the newest one's time), after one more: this window's copy merged with
+ *  what is stored now (`stored`, raw JSON), the newer time of each task winning. Another window of the app writes the
+ *  same key; a plain write of one window's copy dropped the other's entries, and those pages opened again. */
+export function mergeSeen(mine: Record<string, number>, stored: string | null, taskId: string, at: number): Record<string, number> {
+  let theirs: Record<string, unknown> = {};
+  try {
+    const v = JSON.parse(stored ?? "{}");
+    if (v && typeof v === "object" && !Array.isArray(v)) theirs = v as Record<string, unknown>;
+  } catch {
+    // broken: this window's copy alone
+  }
+  const out: Record<string, number> = { ...mine };
+  for (const [k, v] of Object.entries(theirs)) if (typeof v === "number" && !(out[k] >= v)) out[k] = v;
+  if (!(out[taskId] >= at)) out[taskId] = at;
+  return out;
+}

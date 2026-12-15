@@ -1,7 +1,6 @@
 // The right panel's tabs (RightPanel.tsx), like Claude's desktop app: each open tool is a tab; several stay open at
 // once and keep their state while another one shows. Kept per task (`panelTabs` in local storage). Pure, tested in
 // paneltabs.test.ts.
-import type { Pane } from "./sidepane.ts";
 
 /** The tools of the panel. `file:<path>`: a file tab of older versions (files now open inside Files); read as Files.
  *  A tool can be open in several tabs, each with its own state: the first is the tool's own id (`local-browser`), the next
@@ -132,25 +131,6 @@ export function panelMode(s: PanelTabs, visible: TabId[]): "tabs" | "empty" | nu
   if (!s.open && s.tabs.length) return null;
   if (visible.length) return "tabs";
   return s.open && !s.tabs.length ? "empty" : null;
-}
-
-/**
- * A task without a kept panel: what it had open before the tabs, so nothing is lost. The preview (open), the side
- * pane's Changes, Files and opened files (in their order), and the details panel when it is on (the person's own
- * pick per device). The preview shows when it is there (it was on top before), else the side pane's tab, else details.
- */
-export function restore(had: { localBrowser?: boolean; preview?: boolean; pane?: Pane | null; details?: boolean }): PanelTabs {
-  const tabs: TabId[] = [];
-  const hasLocalBrowser = !!(had.localBrowser ?? had.preview);
-  if (hasLocalBrowser) tabs.push("local-browser");
-  // An opened file now shows inside Files (its own strip there): an old file tab becomes the Files tab.
-  const paneTabs = [...new Set((had.pane?.tabs ?? []).map((t): TabId => (t.kind === "file" ? "files" : t.kind)))];
-  for (const id of paneTabs) if (!tabs.includes(id)) tabs.push(id);
-  if (had.details) tabs.push("details");
-  if (!tabs.length) return CLOSED;
-  const paneActive = had.pane ? paneTabs[had.pane.active] ?? paneTabs[0] : undefined;
-  const active = hasLocalBrowser ? "local-browser" : paneActive ?? tabs[0];
-  return { tabs, active, open: true };
 }
 
 /** At most this many tasks keep their panel in local storage (the oldest go first). */

@@ -1,3 +1,4 @@
+import { applyDueFields } from './duefields.ts';
 // The person's to-do list (docs/todos.md): the issues they do themselves (server/issues.ts), with a due date,
 // reminders and a group. The open to-dos of their done cards are issues too (`syncCardTodos` in issues.ts). The
 // reminders: a timer every 30 s sends a push to the person's phones for every reminder that is due (push.ts
@@ -6,7 +7,7 @@
 import { getEvents, listTasks, patchEvent, type ChatEvent, type Task } from './store.ts';
 import { isMultiplayer, listPeople } from './people.ts';
 import { dueZone, personZone } from './cronzone.ts';
-import { cleanDue, cleanRemind, dueFires, pastFires, remindLabel, type Fire } from '../web/todos.ts';
+import { dueFires, pastFires, remindLabel, type Fire } from '../web/todos.ts';
 import { addGroup as addIssueGroup, addIssue, allGroups, allIssues, findIssue, issueZone, listIssues, meOf, myTodos, remindsWhom, removeGroup as removeIssueGroup, removeIssue, resetIssuesCache, saveFired, updateGroup as updateIssueGroup, updateIssue, type Group, type Issue } from './issues.ts';
 
 // The to-dos are issues now (server/issues.ts): "my to-dos" are the issues a person does themselves. These calls keep
@@ -84,15 +85,8 @@ function fieldsOf(person: string | null, body: Record<string, unknown>): { error
     if ('error' in g) return { error: g.error, set };
     set.group = g.id;
   }
-  if ('due' in body) {
-    if (body.due === null || body.due === '') set.due = null;
-    else {
-      const d = cleanDue(body.due);
-      if (!d) return { error: 'due must be "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM" (local time).', set };
-      set.due = d;
-    }
-  }
-  if ('remind' in body) set.remind = cleanRemind(body.remind);
+  const error = applyDueFields(body, set);
+  if (error) return { error, set };
   return { set };
 }
 

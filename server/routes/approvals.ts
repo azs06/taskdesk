@@ -6,25 +6,17 @@
 // via), never "nobody", never a local caller on a shared server (there every local user would count as the node's owner).
 import type { Router } from './router.ts';
 import { json, readBody, route } from './router.ts';
-import type { Ctx } from '../ctx.ts';
+import { personOf } from '../requestperson.ts';
 import { isMultiplayer } from '../people.ts';
 import { fromThisMachine } from '../identity.ts';
 import { broadcast } from '../store.ts';
 import { endLiveAccess, liveAccesses } from '../liveaccess.ts';
 
-/** The person a request reads for: the person, or their own agent ('' on a single-user install); null: nobody. */
-function readerOf(ctx: Ctx): string | null {
-  if (!isMultiplayer()) return '';
-  if (!ctx.person) return null;
-  if (ctx.actor.kind === 'person' && ctx.actor.person === ctx.person) return ctx.person;
-  return ctx.actor.kind === 'agent' && ctx.actor.person === ctx.person ? ctx.person : null;
-}
-
 export function register(router: Router) {
   router.add(async (ctx, req, res, url) => {
     const { parts, method } = route(req, url);
     if (parts[0] !== 'api' || parts[1] !== 'approvals' || parts.length !== 3) return false;
-    const p = readerOf(ctx);
+    const p = personOf(ctx);
     if (p === null) return json(res, 403, { error: 'Forbidden' });
     if (parts[2] === 'live' && method === 'GET') return json(res, 200, { live: liveAccesses(p) });
     if (parts[2] !== 'end' || method !== 'POST') return json(res, 404, { error: 'Not found' });

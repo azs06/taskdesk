@@ -21,6 +21,19 @@ export function sideChatsOf<T extends SideTask>(main: T, all: readonly T[]): T[]
   return all.filter((x) => x.sideOf === main.id && (x.status !== 'archived' || main.status === 'archived')).sort((a, b) => a.createdAt - b.createdAt);
 }
 
+/** Count badges in one pass. Archived parents include archived tabs, just like sideChatsOf. */
+export function sideChatCounts(all: readonly SideTask[]) {
+  const counts = new Map<string, { open: number; total: number }>();
+  for (const t of all) {
+    if (!t.sideOf) continue;
+    let count = counts.get(t.sideOf);
+    if (!count) counts.set(t.sideOf, count = { open: 0, total: 0 });
+    count.total++;
+    if (t.status !== 'archived') count.open++;
+  }
+  return (main: SideTask) => counts.get(main.id)?.[main.status === 'archived' ? 'total' : 'open'] ?? 0;
+}
+
 /** The main task's row: it needs the person when one of its open side chats does, and works while one works. While
  *  the main chat works, a side chat that only finished (a reply to read) leaves the row in Working; an open card, a
  *  stop, an error or a limit still brings it to Needs you. */
@@ -39,7 +52,12 @@ export function rollUp<T extends SideTask>(main: T, sides: readonly T[]): T {
 export function forLists<T extends SideTask>(all: readonly T[]): T[] {
   const ids = new Set(all.map((t) => t.id));
   const byMain = new Map<string, T[]>();
-  for (const t of all) if (t.sideOf && ids.has(t.sideOf) && t.status !== 'archived') byMain.set(t.sideOf, [...(byMain.get(t.sideOf) ?? []), t]);
+  for (const t of all) {
+    if (!t.sideOf || !ids.has(t.sideOf) || t.status === 'archived') continue;
+    const siblings = byMain.get(t.sideOf);
+    if (siblings) siblings.push(t);
+    else byMain.set(t.sideOf, [t]);
+  }
   return all.filter((t) => !(t.sideOf && ids.has(t.sideOf))).map((t) => rollUp(t, byMain.get(t.id) ?? []));
 }
 
