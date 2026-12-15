@@ -1,0 +1,1225 @@
+{
+ "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case.",
+ "cases": [
+  {
+   "name": "a finished turn: steps and the text before them fold, the final answer stays",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 2m 3s: a1 t1]",
+    "a2"
+   ]
+  },
+  {
+   "name": "Show all steps: nothing folds",
+   "mode": "all",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "t1",
+    "a2"
+   ]
+  },
+  {
+   "name": "Hide steps: only the messages and the final answer",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    }
+   ],
+   "want": [
+    "u1",
+    "a2"
+   ]
+  },
+  {
+   "name": "an empty turn: nothing to fold",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "u2",
+     "kind": "user",
+     "at": 1700000005000,
+     "by": "person"
+    }
+   ],
+   "want": [
+    "u1",
+    "u2"
+   ]
+  },
+  {
+   "name": "a turn with only steps: one fold line",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000045000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 45s: t1]"
+   ]
+  },
+  {
+   "name": "a turn with only a card: nothing to fold",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "d1",
+     "kind": "done",
+     "at": 1700000030000
+    }
+   ],
+   "want": [
+    "u1",
+    "d1"
+   ]
+  },
+  {
+   "name": "a card ends the turn: the text before it folds too",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000040000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000041000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 41s: t1 a1]",
+    "k1"
+   ]
+  },
+  {
+   "name": "a card without text",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700000009000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000010000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 10s: t1]",
+    "k1"
+   ]
+  },
+  {
+   "name": "several cards stay, texts between them fold",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000005000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000006000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000007000
+    },
+    {
+     "id": "t2",
+     "kind": "tool",
+     "at": 1700000008000
+    },
+    {
+     "id": "d1",
+     "kind": "done",
+     "at": 1700000070000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 1m 10s: t1 a1 a2 t2]",
+    "k1",
+    "d1"
+   ]
+  },
+  {
+   "name": "text after the last card is the final answer",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000006000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000007000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 7s: t1]",
+    "k1",
+    "a1"
+   ]
+  },
+  {
+   "name": "a failed turn: the error stays visible",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000003000
+    },
+    {
+     "id": "e1",
+     "kind": "error",
+     "at": 1700000020000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 20s: t1]",
+    "a1",
+    "e1"
+   ]
+  },
+  {
+   "name": "a stopped turn: Stopped after …, the text before the stop folds too",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "s1",
+     "kind": "activity",
+     "at": 1700000060000,
+     "act": "stop"
+    }
+   ],
+   "want": [
+    "u1",
+    "[Stopped after 1m: t1 a1 s1]"
+   ]
+  },
+  {
+   "name": "a running turn never folds",
+   "mode": "fold",
+   "live": true,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "t1",
+    "a2"
+   ]
+  },
+  {
+   "name": "running: earlier finished turns fold, the live one does not",
+   "mode": "fold",
+   "live": true,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    },
+    {
+     "id": "u2",
+     "kind": "user",
+     "at": 1700000200000,
+     "by": "person"
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000201000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 2m 3s: a1 t1]",
+    "a2",
+    "u2",
+    "t2"
+   ]
+  },
+  {
+   "name": "running with the turn start: a message read mid-turn does not fold the part before it",
+   "mode": "fold",
+   "live": true,
+   "liveSince": 1700000001000,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "u2",
+     "kind": "user",
+     "at": 1700000003000,
+     "by": "person"
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "t1",
+    "a1",
+    "u2",
+    "t2"
+   ]
+  },
+  {
+   "name": "running with the turn start: an older turn that ended without a card folds",
+   "mode": "fold",
+   "live": true,
+   "liveSince": 1700000200000,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000002000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000,
+     "end": 1700000060000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000123000
+    },
+    {
+     "id": "u2",
+     "kind": "user",
+     "at": 1700000200000,
+     "by": "person"
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000201000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 2m 3s: a1 t1]",
+    "a2",
+    "u2",
+    "t2"
+   ]
+  },
+  {
+   "name": "a queued message (not read yet) starts no turn",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "q1",
+     "kind": "user",
+     "at": 1700000002000,
+     "by": "person",
+     "queued": true
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000003000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 4s: t1 t2]",
+    "q1",
+    "a1"
+   ]
+  },
+  {
+   "name": "compaction in the middle of a turn stays visible, the fold takes the first step place",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "c1",
+     "kind": "compact",
+     "at": 1700000002000
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000003000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 4s: t1 t2]",
+    "c1",
+    "a1"
+   ]
+  },
+  {
+   "name": "orchestrator notes fold like steps, Hide steps hides them",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "o1",
+     "kind": "orchestrator",
+     "at": 1700000002000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000003000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 3s: t1 o1]",
+    "a1"
+   ]
+  },
+  {
+   "name": "orchestrator notes hidden by Hide steps",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "o1",
+     "kind": "orchestrator",
+     "at": 1700000002000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000003000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1"
+   ]
+  },
+  {
+   "name": "an orchestrator message starts no turn",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "o2",
+     "kind": "user",
+     "at": 1700000002000,
+     "by": "orchestrator"
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000003000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 4s: t1 t2]",
+    "o2",
+    "a1"
+   ]
+  },
+  {
+   "name": "very old history without times: Worked",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tool"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant"
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked: t1]",
+    "a1"
+   ]
+  },
+  {
+   "name": "rows before the first message (a side chat or an imported session) are a turn too",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000000000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000005000
+    }
+   ],
+   "want": [
+    "[Worked for 5s: t1]",
+    "a1"
+   ]
+  },
+  {
+   "name": "only texts, no steps: nothing folds",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000002000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "a2"
+   ]
+  },
+  {
+   "name": "a question on a card starts no turn",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    },
+    {
+     "id": "q1",
+     "kind": "user",
+     "at": 1700000002000,
+     "by": "person",
+     "cardQ": true
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000003000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 3s: t1]",
+    "q1",
+    "a1"
+   ]
+  },
+  {
+   "name": "activity rows stay; single tool and command rows fold",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "x1",
+     "kind": "activity",
+     "at": 1700000001000,
+     "act": "rename"
+    },
+    {
+     "id": "t1",
+     "kind": "tool",
+     "at": 1700000002000
+    },
+    {
+     "id": "c1",
+     "kind": "command",
+     "at": 1700000003000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "x1",
+    "[Worked for 4s: t1 c1]",
+    "a1"
+   ]
+  },
+  {
+   "name": "Hide steps while running: steps hidden (the Working line shows the work)",
+   "mode": "hide",
+   "live": true,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000
+    }
+   ],
+   "want": [
+    "u1"
+   ]
+  },
+  {
+   "name": "Hide steps, a turn ending with a card: no texts on the way, the card is the answer",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000040000
+    },
+    {
+     "id": "d1",
+     "kind": "done",
+     "at": 1700000041000
+    }
+   ],
+   "want": [
+    "u1",
+    "d1"
+   ]
+  },
+  {
+   "name": "Hide steps, a stopped turn: only the \"You stopped the agent\" row",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000
+    },
+    {
+     "id": "s1",
+     "kind": "activity",
+     "at": 1700000060000,
+     "act": "stop"
+    }
+   ],
+   "want": [
+    "u1",
+    "s1"
+   ]
+  },
+  {
+   "name": "Hide steps, a failed turn: the error stays",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000
+    },
+    {
+     "id": "e1",
+     "kind": "error",
+     "at": 1700000020000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "e1"
+   ]
+  },
+  {
+   "name": "Hide steps, only texts: the last one is the answer",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000002000
+    }
+   ],
+   "want": [
+    "u1",
+    "a2"
+   ]
+  },
+  {
+   "name": "Hide steps while running: the texts as they come, no steps",
+   "mode": "hide",
+   "live": true,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000
+    },
+    {
+     "id": "o1",
+     "kind": "orchestrator",
+     "at": 1700000003000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "a1",
+    "a2"
+   ]
+  },
+  {
+   "name": "Hide steps, a finished turn before a running one: quiet, the running one shows its texts",
+   "mode": "hide",
+   "live": true,
+   "liveSince": 1700000010000,
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000002000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000003000
+    },
+    {
+     "id": "u2",
+     "kind": "user",
+     "at": 1700000010000,
+     "by": "person"
+    },
+    {
+     "id": "a3",
+     "kind": "assistant",
+     "at": 1700000011000
+    },
+    {
+     "id": "t2",
+     "kind": "tools",
+     "at": 1700000012000
+    }
+   ],
+   "want": [
+    "u1",
+    "a2",
+    "u2",
+    "a3"
+   ]
+  },
+  {
+   "name": "Hide steps, several cards: texts between them hidden, compaction and activity rows stay",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "k1",
+     "kind": "ask",
+     "at": 1700000002000
+    },
+    {
+     "id": "c1",
+     "kind": "compact",
+     "at": 1700000003000
+    },
+    {
+     "id": "x1",
+     "kind": "activity",
+     "at": 1700000004000,
+     "act": "rename"
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000005000
+    },
+    {
+     "id": "d1",
+     "kind": "done",
+     "at": 1700000006000
+    }
+   ],
+   "want": [
+    "u1",
+    "k1",
+    "c1",
+    "x1",
+    "d1"
+   ]
+  },
+  {
+   "name": "Hide steps, a queued message mid-turn stays, the turn goes on",
+   "mode": "hide",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700000001000
+    },
+    {
+     "id": "q1",
+     "kind": "user",
+     "at": 1700000002000,
+     "by": "person",
+     "queued": true
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000003000
+    },
+    {
+     "id": "a2",
+     "kind": "assistant",
+     "at": 1700000004000
+    }
+   ],
+   "want": [
+    "u1",
+    "q1",
+    "a2"
+   ]
+  },
+  {
+   "name": "an hour-long turn",
+   "mode": "fold",
+   "rows": [
+    {
+     "id": "u1",
+     "kind": "user",
+     "at": 1700000000000,
+     "by": "person"
+    },
+    {
+     "id": "t1",
+     "kind": "tools",
+     "at": 1700000001000,
+     "end": 1700003720000
+    },
+    {
+     "id": "a1",
+     "kind": "assistant",
+     "at": 1700003725000
+    }
+   ],
+   "want": [
+    "u1",
+    "[Worked for 1h 2m: t1]",
+    "a1"
+   ]
+  }
+ ]
+}

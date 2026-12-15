@@ -193,6 +193,13 @@ internal fun BehaviorPage(me: Me?, autoNext: Boolean, offline: Boolean, actions:
                 item { RadioRow(tr("Advanced"), style == "advanced") { if (!offline && personal.ready) scope.launch { personal.put("todoStyle", "advanced") } } }
                 item { SetFoot(tr("Simple: a plain checklist by due date. Advanced: like Linear, with a board, status, priority and tags. Your own setting, on all your devices")) }
             }
+            // In the chat › Steps in the chat (TurnFold.kt, web/turnfold.ts); an older server does not send it.
+            me?.chatSteps?.let { mode ->
+                item { Head(tr(b.IN_CHAT)) }
+                item { Text(tr(b.CHAT_STEPS), color = LocalPalette.current.ink, modifier = Modifier.padding(start = 16.dp, top = 12.dp)) }
+                dev.taskdesk.mobile.TurnFold.Mode.entries.forEach { m -> item { RadioRow(tr(m.label), mode == m.id) { if (!offline) actions.setChatSteps(m.id) } } }
+                item { SetFoot(tr("How much of the agent's work the chat shows: a finished turn as one line, every step, or only messages and cards") + ". " + tr("On all your devices.")) }
+            }
 
             item { Head(tr(b.NEEDS_YOU)) }
             item { PersonalSwitch(personal, "smartOrder", false, tr(b.SORT_URGENCY), tr("Quietly puts the most important sessions in Needs you at the top"), offline, undo = b.SORT_URGENCY) }

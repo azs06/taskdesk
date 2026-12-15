@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { CHAT_STEPS, FOLD_KEYS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
+import { foldItems, toItems } from './chatitems.ts';
+import { rowOf, firstId } from './chatwindow.ts';
+import { newMarkIndex } from './newmark.ts';
+import { DE } from './i18n/de.ts';
+import type { ChatEvent } from './api.ts';
+
+const en = (k: string, v?: Record<string, string | number>) => k.replace(/\{(\w+)\}/g, (m, x: string) => (v && x in v ? String(v[x]) : m));
+
+test('turnfold.cases.json: every case reads as the case says', () => {
+  const { cases } = JSON.parse(readFileSync(new URL('./turnfold.cases.json', import.meta.url), 'utf8')) as { cases: { name: string; mode: ChatSteps; live?: boolean; liveSince?: number; rows: FoldRow[]; want: string[] }[] };
+  assert.ok(cases.length >= 25);
+  for (const c of cases) {
+    const got = foldTurns(c.rows, { mode: c.mode, live: c.live, liveSince: c.liveSince }).map((x) => (x.type === 'row' ? c.rows[x.i].id : `[${foldLabel(x, en)}: ${x.rows.map((i) => c.rows[i].id).join(' ')}]`));
+    assert.deepEqual(got, c.want, c.name);
+  }
+});
+
+test('every row shows once: folded or not, nothing is lost or doubled', () => {
+  const kinds = ['user', 'assistant', 'tools', 'tool', 'command', 'orchestrator', 'ask', 'done', 'error', 'compact', 'activity', 'status'];
+  let seed = 7;
+  const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
+  for (let run = 0; run < 300; run++) {
+    const rows: FoldRow[] = Array.from({ length: rnd(30) }, (_, i) => ({ id: `r${i}`, kind: kinds[rnd(kinds.length)], at: 1000 * i, ...(rnd(5) === 0 ? { act: 'stop' } : {}), ...(rnd(4) === 0 ? { queued: true } : {}), by: 'person' }));
+    for (const mode of ['fold', 'all'] as ChatSteps[]) {
+      const out = foldTurns(rows, { mode, live: rnd(2) === 0, liveSince: rnd(2) ? 1000 * rnd(30) : null });
+      const ids = out.flatMap((x) => (x.type === 'row' ? [x.i] : x.rows)).sort((a, b) => a - b);
+      assert.deepEqual(ids, rows.map((_, i) => i), `run ${run} ${mode}`);
+      for (const x of out) if (x.type === 'fold') assert.ok(x.rows.length > 0 && (x.ms === null || x.ms >= 0));
+    }
+    for (const live of [false, true]) {
+      const hidden = foldTurns(rows, { mode: 'hide', live });
+      assert.ok(hidden.every((x) => x.type === 'row' && !['tools', 'tool', 'command', 'orchestrator'].includes(rows[x.i].kind)), `run ${run}: no step line`);
+      // Hide steps never drops the person's messages, cards or errors.
+      const kept = new Set(hidden.map((x) => (x.type === 'row' ? x.i : -1)));
+      rows.forEach((r, i) => ['user', 'ask', 'done', 'error'].includes(r.kind) && assert.ok(kept.has(i), `run ${run}: ${r.kind} ${r.id} stays`));
+    }
+  }
+});
+
+test('the mode: the person\'s choice wins, else Hide steps only when Developer is off', () => {
+  assert.equal(chatStepsMode(null, undefined), 'fold', 'unknown: the developer default');
+  assert.equal(chatStepsMode(null, true), 'fold');
+  assert.equal(chatStepsMode(null, false), 'hide');
+  assert.equal(chatStepsMode('all', false), 'all', 'an explicit choice wins');
+  assert.equal(chatStepsMode('hide', true), 'hide');
+  assert.equal(chatStepsMode('nonsense', false), 'hide');
+  assert.equal(chatStepsOf('fold'), 'fold');
+  assert.equal(chatStepsOf(''), null);
+  assert.deepEqual(CHAT_STEPS.map((c) => c.id), ['fold', 'all', 'hide']);
+});
+
+test('turnTime: seconds, minutes, hours; never 0s', () => {
+  assert.deepEqual([0, 400, 45_000, 60_000, 123_000, 3_600_000, 3_720_000, 7_260_000].map(turnTime), ['1s', '1s', '45s', '1m', '2m 3s', '1h', '1h 2m', '2h 1m']);
+  assert.equal(foldLabel({ ms: 61_000, stopped: true }, en), 'Stopped after 1m 1s');
+  assert.equal(foldLabel({ ms: null, stopped: false }, en), 'Worked');
+  assert.equal(foldLabel({ ms: null, stopped: true }, en), 'Stopped');
+});
+
+test('foldItems on real events: tool runs, the final answer, cards, the person\'s messages', () => {
+  const ev = (o: Record<string, unknown>) => o as unknown as ChatEvent;
+  const events = [
+    ev({ id: 'u1', at: 1000, kind: 'user', text: 'Fix it', by: 'person', mode: 'continue' }),
+    ev({ id: 'a1', at: 2000, kind: 'assistant', text: 'Looking.' }),
+    ev({ id: 't1', at: 3000, kind: 'tool', name: 'Read', summary: '', input: '{}' , result: 'x' }),
+    ev({ id: 't2', at: 4000, kind: 'tool', name: 'Bash', summary: '', input: '{}', result: 'x' }),
+    ev({ id: 'o1', at: 5000, kind: 'orchestrator', action: 'continue', text: 'Go on.' }),
+    ev({ id: 'a2', at: 6000, kind: 'assistant', text: 'Fixed.' }),
+    ev({ id: 'd1', at: 64_000, kind: 'done', summary: 'Fixed', links: [] }),
+    ev({ id: 'u2', at: 70_000, kind: 'user', text: 'Thanks', by: 'person', mode: 'continue' }),
+  ];
+  const items = toItems(events);
+  const folded = foldItems(items, { mode: 'fold' });
+  assert.deepEqual(folded.map((x) => (x.type === 'turn' ? `turn:${x.items.length}` : x.type === 'event' ? x.ev.id : x.id)), ['u1', 'turn:4', 'd1', 'u2'], 'texts before the card fold with the steps');
+  const turn = folded[1];
+  assert.ok(turn.type === 'turn' && turn.ms === 63_000);
+  assert.equal(rowOf(folded, 't2'), 1, 'a step inside the fold is found (scroll to it)');
+  assert.equal(rowOf(folded, 'd1'), 2);
+  assert.equal(firstId(folded.slice(1)), 'a1');
+  assert.equal(newMarkIndex(folded, 1500), 1, 'the New divider goes above the fold');
+  assert.equal(foldItems(items, { mode: 'all' }), items, 'Show all steps: the same items');
+  assert.deepEqual(foldItems(items, { mode: 'hide' }).map((x) => (x.type === 'event' ? x.ev.id : x.id)), ['u1', 'd1', 'u2'], 'Hide steps: the card is the answer, no texts on the way');
+  assert.equal(foldItems(items, { mode: 'fold', live: true }).length, 4, 'only the newest turn runs: the one before still folds');
+  assert.equal(foldItems(items, { mode: 'fold', live: true, liveSince: 1500 }).length, 7, 'the running turn started before the steps: nothing folds');
+});
+
+test('every fold word has German on the web, iOS and Android', () => {
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const dicts: [string, Record<string, string>][] = [['web', DE], ['ios', phone('ios/Taskdesk/i18n', 'i18n-de-')], ['android', phone('android/app/src/main/assets/i18n', 'de-')]];
+  for (const k of FOLD_KEYS) for (const [where, d] of dicts) {
+    assert.ok(d[k], `${where}: German for ${k}`);
+    assert.equal(d[k], DE[k], `${where}: the web's German for ${k}`);
+  }
+});

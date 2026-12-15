@@ -84,6 +84,8 @@ enum SettingsTree {
         static let onlyMine = "Only my chats" // i18n-ignore
         static let todos = "To-dos" // i18n-ignore
         static let todoStyle = "To-do style" // i18n-ignore
+        static let inChat = "In the chat" // i18n-ignore
+        static let chatSteps = "Steps in the chat" // i18n-ignore
         static let needsYou = "Needs you" // i18n-ignore
         static let sortByUrgency = "Sort by urgency" // i18n-ignore
         static let nextTask = "Open the next chat after a decision" // i18n-ignore
@@ -95,6 +97,7 @@ enum SettingsTree {
         static let groups = [
             Group(title: taskList, rows: [workingSeparately, showBots, onlyMine]),
             Group(title: todos, rows: [todoStyle]),
+            Group(title: inChat, rows: [chatSteps]),
             Group(title: needsYou, rows: [sortByUrgency, nextTask, quietFyi]),
             Group(title: newTasks, rows: [defaultFolder, sameTask, namesInAppLanguage]),
         ]

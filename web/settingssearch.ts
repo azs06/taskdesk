@@ -81,6 +81,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "behavior", label: "Only my chats", group: "Chat list", words: "mine everyone filter team", only: ["mp"] }, // i18n-ignore
   { section: "behavior", label: "To-dos", words: "todo to-do checklist list board kanban linear" }, // i18n-ignore
   { section: "behavior", label: "To-do style", group: "To-dos", words: "simple advanced checklist board kanban linear status priority tags labels todo to-do" }, // i18n-ignore
+  { section: "behavior", label: "In the chat", words: "steps fold turns worked for hide show all" }, // i18n-ignore
+  { section: "behavior", label: "Steps in the chat", group: "In the chat", words: "steps tool calls fold folded turns worked for hide show all grey lines orchestrator notes chat details" }, // i18n-ignore
   { section: "behavior", label: "Needs you", words: "needs you urgency next decision scheduled runs quiet" }, // i18n-ignore
   { section: "behavior", label: "Sort by urgency", group: "Needs you", words: "smart order priority sort needs you order important top rank agent" }, // i18n-ignore
   { section: "behavior", label: "Open the next chat after a decision", group: "Needs you", words: "auto next inbox flow archive reminder decision" }, // i18n-ignore

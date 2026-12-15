@@ -104,4 +104,13 @@ export const DE_TOOLS: Record<string, string> = {
   'Used {name}': '{name} genutzt',
   'Copy the input as JSON': 'Eingabe als JSON kopieren',
   'Running…': 'Läuft…',
+  "Steps in the chat": "Schritte im Chat",
+  "Steps in the chat: {mode}": "Schritte im Chat: {mode}",
+  "How much of the agent's work the chat shows: a finished turn as one line, every step, or only messages and cards": "Wie viel von der Arbeit des Agenten der Chat zeigt: eine fertige Runde als eine Zeile, jeden Schritt oder nur Nachrichten und Karten",
+  "Fold finished turns": "Fertige Runden einklappen",
+  "Show all steps": "Alle Schritte zeigen",
+  "Hide steps": "Schritte ausblenden",
+  "Worked": "Gearbeitet",
+  "Worked for {time}": "{time} gearbeitet",
+  "Stopped after {time}": "Nach {time} gestoppt",
 };

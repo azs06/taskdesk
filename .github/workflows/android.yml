@@ -24,6 +24,8 @@ on:
       - 'web/issues.cases.json'
       - 'web/plan.cases.json'
       - 'web/toolgroup.cases.json'
+      - 'web/toolargs.cases.json'
+      - 'web/turnfold.cases.json'
       - 'web/quote.cases.json'
       - 'web/modelpicker.cases.json'
       - 'web/Logo.tsx'
