@@ -1,0 +1,18 @@
+{
+  "about": "Items as the server sends them, and the type each app reads them as (unknown: skipped). Run by shared/contracts/contracts.test.ts, ios/TaskdeskTests/ChatItemTests.swift and android ChatItemTest.kt.",
+  "cases": [
+    { "name": "a person's message", "item": { "id": "e1", "type": "user_message", "at": 1, "status": "completed", "text": "Fix it", "origin": { "kind": "person", "person": "alice" } }, "reads": "user_message" },
+    { "name": "the final answer", "item": { "id": "e2", "type": "assistant_message", "at": 2, "status": "completed", "text": "Done.", "phase": "final_answer" }, "reads": "assistant_message" },
+    { "name": "a failed command with its exit code", "item": { "id": "e3", "type": "command", "at": 3, "status": "failed", "command": "pnpm test", "ranBy": "agent", "exitCode": 1, "labelKey": "Ran {command}", "vars": { "command": "pnpm test" }, "icon": "terminal", "act": "command" }, "reads": "command" },
+    { "name": "a command still running (exit code null)", "item": { "id": "e4", "type": "command", "at": 4, "status": "running", "command": "sleep 5", "ranBy": "person", "exitCode": null }, "reads": "command" },
+    { "name": "an edit with counts", "item": { "id": "e5", "type": "file_change", "at": 5, "status": "completed", "path": "web/Chat.tsx", "change": "edit", "added": 12, "removed": 3 }, "reads": "file_change" },
+    { "name": "a warning notice with an action", "item": { "id": "e6", "type": "notice", "at": 6, "status": "completed", "tone": "warn", "text": "The agent did not get your last message. Send it again.", "action": { "key": "retry", "arg": "e1" } }, "reads": "notice" },
+    { "name": "a label with a nested part", "item": { "id": "e7", "type": "notice", "at": 7, "status": "completed", "tone": "retry", "text": "x", "labelKey": "{reason} Trying again in {s} s.", "vars": { "s": "30" }, "subs": { "reason": { "key": "usage limit" } } }, "reads": "notice" },
+    { "name": "a value of an enum this app does not know yet", "item": { "id": "e8", "type": "assistant_message", "at": 8, "status": "paused", "text": "Hm.", "phase": "aside" }, "reads": "assistant_message" },
+    { "name": "a field this app does not know", "item": { "id": "e9", "type": "reasoning", "at": 9, "status": "completed", "durationMs": 3000, "newField": { "x": 1 } }, "reads": "reasoning" },
+    { "name": "a type this app does not know", "item": { "id": "e10", "type": "hologram", "at": 10, "status": "completed" }, "reads": "unknown" },
+    { "name": "no type at all", "item": { "id": "e11", "at": 11 }, "reads": "unknown" },
+    { "name": "a request card", "item": { "id": "e12", "type": "request", "at": 12, "status": "pending", "requestKind": "ask", "requestStatus": "pending", "title": "Which region?" }, "reads": "request" },
+    { "name": "an activity with a field named like a keyword", "item": { "id": "e13", "type": "activity", "at": 13, "status": "completed", "text": "Opened a page", "act": "page", "url": "https://example.com", "where": "browser" }, "reads": "activity" }
+  ]
+}

@@ -238,6 +238,8 @@ targets:
       - path: ../shared/items/activityitem.cases.json  # activity rows, the same cases as shared/items/activityitem.test.ts
       - path: ../shared/items/stepsub.cases.json  # a subagent's progress on its step, the same cases as shared/items/stepsub.test.ts
         buildPhase: resources
+      - path: ../shared/contracts/chatitem.cases.json  # the chat items as the server sends them (Gen/ChatItem.swift), the same cases as shared/contracts/contracts.test.ts
+        buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources
       - path: ../web/chatscroll.cases.json  # the chat holds still while scrolled up, the same cases as web/chatscroll.test.ts
