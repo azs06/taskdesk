@@ -1,0 +1,2 @@
+/* The phone layout's body size for the chat's quiet lines (styles.css .act-row, .working), like its messages and steps. */
+.phone .act-row, .phone .working { font-size: var(--fs-base); }

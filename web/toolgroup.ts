@@ -8,7 +8,7 @@ export type GroupStep = { act?: string; labelKey?: string; source?: { name: stri
 
 /** Which kind the line names first when two have as many steps (the most steps come first). An integration
  *  ("src:<name>") comes before `tool`. */
-export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'message', 'skill', 'plan', 'src', 'tool', 'you', 'mac'] as const;
+export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'message', 'skill', 'plan', 'src', 'tool', 'you', 'mac', 'orchestrator'] as const;
 
 /** One and many of each kind. */
 export const KIND_WORDS: Record<string, [string, string]> = {
@@ -31,6 +31,7 @@ export const KIND_WORDS: Record<string, [string, string]> = {
   tool: ['Used a tool', 'Used {n} tools'],
   you: ['You ran a command', 'You ran {n} commands'],
   mac: ['Ran a command on the computer', 'Ran {n} commands on the computer'],
+  orchestrator: ['The orchestrator stepped in', 'The orchestrator stepped in {n} times'],
 };
 export const MORE_KEY = '{list} and {n} more';
 export const SOURCE_KEY = 'Used {name}';
@@ -58,6 +59,7 @@ export function groupKind(s: GroupStep): string {
     case 'search':
     case 'skill':
     case 'plan':
+    case 'orchestrator':
       return s.act;
     default:
       return s.source?.name ? `src:${s.source.name}` : 'tool';

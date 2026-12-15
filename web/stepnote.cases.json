@@ -1,0 +1,211 @@
+{
+ "about": "The item of an orchestrator note, a command the person ran and a compaction (web/stepnote.ts). web/stepnote.test.ts, ios/TaskdeskTests/StepNoteTests.swift and Android's StepNoteTest run every case. `en`/`de`: the line, with ' · ' and the sizes when there are some.",
+ "cases": [
+  {
+   "name": "orchestrator went on",
+   "ev": {
+    "kind": "orchestrator",
+    "action": "continue",
+    "text": "Go on with the tests.",
+    "reason": "The agent asked whether to go on."
+   },
+   "item": {
+    "labelKey": "Orchestrator: went on",
+    "icon": "orchestrator",
+    "act": "orchestrator"
+   },
+   "en": "Orchestrator: went on",
+   "de": "Orchestrator: weitergemacht"
+  },
+  {
+   "name": "orchestrator answered",
+   "ev": {
+    "kind": "orchestrator",
+    "action": "answer",
+    "text": "Yes, use the staging server."
+   },
+   "item": {
+    "labelKey": "Orchestrator answered for you",
+    "icon": "orchestrator",
+    "act": "orchestrator"
+   },
+   "en": "Orchestrator answered for you",
+   "de": "Orchestrator hat für dich geantwortet"
+  },
+  {
+   "name": "orchestrator needs you",
+   "ev": {
+    "kind": "orchestrator",
+    "action": "escalate",
+    "text": ""
+   },
+   "item": {
+    "labelKey": "Orchestrator: needs you",
+    "icon": "orchestrator",
+    "act": "orchestrator"
+   },
+   "en": "Orchestrator: needs you",
+   "de": "Orchestrator: braucht dich"
+  },
+  {
+   "name": "orchestrator, unknown action",
+   "ev": {
+    "kind": "orchestrator",
+    "action": "later",
+    "text": ""
+   },
+   "item": {
+    "labelKey": "Orchestrator: needs you",
+    "icon": "orchestrator",
+    "act": "orchestrator"
+   },
+   "en": "Orchestrator: needs you",
+   "de": "Orchestrator: braucht dich"
+  },
+  {
+   "name": "command you ran",
+   "ev": {
+    "kind": "command",
+    "label": "Run the tests",
+    "command": "pnpm test",
+    "exitCode": 0
+   },
+   "item": {
+    "labelKey": "You ran: {command}",
+    "labelVars": {
+     "command": "Run the tests"
+    },
+    "icon": "terminal"
+   },
+   "en": "You ran: Run the tests",
+   "de": "Von dir ausgeführt: Run the tests"
+  },
+  {
+   "name": "command without label: first line",
+   "ev": {
+    "kind": "command",
+    "label": "",
+    "command": "git status\ngit log -1",
+    "exitCode": null
+   },
+   "item": {
+    "labelKey": "You ran: {command}",
+    "labelVars": {
+     "command": "git status"
+    },
+    "icon": "terminal"
+   },
+   "en": "You ran: git status",
+   "de": "Von dir ausgeführt: git status"
+  },
+  {
+   "name": "command on the computer",
+   "ev": {
+    "kind": "command",
+    "label": "Restart the service",
+    "command": "launchctl kickstart -k gui/501/x",
+    "exitCode": 0,
+    "where": "mac"
+   },
+   "item": {
+    "labelKey": "On the computer: {command}",
+    "labelVars": {
+     "command": "Restart the service"
+    },
+    "icon": "terminal"
+   },
+   "en": "On the computer: Restart the service",
+   "de": "Auf dem Computer: Restart the service"
+  },
+  {
+   "name": "command on the computer, approved",
+   "ev": {
+    "kind": "command",
+    "label": "Install",
+    "command": "brew install x",
+    "exitCode": 1,
+    "where": "mac",
+    "approvedBy": "Alice"
+   },
+   "item": {
+    "labelKey": "On the computer ({person}): {command}",
+    "labelVars": {
+     "person": "Alice",
+     "command": "Install"
+    },
+    "icon": "terminal"
+   },
+   "en": "On the computer (Alice): Install",
+   "de": "Auf dem Computer (Alice): Install"
+  },
+  {
+   "name": "command, long label cut",
+   "ev": {
+    "kind": "command",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "command": "x",
+    "exitCode": 0
+   },
+   "item": {
+    "labelKey": "You ran: {command}",
+    "labelVars": {
+     "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    "icon": "terminal"
+   },
+   "en": "You ran: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…",
+   "de": "Von dir ausgeführt: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+  },
+  {
+   "name": "compact by hand, both sizes",
+   "ev": {
+    "kind": "compact",
+    "trigger": "manual",
+    "before": 154321,
+    "after": 23456
+   },
+   "item": {
+    "labelKey": "Compacted",
+    "icon": "compact",
+    "sizeKey": "{before} → {after} tokens",
+    "sizeVars": {
+     "before": "154k",
+     "after": "23k"
+    }
+   },
+   "en": "Compacted · 154k → 23k tokens",
+   "de": "Komprimiert · 154k → 23k Tokens"
+  },
+  {
+   "name": "compact by itself, before only",
+   "ev": {
+    "kind": "compact",
+    "trigger": "auto",
+    "before": 1250000
+   },
+   "item": {
+    "labelKey": "Auto-compacted",
+    "icon": "compact",
+    "sizeKey": "{n} tokens",
+    "sizeVars": {
+     "n": "1.3M"
+    }
+   },
+   "en": "Auto-compacted · 1.3M tokens",
+   "de": "Automatisch komprimiert · 1.3M Tokens"
+  },
+  {
+   "name": "compact without sizes",
+   "ev": {
+    "kind": "compact",
+    "trigger": "auto"
+   },
+   "item": {
+    "labelKey": "Auto-compacted",
+    "icon": "compact"
+   },
+   "en": "Auto-compacted",
+   "de": "Automatisch komprimiert"
+  }
+ ]
+}

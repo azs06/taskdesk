@@ -1,6 +1,12 @@
 {
   "about": "The group line of a run of tool calls (web/toolgroup.ts): the two kinds with the most steps, ties by KIND_ORDER. web/toolgroup.test.ts, ios/TaskdeskTests/ToolStepsTests.swift and Android's ToolGroupsTest run every case. `en`: the line in English.",
   "cases": [
+    { "name": "orchestrator notes count as their own kind", "steps": [
+      { "act": "read", "labelKey": "Read {file}" }, { "act": "orchestrator", "labelKey": "Orchestrator: went on" }, { "act": "orchestrator", "labelKey": "Orchestrator answered for you" }
+    ], "en": "The orchestrator stepped in 2 times, read a file" },
+    { "name": "one orchestrator note after a command", "steps": [
+      { "act": "command", "labelKey": "Ran {command}" }, { "act": "orchestrator", "labelKey": "Orchestrator: needs you" }
+    ], "en": "Ran a command, the orchestrator stepped in" },
     { "name": "reads and commands", "steps": [
       { "act": "read", "labelKey": "Read {file}" }, { "act": "read", "labelKey": "Read {file}" }, { "act": "read", "labelKey": "Read {file}" },
       { "act": "command", "labelKey": "Ran {command}" }, { "act": "command", "labelKey": "Ran {command}" }

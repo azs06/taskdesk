@@ -77,6 +77,9 @@ const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, ac
 import { foldItems, toItems, type ChatItem, type Ev, type Item } from "./chatitems.ts";
 import { foldLabel, type ChatSteps } from "./turnfold.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
+import { noteText, partText, type NoteIcon } from "./noteitem.ts";
+import { activityItem, type ActIcon } from "./activityitem.ts";
+import { stepNote } from "./stepnote.ts";
 import { FIRST_PAINT, MORE, countFor, firstId, grownInFront, liveCount, moreCount, openCount, rowOf, wantsMore } from "./chatwindow.ts";
 import { useOlder } from "./eventstore.ts";
 import { cachedRows, newRowCache, type RowCache } from "./chatrows.ts";
@@ -120,12 +123,10 @@ export function cardRuns(
 function CompactRow({ ev }: { ev: Ev<"compact"> }) {
   const tr = useT();
   const [open, setOpen] = useState(false);
-  const sizes = (
-    <span className="trow-sum">
-      {ev.after === undefined ? tr("{n} tokens", { n: kTok(ev.before) }) : tr("{before} → {after} tokens", { before: kTok(ev.before), after: kTok(ev.after) })}
-    </span>
-  );
-  const name = <span className="trow-name">{ev.trigger === "manual" ? tr("Compacted") : tr("Auto-compacted")}</span>;
+  // The server's item (web/stepnote.ts); an event it sent before it had one gets it here.
+  const it = ev.labelKey ? ev : { ...ev, ...stepNote(ev) };
+  const sizes = it.sizeKey ? <span className="trow-sum">{tr(it.sizeKey, it.sizeVars)}</span> : null;
+  const name = <span className="trow-name">{tr(it.labelKey ?? "Auto-compacted", it.labelVars)}</span>;
   if (!ev.summary) return <div className="trow compact"><div className="trow-line">{name}{sizes}</div></div>;
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="trow compact">
@@ -946,31 +947,31 @@ export function RemindTag({ at, bare }: { at: string; bare?: boolean }) {
   return bare ? body : <span className="step-kind kind-remind">{body}</span>;
 }
 
-/** The icon of an activity row (server/activity.ts). */
-const ACT_ICON: Record<Ev<"activity">["act"], () => ReactNode> = {
-  page: I.globe,
-  widget: I.artifact,
+/** The icon of each name the server gives an activity row (web/activityitem.ts ActIcon). */
+const ACT_ICON: Record<ActIcon, () => ReactNode> = {
+  globe: I.globe,
+  visual: I.artifact,
   split: I.split,
   kept: I.keep,
   merge: I.merge,
   closed: I.closeCard,
   account: I.account,
-  provider: I.cpu,
-  place: I.server,
-  schedule: I.repeat,
-  unschedule: I.repeat,
-  remind: I.bell,
-  unremind: I.bellOff,
-  reminded: I.bell,
+  model: I.cpu,
+  server: I.server,
+  repeat: I.repeat,
+  bell: I.bell,
+  bellOff: I.bellOff,
   archive: I.archive,
   unarchive: I.unarchive,
-  reply: I.message,
+  message: I.message,
   stop: I.stop,
-  resume: I.play,
-  rename: I.pencil,
-  access: I.lock,
-  report: I.bug,
-  clipboard: I.copy,
+  play: I.play,
+  pencil: I.pencil,
+  lock: I.lock,
+  bug: I.bug,
+  copy: I.copy,
+  import: I.download,
+  clock: I.clock,
   priority: () => <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>,
 };
 
@@ -1050,13 +1051,18 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
   }, [ev.text, ev.ref?.title, ev.who]);
   if (ev.act === "page" && ev.url) return <PageCard ev={ev} />;
   if (ev.act === "widget" && ev.html) return <WidgetCard id={ev.id} taskId={taskId} title={ev.title ?? tr("Visual")} html={ev.html} folded={ev.folded} aspect={ev.aspect} at={ev.at} versions={widgetVersions(events ?? [], ev.title ?? "Visual")} url={ev.url} />;
-  const Icon = ACT_ICON[ev.act] ?? I.clock;
-  const full = [serverText(ev.text), ev.who ? serverText(ev.who) : "", ev.ref ? serverText(ev.ref.title) : ""].filter(Boolean).join(" ");
+  // The server's item (web/activityitem.ts); an event it sent before it had one gets it here.
+  const it = ev.icon ? ev : { ...ev, ...activityItem(ev) };
+  const Icon = it.icon && Object.hasOwn(ACT_ICON, it.icon) ? ACT_ICON[it.icon] : I.clock;
+  const t = (k: string, v?: Record<string, string>) => tr(k, v);
+  const text = it.labelKey ? partText({ key: it.labelKey, vars: it.labelVars, subs: it.labelSubs }, t) : serverText(ev.text);
+  const who = it.whoKey ? tr(it.whoKey, it.whoVars) : ev.who && serverText(ev.who);
+  const full = [text, who || "", ev.ref ? serverText(ev.ref.title) : ""].filter(Boolean).join(" ");
   return (
     <div className="act-row" data-act={ev.act}>
       <span className="act-ico"><Icon /></span>
       <span className="act-text" ref={textRef} data-tip={clipped ? full : undefined}>
-        {serverText(ev.text)}
+        {text}
         {ev.ref && (
           <>
             {" "}
@@ -1065,7 +1071,7 @@ function ActivityRow({ ev, onOpenTask, taskId, events }: { ev: Ev<"activity">; o
             </UiButton>
           </>
         )}
-        {ev.who && <span className="act-who"> {serverText(ev.who)}</span>}
+        {who && <span className="act-who"> {who}</span>}
       </span>
       <time className="act-time" dateTime={new Date(ev.at).toISOString()} title={new Date(ev.at).toLocaleString(uiLocale())}>
         {actTime(ev.at)}
@@ -1092,35 +1098,26 @@ function TurnFold({ turn, children }: { turn: Extract<ChatItem, { type: "turn" }
   );
 }
 
-function OrchestratorNote({ ev }: { ev: Ev<"orchestrator"> }) {
+const NOTE_ICON: Record<NoteIcon, () => ReactNode> = {
+  info: I.info, retry: I.refresh, warn: I.warn, danger: I.warn, computer: I.laptop, folder: I.folder, rewind: I.rewind, lock: I.lock, clock: I.clock, fork: I.fork, plug: I.plug,
+};
+
+/** Taskdesk's own line in the chat (web/noteitem.ts): a status line, an error, or the message Taskdesk sent the agent
+ *  in the person's place (only its first line). One line at body size with its icon; a warning and an error in their
+ *  color. Its text from the server's key in the person's language; a text without a key as it came. */
+function NoteRow({ ev }: { ev: Ev<"status"> | Ev<"error"> | Ev<"user"> }) {
   const tr = useT();
-  const [open, setOpen] = useState(false);
-  // One short muted step line; the reason and the text only when opened.
-  const label =
-    ev.action === "continue"
-      ? tr("Orchestrator: went on")
-      : ev.action === "answer"
-        ? tr("Orchestrator answered for you")
-        : tr("Orchestrator: needs you");
-  const more = !!(ev.reason || ev.text);
+  const fallback = ev.kind === "user" ? { icon: "retry" as const, tone: "info" as const } : ev.kind === "error" ? { icon: "danger" as const, tone: "danger" as const } : { icon: "info" as const, tone: "info" as const };
+  const tone = ev.tone ?? fallback.tone;
+  const Icon = NOTE_ICON[ev.icon ?? fallback.icon] ?? I.info;
+  const text = ev.labelKey ? noteText(ev, (k, v) => tr(k, v)) : serverText(ev.text);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} disabled={!more} className={`orch ${ev.action}`}>
-      <CollapsibleTrigger className="orch-line">
-        <I.orchestrator />
-        <span className="orch-label">{label}</span>
-        {more && (
-          <span className={`chev ${open ? "down" : ""}`}>
-            <I.chevron />
-          </span>
-        )}
-      </CollapsibleTrigger>
-      {more && (
-        <CollapsibleContent className="orch-open">
-          {ev.reason && <span className="orch-reason">{serverText(ev.reason)}</span>}
-          {ev.text && <Md text={ev.text} />}
-        </CollapsibleContent>
-      )}
-    </Collapsible>
+    <div className={`note-row ${tone}`} role={tone === "danger" ? "alert" : undefined} data-ev={ev.id}>
+      <span className="note-ico" aria-hidden>
+        <Icon />
+      </span>
+      <span className="note-text">{ev.kind === "user" ? text.split("\n")[0] : text}</span>
+    </div>
   );
 }
 
@@ -1658,7 +1655,7 @@ export function Chat(props: {
   // A setup session shows every step; else the person's "Steps in the chat" (a finished turn folds, or no steps).
   const stepsMode: ChatSteps = props.setupSession ? "all" : (props.stepsMode ?? "fold");
   const liveTurn = task.busy || task.status === "working";
-  const items = useMemo(() => foldItems(toItems(events ?? []), { mode: stepsMode, live: liveTurn, liveSince: task.turnStartedAt }), [events, stepsMode, liveTurn, task.turnStartedAt]);
+  const items = useMemo(() => foldItems(toItems(events ?? [], { setupSession: props.setupSession }), { mode: stepsMode, live: liveTurn, liveSince: task.turnStartedAt }), [events, props.setupSession, stepsMode, liveTurn, task.turnStartedAt]);
   // The "New" divider (web/newmark.ts): fixed at what was new when the chat opened; the time is saved on leaving.
   const [seenAtOpen] = useState(() => readSeen(task.id));
   const markKey = useMemo(() => {
@@ -2519,12 +2516,7 @@ export function Chat(props: {
       // A question on a card (server/cardqa.ts): the card shows it with its answer (CardQA.tsx).
       if (ev.cardQ && !ev.queued) return null;
       if (props.setupSession && ev.by === "system" && ev.text.startsWith("Setup with ")) return null;
-      if (ev.by === "system")
-        return (
-          <div key={ev.id} className="sysline">
-            ↻ {ev.text.split("\n")[0]}
-          </div>
-        );
+      if (ev.by === "system") return <NoteRow key={ev.id} ev={ev} />;
       const author = isMultiplayer() && ev.by === "person" ? authorOf(ev, task) : undefined;
       // A teammate's message sits on the left: a class on the row, not `:has()` over every row (styles.css).
       const other = !!author && author !== myId();
@@ -2643,17 +2635,14 @@ export function Chat(props: {
     case "done":
       return ev.id === dock.done?.id ? null : <DoneCard key={ev.id} ev={ev} answer={dones[ev.id]} />;
     case "orchestrator":
-      return props.setupSession ? null : <OrchestratorNote key={ev.id} ev={ev} />;
+      // A lone note from an older list; notes join the step groups (chatitems.ts).
+      return props.setupSession ? null : <ToolGroup key={ev.id} tools={[ev]} live={false} />;
     case "activity":
       return <ActivityRow key={ev.id} ev={ev} onOpenTask={props.onOpenTask ? stable.onOpenTask : undefined} taskId={task.id} events={events} />;
     case "compact":
       return <CompactRow key={ev.id} ev={ev} />;
     case "status":
-      return (
-        <div key={ev.id} className="sysline">
-          {serverText(ev.text)}
-        </div>
-      );
+      return <NoteRow key={ev.id} ev={ev} />;
     case "slash":
       // A slash command's printed result (server/slashout.ts), like Claude Code's output under the prompt.
       return (
@@ -2663,11 +2652,7 @@ export function Chat(props: {
         </div>
       );
     case "error":
-      return (
-        <div key={ev.id} className="note danger">
-          {serverText(ev.text)}
-        </div>
-      );
+      return <NoteRow key={ev.id} ev={ev} />;
     default:
       return null;
   }

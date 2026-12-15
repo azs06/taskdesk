@@ -1,0 +1,261 @@
+{
+ "about": "Activity rows (web/activityitem.ts): the item the server sets from the English text, and the line in English and German. Run by web/activityitem.test.ts, ios/TaskdeskTests/ActivityItemTests.swift and android ActivityItemTest.kt.",
+ "cases": [
+  {
+   "name": "archived by a person",
+   "ev": {
+    "act": "archive",
+    "text": "Archived",
+    "who": "by Alice"
+   },
+   "item": {
+    "icon": "archive",
+    "labelKey": "Archived",
+    "whoKey": "by {name}",
+    "whoVars": {
+     "name": "Alice"
+    }
+   },
+   "en": "Archived",
+   "de": "Archiviert",
+   "whoEn": "by Alice",
+   "whoDe": "von Alice"
+  },
+  {
+   "name": "stopped by the agent",
+   "ev": {
+    "act": "stop",
+    "text": "Stopped",
+    "who": "by the agent"
+   },
+   "item": {
+    "icon": "stop",
+    "labelKey": "Stopped",
+    "whoKey": "by the agent"
+   },
+   "en": "Stopped",
+   "de": "Gestoppt",
+   "whoEn": "by the agent",
+   "whoDe": "vom Agenten"
+  },
+  {
+   "name": "split off (the link names the task)",
+   "ev": {
+    "act": "split",
+    "text": "Split off"
+   },
+   "item": {
+    "icon": "split",
+    "labelKey": "Split off"
+   },
+   "en": "Split off",
+   "de": "Abgetrennt:"
+  },
+  {
+   "name": "merged into",
+   "ev": {
+    "act": "merge",
+    "text": "Merged into"
+   },
+   "item": {
+    "icon": "merge",
+    "labelKey": "Merged into"
+   },
+   "en": "Merged into",
+   "de": "Zusammengeführt in"
+  },
+  {
+   "name": "reminder with a time",
+   "ev": {
+    "act": "remind",
+    "text": "Reminder set for Mon 09:00, then the agent goes on"
+   },
+   "item": {
+    "icon": "bell",
+    "labelKey": "Reminder set for {when}, then the agent goes on",
+    "labelVars": {
+     "when": "Mon 09:00"
+    }
+   },
+   "en": "Reminder set for Mon 09:00, then the agent goes on",
+   "de": "Erinnerung für Mon 09:00 gesetzt, danach macht der Agent weiter"
+  },
+  {
+   "name": "reminder removed",
+   "ev": {
+    "act": "unremind",
+    "text": "Reminder removed"
+   },
+   "item": {
+    "icon": "bellOff",
+    "labelKey": "Reminder removed"
+   },
+   "en": "Reminder removed",
+   "de": "Erinnerung entfernt"
+  },
+  {
+   "name": "a page opened in the preview",
+   "ev": {
+    "act": "page",
+    "text": "Opened example.com in the preview"
+   },
+   "item": {
+    "icon": "globe",
+    "labelKey": "Opened {host} in the preview",
+    "labelVars": {
+     "host": "example.com"
+    }
+   },
+   "en": "Opened example.com in the preview",
+   "de": "example.com in der Vorschau geöffnet"
+  },
+  {
+   "name": "a visual",
+   "ev": {
+    "act": "widget",
+    "text": "Made a visual: Weekly sales"
+   },
+   "item": {
+    "icon": "visual",
+    "labelKey": "Made a visual: {title}",
+    "labelVars": {
+     "title": "Weekly sales"
+    }
+   },
+   "en": "Made a visual: Weekly sales",
+   "de": "Grafik erstellt: Weekly sales"
+  },
+  {
+   "name": "renamed for later (a quoted title stays as it came)",
+   "ev": {
+    "act": "rename",
+    "text": "Renamed for Later: “Check the invoice”"
+   },
+   "item": {
+    "icon": "pencil",
+    "labelKey": "Renamed for Later: “{title}”",
+    "labelVars": {
+     "title": "Check the invoice"
+    }
+   },
+   "en": "Renamed for Later: “Check the invoice”",
+   "de": "Für Später umbenannt: „Check the invoice“"
+  },
+  {
+   "name": "account switch: the reason is a text of its own",
+   "ev": {
+    "act": "account",
+    "text": "Account switched from a@example.com to b@example.com: usage limit"
+   },
+   "item": {
+    "icon": "account",
+    "labelKey": "Account switched from {from} to {to}: {reason}",
+    "labelVars": {
+     "from": "a@example.com",
+     "to": "b@example.com"
+    },
+    "labelSubs": {
+     "reason": {
+      "key": "usage limit"
+     }
+    }
+   },
+   "en": "Account switched from a@example.com to b@example.com: usage limit",
+   "de": "Konto gewechselt von a@example.com zu b@example.com: Nutzungslimit"
+  },
+  {
+   "name": "an action by another task's agent",
+   "ev": {
+    "act": "merge",
+    "text": "Merged in by the agent of"
+   },
+   "item": {
+    "icon": "merge",
+    "labelKey": "{text} by the agent of",
+    "labelSubs": {
+     "text": {
+      "key": "Merged in"
+     }
+    }
+   },
+   "en": "Merged in by the agent of",
+   "de": "Zusammengeführt aus – vom Agenten von"
+  },
+  {
+   "name": "workflow ended",
+   "ev": {
+    "act": "unschedule",
+    "text": "Workflow ended"
+   },
+   "item": {
+    "icon": "repeat",
+    "labelKey": "Workflow ended"
+   },
+   "en": "Workflow ended",
+   "de": "Workflow beendet"
+  },
+  {
+   "name": "moved to another provider",
+   "ev": {
+    "act": "provider",
+    "text": "Moved from Alpha to Beta (model-2): Alpha is out of quota; back to Alpha when it has room"
+   },
+   "item": {
+    "icon": "model",
+    "labelKey": "Moved from {from} to {to}: {name} is out of quota; back to {home} when it has room",
+    "labelVars": {
+     "from": "Alpha",
+     "to": "Beta (model-2)",
+     "name": "Alpha",
+     "home": "Alpha"
+    }
+   },
+   "en": "Moved from Alpha to Beta (model-2): Alpha is out of quota; back to Alpha when it has room",
+   "de": "Von Alpha zu Beta (model-2) verschoben: Alpha hat kein Kontingent mehr; zurück zu Alpha, sobald dort Platz ist"
+  },
+  {
+   "name": "a text the table does not know keeps its words",
+   "ev": {
+    "act": "place",
+    "text": "Something new happened"
+   },
+   "item": {
+    "icon": "server"
+   },
+   "en": "Something new happened",
+   "de": "Something new happened"
+  },
+  {
+   "name": "an act the table does not know: clock",
+   "ev": {
+    "act": "later",
+    "text": "Archived"
+   },
+   "item": {
+    "icon": "clock",
+    "labelKey": "Archived"
+   },
+   "en": "Archived",
+   "de": "Archiviert"
+  },
+  {
+   "name": "priority on",
+   "ev": {
+    "act": "priority",
+    "text": "Something new happened",
+    "who": "by Alice"
+   },
+   "item": {
+    "icon": "priority",
+    "whoKey": "by {name}",
+    "whoVars": {
+     "name": "Alice"
+    }
+   },
+   "en": "Something new happened",
+   "de": "Something new happened",
+   "whoEn": "by Alice",
+   "whoDe": "von Alice"
+  }
+ ]
+}

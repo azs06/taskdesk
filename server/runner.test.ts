@@ -310,9 +310,11 @@ test('a removed provider waits with a hint instead of an error (#1369)', async (
   assert.equal(t.status, 'input');
   assert.equal(t.pending, 'limit', 'waiting, not Error');
   const evs = store.getEvents(task.id);
-  const hint = evs.find((e) => e.kind === 'status');
-  assert.ok(hint?.kind === 'status' && /was removed/.test(hint.text) && /Pick another model/.test(hint.text), 'plain hint as the status line');
-  assert.ok(!evs.some((e) => e.kind === 'error'), 'no red error line');
+  // An error row in the chat (it never folds away), while the task only waits (no error state, no report offer).
+  const hint = evs.find((e) => e.kind === 'error');
+  assert.ok(hint?.kind === 'error' && /was removed/.test(hint.text) && /Pick another model/.test(hint.text), 'the hint as an error row');
+  assert.equal(hint.tone, 'danger');
+  assert.equal(hint.labelKey, 'The provider "{provider}" of this task was removed. Pick another model: ⌘⇧M (⌘K → Model…).');
   assert.ok(!evs.some((e) => e.kind === 'ask' && e.proposal?.kind === 'bug'), 'no bug-report card for a setup state');
   assert.equal(t.limitRemoved, 'gone-provider');
   store.deleteTask(task.id);

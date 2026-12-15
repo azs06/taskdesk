@@ -1856,68 +1856,25 @@ struct TaskChat: View {
 
 // MARK: - Chat rows
 
-/// Something done to the task without a message (server/activity.ts): one quiet pill, icon + text + time. The task it
-/// names opens on a tap.
-struct ActivityRow: View {
+/// A slash command's printed result (server/slashout.ts): the command's name on top, then its whole output in
+/// monospace (it scrolls sideways when a line is wider than the chat), like the web's `.slash-out`.
+struct SlashOutput: View {
     let event: ChatEvent
 
-    private var icon: String {
-        switch event.act {
-        case "split": return "arrow.triangle.branch"
-        case "kept": return "minus.circle"
-        case "merge": return "arrow.triangle.merge"
-        case "closed": return "xmark.square"
-        case "account": return "person.crop.circle"
-        case "provider": return "cpu"
-        case "place": return "server.rack"
-        case "schedule", "unschedule": return "repeat"
-        case "remind", "reminded": return "bell"
-        case "unremind": return "bell.slash"
-        case "archive": return "archivebox"
-        case "unarchive": return "tray.and.arrow.up"
-        case "reply": return "bubble.left"
-        case "stop": return "stop.fill"
-        case "resume": return "play"
-        case "rename": return "pencil"
-        case "access": return "lock"
-        case "clipboard": return "doc.on.clipboard"
-        default: return "clock"
-        }
-    }
-
-    private var time: String {
-        Calendar.current.isDateInToday(event.date) ? event.date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(L10n.shared.locale)) : event.date.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(L10n.shared.locale))
-    }
-
-    private var line: AttributedString {
-        var s = AttributedString(event.text ?? "")
-        if let ref = event.ref {
-            var link = AttributedString(" " + ref.title)
-            link.underlineStyle = .single
-            link.foregroundColor = Palette.inkMuted
-            s += link
-        }
-        if let who = event.who { s += AttributedString(" " + who) }
-        var t = AttributedString(" · " + time)
-        t.foregroundColor = Palette.inkFaint.opacity(0.75)
-        s += t
-        return s
-    }
-
     var body: some View {
-        let row = HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: icon).font(.system(size: 10, weight: .medium))
-            Text(line).lineLimit(2).multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: 6) {
+            if let name = event.name, !name.isEmpty {
+                Text(name).font(.caption.monospaced().weight(.semibold)).foregroundStyle(Palette.inkMuted)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(event.text ?? "").font(.footnote.monospaced()).foregroundStyle(Palette.ink).textSelection(.enabled)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
-        .font(.caption)
-        .foregroundStyle(Palette.inkFaint)
-        .padding(.horizontal, 10).padding(.vertical, 4)
-        .background(Palette.surfaceHover, in: Capsule())
-        if let ref = event.ref {
-            Button { Push.shared.openTask = ref.id } label: { row }.buttonStyle(.plain).accessibilityHint(tr("Opens {title}", ["title": ref.title]))
-        } else {
-            row
-        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Palette.line, lineWidth: 1))
     }
 }
 
@@ -1934,9 +1891,10 @@ struct CompactRow: View {
 
     private var line: some View {
         HStack(spacing: 6) {
-            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 10, weight: .medium))
-            Text(event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted")).font(.caption)
-            Text(event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)])).font(.caption).foregroundStyle(Palette.inkFaint)
+            Image(systemName: "arrow.down.right.and.arrow.up.left").font(.system(size: 11, weight: .medium))
+            // The server's item (web/stepnote.ts); an older server's event by its fields.
+            Text(event.labelKey.map { tr($0, event.labelVars ?? [:]) } ?? (event.trigger == "manual" ? tr("Compacted") : tr("Auto-compacted"))).font(.body)
+            Text(event.sizeKey.map { tr($0, event.sizeVars ?? [:]) } ?? (event.after == nil ? tr("{n} tokens", ["n": size(event.before)]) : tr("{before} → {after} tokens", ["before": size(event.before), "after": size(event.after)]))).font(.caption).foregroundStyle(Palette.inkFaint)
         }
     }
 
@@ -1957,7 +1915,7 @@ struct CompactRow: View {
             .disabled(event.summary == nil)
             if open {
                 Text(event.summary ?? "")
-                    .font(.caption)
+                    .font(.body)
                     .textSelection(.enabled)
                     .foregroundStyle(Palette.inkMuted)
                     .padding(8)
@@ -2014,6 +1972,8 @@ struct EventView: View {
 
     var body: some View {
         switch event.kind {
+        case "user" where event.by == "system":
+            NoteRow(event: event)
         case "user":
             // A teammate's message (author set) sits on the left with its name on top; mine stay on the right (web/Chat.tsx).
             HStack(alignment: .bottom, spacing: 6) {
@@ -2065,7 +2025,7 @@ struct EventView: View {
         case "assistant":
             VStack(alignment: .leading, spacing: 10) {
                 // With a Reply menu the long press opens it (Reply, Copy) instead of the text's own selection.
-                Markdown(text: event.text ?? "").font(.callout)
+                Markdown(text: event.text ?? "").font(.body)
                     .environment(\.textSelectable, reply == nil)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -2083,12 +2043,14 @@ struct EventView: View {
         case "compact":
             CompactRow(event: event)
         case "orchestrator":
-            OrchestratorRow(event: event)
+            // Notes join the step groups (ChatModel); a lone one is a group of one.
+            ToolGroup(tools: [event])
         case "command":
-            Label((event.label ?? tr("Command")) + " · " + tr("exit {code}", ["code": event.exitCode.map(String.init) ?? "…"]), systemImage: "terminal")
-                .font(.callout).foregroundStyle(event.exitCode.map { $0 != 0 } ?? false ? Palette.danger : Palette.inkFaint)
-        case "error":
-            Notice(tone: .danger) { Label(event.text ?? "", systemImage: "exclamationmark.triangle").font(.callout) }
+            ToolGroup(tools: [event])
+        case "status", "error":
+            NoteRow(event: event)
+        case "slash":
+            SlashOutput(event: event)
         default:
             Text(event.text ?? "").font(.caption).foregroundStyle(Palette.inkFaint)
         }

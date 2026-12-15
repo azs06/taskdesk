@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
@@ -92,15 +93,48 @@ fun ToolStepRow(e: ChatEvent, live: Boolean = false) {
     val p = LocalPalette.current
     var open by rememberSaveable(e.id) { mutableStateOf(false) }
     val failed = ToolGroups.failed(e)
-    val text = if (e.kind == "command") (if (e.where == "mac") tr("On the computer") else tr("You ran")) + ": " + ToolGroups.label(e) else ToolGroups.label(e)
+    // The server's label (web/stepnote.ts, "You ran: …"); an older server's command by who ran it and its label.
+    val text = if (e.kind == "command" && e.labelKey == null) (if (e.where == "mac") tr("On the computer") else tr("You ran")) + ": " + ToolGroups.label(e) else ToolGroups.label(e)
+    // An orchestrator note without a reason or text has nothing to open.
+    val opens = e.kind != "orchestrator" || !e.reason.isNullOrBlank() || !e.text.isNullOrBlank()
     Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(toolIcon(if (e.kind == "command") "terminal" else e.icon), contentDescription = null, tint = if (failed) p.danger else p.inkFaint, modifier = Modifier.size(14.dp))
+        Row(Modifier.fillMaxWidth().then(if (opens) Modifier.clickable { open = !open } else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(if (e.kind == "orchestrator") Glyphs.Repeat else toolIcon(if (e.kind == "command") "terminal" else e.icon), contentDescription = null, tint = if (failed) p.danger else p.inkFaint, modifier = Modifier.size(14.dp))
             Text(text, style = MaterialTheme.typography.bodyLarge, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).live(live && ToolGroups.running(e)))
             DiffStat(e.added ?: 0, e.removed ?: 0)
             if (failed) Dot(DotTone.bad, PartSize.sm, label = tr("A step failed"))
         }
-        if (open) StepDetail(e, Modifier.padding(start = 20.dp))
+        if (open && e.kind == "orchestrator") OrchestratorDetail(e, Modifier.padding(start = 20.dp))
+        else if (open) StepDetail(e, Modifier.padding(start = 20.dp))
+    }
+}
+
+/** A compaction of the session (web Chat.tsx CompactRow, iOS CompactRow): one muted line with its name and sizes
+ *  (web/stepnote.ts, set by the server); a tap shows the summary the agent keeps from now on (a first version of the
+ *  row has none yet: then it does not open). */
+@Composable
+fun CompactRow(e: ChatEvent) {
+    val p = LocalPalette.current
+    var open by rememberSaveable(e.id) { mutableStateOf(false) }
+    val summary = e.summary?.trim().orEmpty()
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.then(if (summary.isNotEmpty()) Modifier.clickable(onClickLabel = tr("Show the summary the agent keeps")) { open = !open } else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(Glyphs.Compact, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp))
+            Text(ToolGroups.label(e).ifEmpty { tr("Auto-compacted") }, style = MaterialTheme.typography.bodyLarge, color = p.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            ToolGroups.sizeText(e)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 1) }
+            if (summary.isNotEmpty()) Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(16.dp).rotate(if (open) 90f else 0f))
+        }
+        if (open && summary.isNotEmpty()) Box(Modifier.padding(start = 20.dp).fillMaxWidth().background(p.bubble, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Markdown(summary) }
+    }
+}
+
+/** An opened orchestrator note: why it acted, and what it wrote to the agent. */
+@Composable
+private fun OrchestratorDetail(e: ChatEvent, modifier: Modifier) {
+    val p = LocalPalette.current
+    Column(modifier.fillMaxWidth().background(p.bubble, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        e.reason?.trim()?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = p.inkMuted) }
+        e.text?.trim()?.takeIf { it.isNotEmpty() }?.let { Markdown(it) }
     }
 }
 

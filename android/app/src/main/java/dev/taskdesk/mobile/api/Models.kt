@@ -197,6 +197,9 @@ data class ChatEvent(
     val act: String? = null,
     val ref: Ref? = null,
     val who: String? = null,
+    /** An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server. */
+    val whoKey: String? = null,
+    val whoVars: Map<String, String>? = null,
     val dir: String? = null,
     /** user rows: who wrote it (person, coordinator, system, orchestrator) and how (continue, wait) */
     val by: String? = null,
@@ -229,6 +232,11 @@ data class ChatEvent(
     val labelSub: LabelPart? = null,
     val icon: String? = null,
     val source: ToolSource? = null,
+    /** Status lines, errors and Taskdesk's messages in the person's place (web/noteitem.ts; Notes.kt): `labelKey` +
+     *  `labelVars` above, `labelSubs` vars that are lines of their own (translated first), `icon` above and `tone`
+     *  (info, retry, warn, danger: a warning and an error never fold). */
+    val labelSubs: Map<String, NotePart>? = null,
+    val tone: String? = null,
     /** An opened step (server/mobile.ts slimEvents): its arguments as lines (ArgRow), its command, and whether it still runs. */
     val kv: List<ArgRow>? = null,
     val cmd: String? = null,
@@ -239,7 +247,15 @@ data class ChatEvent(
     /** command rows: where it ran ("mac": on the person's computer) and what it printed. */
     val where: String? = null,
     val output: String? = null,
+    val approvedBy: String? = null,
+    /** A compaction (kind "compact", web/stepnote.ts): the label is `labelKey`, its sizes `sizeKey` + `sizeVars`
+     *  ("{before} → {after} tokens"), the summary the agent keeps is `summary`. */
+    val sizeKey: String? = null,
+    val sizeVars: Map<String, String>? = null,
 )
+
+/** A part of a note (web/noteitem.ts NotePart): its key, vars and subs. */
+@Serializable data class NotePart(val key: String = "", val vars: Map<String, String>? = null, val subs: Map<String, NotePart>? = null)
 
 /** An i18n key with its vars (web/toolitem.ts LabelPart). */
 @Serializable data class LabelPart(val key: String = "", val vars: Map<String, String>? = null)

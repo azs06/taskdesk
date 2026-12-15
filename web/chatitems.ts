@@ -9,14 +9,16 @@ import { answeredBelow } from './dock.ts';
 import { foldTurns, type ChatSteps, type FoldRow } from './turnfold.ts';
 
 export type Ev<K extends ChatEvent['kind']> = Extract<ChatEvent, { kind: K }>;
-export type Tool = Ev<'tool'> | Ev<'command'>;
+/** A step of a step group: the agent's tool call, a command the person ran from a card, the orchestrator's note. */
+export type Tool = Ev<'tool'> | Ev<'command'> | Ev<'orchestrator'>;
 export type Item = { type: 'event'; ev: ChatEvent } | { type: 'tools'; id: string; tools: Tool[] };
 
 // Plan bookkeeping and tool loading show as the plan card, not as steps.
 export const HIDDEN_TOOLS = new Set(['TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet', 'ToolSearch']);
 
-/** Turn events into chat items: runs of tool calls become one collapsible line; everything else is one row each. */
-export function toItems(events: ChatEvent[]): Item[] {
+/** Turn events into chat items: runs of steps (tool calls, the person's commands, orchestrator notes) become one
+ *  collapsible line; everything else is one row each. */
+export function toItems(events: ChatEvent[], opts: { setupSession?: boolean } = {}): Item[] {
   const items: Item[] = [];
   // An answered card stays where it was while it was open (at the bottom): right above the message that answered
   // it, not up above the text the agent wrote after asking.
@@ -29,7 +31,9 @@ export function toItems(events: ChatEvent[]): Item[] {
     if (isReply(ev) && held.length) items.push(...held.splice(0));
     if (ev.kind === 'user' && ev.by === 'orchestrator') continue;
     if (ev.kind === 'tool' && HIDDEN_TOOLS.has(ev.name)) continue;
-    if (ev.kind === 'tool' || ev.kind === 'command') {
+    // The setup session shows no orchestrator notes (it answers there by itself).
+    if (ev.kind === 'orchestrator' && opts.setupSession) continue;
+    if (ev.kind === 'tool' || ev.kind === 'command' || ev.kind === 'orchestrator') {
       const last = items[items.length - 1];
       if (last?.type === 'tools') last.tools.push(ev);
       else items.push({ type: 'tools', id: ev.id, tools: [ev] });

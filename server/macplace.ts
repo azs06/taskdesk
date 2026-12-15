@@ -122,13 +122,13 @@ export async function prepareMacFolder(person: string | null, taskId: string, se
   const origin = httpsOrigin(await serverOrigin(person, serverCwd));
   if (!origin) {
     const r = await execOnMac(person, { script: `mkdir -p ${sq(dir)}`, cwd: '~', taskId, label: `mkdir ${dir}` });
-    if (r.code !== 0) throw new Error(`Could not create ${dir} on the Mac: ${r.err.trim()}`);
-    log(`Created the empty folder ${dir} on the Mac (it was not there).`);
+    if (r.code !== 0) throw new Error(`Could not create ${dir} on your computer: ${r.err.trim()}`);
+    log(`Created the empty folder ${dir} on your computer (it was not there).`);
     return dir;
   }
-  log(`Cloning ${origin} into ${dir} on the Mac…`);
+  log(`Cloning ${origin} into ${dir} on your computer…`);
   const r = await execOnMac(person, { script: macCloneScript(origin, dir), cwd: '~', taskId, label: `git clone ${origin}`, timeoutMs: 300_000 });
-  if (r.code !== 0) throw new Error(`Could not clone ${origin} on the Mac: ${r.err.trim().slice(0, 300)}${/authentication|token|password/i.test(r.err) ? ' (sign in again to git on that computer: run `gh auth login` there, or remove the old github.com entry from its git credential store)' : ''}`);
+  if (r.code !== 0) throw new Error(`Could not clone ${origin} on your computer: ${r.err.trim().slice(0, 300)}${/authentication|token|password/i.test(r.err) ? ' (sign in again to git on that computer: run `gh auth login` there, or remove the old github.com entry from its git credential store)' : ''}`);
   return dir;
 }
 

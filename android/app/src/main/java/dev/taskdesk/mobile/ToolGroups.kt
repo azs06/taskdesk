@@ -13,7 +13,7 @@ typealias ToolTr = (String, Map<String, Any?>) -> String
  */
 object ToolGroups {
     /** Which kind the line names first when two have as many steps. */
-    val ORDER = listOf("edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac")
+    val ORDER = listOf("edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac", "orchestrator")
 
     /** One and many of each kind. */
     val WORDS: Map<String, Pair<String, String>> = mapOf(
@@ -36,7 +36,11 @@ object ToolGroups {
         "tool" to ("Used a tool" to "Used {n} tools"),
         "you" to ("You ran a command" to "You ran {n} commands"),
         "mac" to ("Ran a command on the computer" to "Ran {n} commands on the computer"),
+        "orchestrator" to ("The orchestrator stepped in" to "The orchestrator stepped in {n} times"),
     )
+
+    /** A row of a step group: a tool call, a command the person ran from a card, an orchestrator note. */
+    fun isStep(e: ChatEvent): Boolean = e.kind == "tool" || e.kind == "command" || e.kind == "orchestrator"
     const val MORE_KEY = "{list} and {n} more"
     const val SOURCE_KEY = "Used {name}"
 
@@ -45,8 +49,11 @@ object ToolGroups {
 
     val appTr: ToolTr = { k, v -> tr(k, *v.toList().toTypedArray()) }
 
-    fun step(e: ChatEvent): Step =
-        if (e.kind == "command") Step(ran = if (e.where == "mac") "mac" else "you") else Step(e.act, e.labelKey, e.source?.name)
+    fun step(e: ChatEvent): Step = when (e.kind) {
+        "command" -> Step(ran = if (e.where == "mac") "mac" else "you")
+        "orchestrator" -> Step(act = "orchestrator")
+        else -> Step(e.act, e.labelKey, e.source?.name)
+    }
 
     /** The kind a step counts as on the group line (web/toolgroup.ts groupKind). */
     fun kind(s: Step): String {
@@ -64,7 +71,7 @@ object ToolGroups {
                 else -> act
             }
             "agent" -> if (key.startsWith("Messaged")) "message" else "agent"
-            "command", "read", "search", "skill", "plan" -> act
+            "command", "read", "search", "skill", "plan", "orchestrator" -> act
             else -> if (!s.source.isNullOrEmpty()) "src:" + s.source else "tool"
         }
     }
@@ -100,14 +107,26 @@ object ToolGroups {
     /** A step's label in the app's language (web/toolgroup.ts stepLabel): its key with the vars and `{sub}`, else the
      *  English label, else the summary or the tool's name (an older server). */
     fun label(e: ChatEvent, t: ToolTr = appTr): String {
-        if (e.kind == "command") return e.label ?: e.command.orEmpty()
         e.labelKey?.let { key ->
             val vars = LinkedHashMap<String, Any?>(e.labelVars.orEmpty())
             e.labelSub?.let { vars["sub"] = t(it.key, it.vars.orEmpty()) }
             return t(key, vars)
         }
+        // An older server: a command by its label, an orchestrator note by its action.
+        if (e.kind == "orchestrator") return t(orchestratorKey(e.action), emptyMap())
+        if (e.kind == "command") return e.label ?: e.command.orEmpty()
         return listOf(e.label, e.summary, e.name).firstOrNull { !it.isNullOrEmpty() }.orEmpty()
     }
+
+    /** An orchestrator note's key by its action (web/stepnote.ts ORCH_KEYS), for an event an older server sent. */
+    fun orchestratorKey(action: String?): String = when (action) {
+        "continue" -> "Orchestrator: went on"
+        "answer" -> "Orchestrator answered for you"
+        else -> "Orchestrator: needs you"
+    }
+
+    /** A compaction's sizes in the app's language ("154k → 23k tokens", web/stepnote.ts), when the server sent them. */
+    fun sizeText(e: ChatEvent, t: ToolTr = appTr): String? = e.sizeKey?.let { t(it, e.sizeVars.orEmpty()) }
 
     /** The text of one line of an opened step: a sub-step's label in the app's language, else its value. */
     fun rowText(r: ArgRow, t: ToolTr = appTr): String {
@@ -123,16 +142,16 @@ object ToolGroups {
         return "  ".repeat(r.d ?: 0) + r.k + (if (text.isEmpty()) "" else "  $text")
     }
 
-    fun failed(e: ChatEvent): Boolean = if (e.kind == "command") (e.exitCode ?: 0) != 0 else e.isError == true
-    fun running(e: ChatEvent): Boolean = if (e.kind == "command") e.exitCode == null else e.running == true
+    fun failed(e: ChatEvent): Boolean = when (e.kind) { "command" -> (e.exitCode ?: 0) != 0; "orchestrator" -> false; else -> e.isError == true }
+    fun running(e: ChatEvent): Boolean = when (e.kind) { "command" -> e.exitCode == null; "orchestrator" -> false; else -> e.running == true }
 
-    /** Runs of tool calls and commands in a row: each run's first row id → the run. The chat shows the first row as the
+    /** Runs of steps in a row (tool calls, commands, orchestrator notes; web/chatitems.ts): each run's first row id → the run. The chat shows the first row as the
      *  group and leaves the others out (`collapse`). */
     fun runs(rows: List<ChatEvent>): Map<String, List<ChatEvent>> {
         val out = LinkedHashMap<String, List<ChatEvent>>()
         var run = mutableListOf<ChatEvent>()
         fun flush() { if (run.isNotEmpty()) out[run.first().id] = run; run = mutableListOf() }
-        for (e in rows) if (e.kind == "tool" || e.kind == "command") run.add(e) else flush()
+        for (e in rows) if (isStep(e)) run.add(e) else flush()
         flush()
         return out
     }

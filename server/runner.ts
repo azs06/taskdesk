@@ -118,6 +118,7 @@ import {
   type WorkflowJob,
   type Subagent,
   addEvent,
+  retryNote,
   broadcast,
   DATA_DIR,
   getEvents,
@@ -2386,7 +2387,7 @@ async function taskServers(task: Task, run: Run, owner: Person | null, remote: b
     const mac = privateMacServers(servers);
     Object.assign(servers, mac);
     if (mcp.servers) Object.assign(mcp.servers, mac);
-    if (dropped.length && !task.sessionId) addEvent(task.id, { kind: 'status', text: `Private session: without the server's connectors (${dropped.join(', ')})` });
+    if (dropped.length && !task.sessionId) addEvent(task.id, { kind: 'status', text: `Private chat: without the server's connectors (${dropped.join(', ')})` });
   }
   // Computer use turned off (Settings › Your computer › Computer use, the first-start question): no Cua Driver, so nothing asks the computer
   // for its permissions (CUA_OFF_TOOLS also keeps a session that reads its own connector list away from it).
@@ -3580,7 +3581,8 @@ function handleCodexEvent(taskId: string, provider: Provider, e: ThreadEvent, ou
       return;
     case 'error':
       if (CODEX_SIGNED_OUT.test(item.message)) outcome.codexSignedOut = true;
-      if (done) addEvent(taskId, { kind: 'status', text: item.message.slice(0, 500) });
+      // Codex's error item: an error row, never a quiet status line that folds away.
+      if (done) addEvent(taskId, { kind: 'error', text: item.message.slice(0, 500) });
       return;
     default:
       return;
@@ -4694,7 +4696,7 @@ async function settleTurn(taskId: string, run: Run) {
     if (tries <= TRANSIENT_RETRIES) {
       transientTries.set(taskId, tries);
       const secs = 20 * tries;
-      addEvent(taskId, { kind: 'status', text: `${getProvider(task.provider).name}: ${outcome.limit.text} Trying again in ${secs} s (${tries}/${TRANSIENT_RETRIES}).` });
+      retryNote(taskId, tries, `${getProvider(task.provider).name}: ${outcome.limit.text} Trying again in ${secs} s (${tries}/${TRANSIENT_RETRIES}).`);
       // Waits like at a limit (also after a restart), but goes on by itself unless the person moved or answered it.
       updateTask(taskId, { status: 'input', pending: 'limit', limitResetsAt: Date.now() + secs * 1000 });
       run.keepFresh = true;
@@ -4814,7 +4816,7 @@ async function settleTurn(taskId: string, run: Run) {
   // picks another model. Never moved by itself (resumeOnFallback skips a removed provider).
   if (outcome.error && REMOVED_PROVIDER.test(outcome.error)) {
     crashTries.delete(taskId);
-    addEvent(taskId, { kind: 'status', text: outcome.error });
+    addEvent(taskId, { kind: 'error', text: outcome.error });
     updateTask(taskId, { status: 'input', pending: 'limit', limitRemoved: task.provider ?? null });
     return;
   }
@@ -4884,7 +4886,7 @@ async function settleTurn(taskId: string, run: Run) {
       goOn();
       const engine = capsOf(engineOf(getProvider(getTask(taskId)?.provider))).label;
       const why = images !== null ? `The model takes ${most} per request and the session held more; Taskdesk starts a new one with the conversation so far.` : lost ? `The ${engine} session of this task is gone; Taskdesk starts a new one with the conversation so far.` : outcome.error.replace(/\.?$/, '.');
-      addEvent(taskId, { kind: 'status', text: `${why} Trying again in ${secs} s (${tries}/${CRASH_RETRIES}).` });
+      retryNote(taskId, tries, `${why} Trying again in ${secs} s (${tries}/${CRASH_RETRIES}).`);
       updateTask(taskId, { status: 'working', pending: null });
       clearTimeout(crashTimers.get(taskId));
       const timer = setTimeout(() => {

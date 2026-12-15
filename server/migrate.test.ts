@@ -108,6 +108,6 @@ test("an early version's agent mail and agent note read safely", () => {
   fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
   const evs = store.getEvents(t.id);
   assert.deepEqual(evs.map((e) => e.id), ['u1', 'a1'], 'the old mail is left out');
-  assert.deepEqual(evs[0], { id: 'u1', at: 2, kind: 'user', text: 'from a1', by: 'system', mode: 'wait' }, "the agent's note reads as Taskdesk's");
+  assert.deepEqual(evs[0], { id: 'u1', at: 2, kind: 'user', text: 'from a1', by: 'system', mode: 'wait', icon: 'retry', tone: 'info' }, "the agent's note reads as Taskdesk's, a quiet note");
   assert.deepEqual(store.eventsPage(t.id, { limit: 50 }).events.map((e) => e.id), ['u1', 'a1']);
 });

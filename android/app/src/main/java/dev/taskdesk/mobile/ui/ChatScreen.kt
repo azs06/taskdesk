@@ -5,6 +5,9 @@ import dev.taskdesk.mobile.PreviewSeen
 import dev.taskdesk.mobile.PreviewTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +104,7 @@ import dev.taskdesk.mobile.Priority
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.api.TaskItem
 
-/** The rows the phone shows; empty rows stay out. Orchestrator notes show as one short step line (OrchestratorRow). */
+/** The rows the phone shows; empty rows stay out. Orchestrator notes join the step groups (ToolGroups.runs). */
 fun shownEvents(events: List<ChatEvent>): List<ChatEvent> =
     events.filter { e ->
         when (e.kind) {
@@ -174,6 +177,8 @@ fun ChatScreen(
     openBrowser: (() -> Unit)? = null,
     /** Opens a page of the preview (the task's `previews`): beside the chat or full screen (MainActivity). */
     openPreview: ((TaskItem.PreviewRef) -> Unit)? = null,
+    /** Opens another task (an activity row's link: the task a split made, the one it merged into). */
+    openTask: ((String) -> Unit)? = null,
     /** For the Previews list's dev servers (GET/POST /api/tasks/:id/devservers); null: no Dev servers section. */
     previewApi: dev.taskdesk.mobile.api.Api? = null,
     /** Who this phone acts as (a person id): a reply to their own message quotes "my message". */
@@ -557,7 +562,8 @@ fun ChatScreen(
                 "ask" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastAskCard(e, answers[e.id]); MediaList(Media.of(e)) }
                 "done" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { PastDoneCard(e, doneAnswers[e.id]); MediaList(Media.of(e)) }
                 "stack" -> StackRow(e)
-                "tool", "command" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = live && e.id == rows.lastOrNull()?.id)
+                "activity" -> ActivityRow(e, openTask)
+                "tool", "command", "orchestrator" -> ToolGroup(toolRuns[e.id] ?: listOf(e), live = live && e.id == rows.lastOrNull()?.id)
                 else -> EventRow(
                     e,
                     // Shared server: the name above a message someone else typed.
@@ -733,6 +739,8 @@ private fun ReplyMenu(text: String, onReply: (() -> Unit)?, content: @Composable
 @Composable
 private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> Unit = {}, onReply: (() -> Unit)? = null) {
     val p = LocalPalette.current
+    // Status lines, errors and Taskdesk's messages in the person's place: one note line (NoteRow.kt), like the web.
+    if (dev.taskdesk.mobile.Notes.isNote(e)) { NoteRow(e); return }
     when (e.kind) {
         // A teammate's message (author set) sits on the left with its name on top; mine stay on the right (web/Chat.tsx).
         "user" -> Box(Modifier.fillMaxWidth(), contentAlignment = if (author == null) Alignment.CenterEnd else Alignment.CenterStart) {
@@ -775,12 +783,30 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
             MediaList(Media.of(e))
         }
         "tool" -> ToolGroup(listOf(e))
-        "error" -> Text(e.text.orEmpty(), color = p.danger, style = MaterialTheme.typography.bodyMedium)
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
-        "orchestrator" -> OrchestratorRow(e)
+        "orchestrator" -> ToolGroup(listOf(e))
+        "compact" -> CompactRow(e)
+        "activity" -> ActivityRow(e)
+        "slash" -> SlashOutput(e)
         else -> {
             val text = e.text ?: e.summary ?: return
             Text(text, style = MaterialTheme.typography.labelMedium, color = p.inkFaint, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** A slash command's printed result (server/slashout.ts): the command's name on top, then its whole output in
+ *  monospace; a line wider than the chat scrolls sideways (the web's `.slash-out`). */
+@Composable
+private fun SlashOutput(e: ChatEvent) {
+    val p = LocalPalette.current
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, p.line, RoundedCornerShape(10.dp)).background(p.surface, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        e.name?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = p.inkMuted) }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(e.text.orEmpty(), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace, color = p.ink, softWrap = false, modifier = Modifier.horizontalScroll(rememberScrollState()))
         }
     }
 }

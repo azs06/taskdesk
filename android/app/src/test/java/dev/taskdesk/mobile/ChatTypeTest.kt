@@ -4,7 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.em
 import dev.taskdesk.mobile.api.ChatEvent
 import dev.taskdesk.mobile.ui.Md
-import dev.taskdesk.mobile.ui.OrchestratorNote
 import dev.taskdesk.mobile.ui.shownEvents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,10 +31,10 @@ class ChatTypeTest {
 
     @Test
     fun orchestratorLabelsAreShort() {
-        assertEquals("Orchestrator: went on", OrchestratorNote.label("continue"))
-        assertEquals("Orchestrator answered for you", OrchestratorNote.label("answer"))
-        assertEquals("Orchestrator: needs you", OrchestratorNote.label("escalate"))
-        assertEquals("Orchestrator: needs you", OrchestratorNote.label(null))
+        assertEquals("Orchestrator: went on", ToolGroups.orchestratorKey("continue"))
+        assertEquals("Orchestrator answered for you", ToolGroups.orchestratorKey("answer"))
+        assertEquals("Orchestrator: needs you", ToolGroups.orchestratorKey("escalate"))
+        assertEquals("Orchestrator: needs you", ToolGroups.orchestratorKey(null))
     }
 
     @Test

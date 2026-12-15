@@ -7,7 +7,7 @@ import SwiftUI
 /// The group line's rule is web/toolgroup.ts; ToolStepsTests runs web/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
-    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac"]
+    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac", "orchestrator"]
     /// One and many of each kind.
     static let words: [String: (String, String)] = [
         "edit": ("Edited a file", "Edited {n} files"),
@@ -29,7 +29,11 @@ enum ToolSteps {
         "tool": ("Used a tool", "Used {n} tools"),
         "you": ("You ran a command", "You ran {n} commands"),
         "mac": ("Ran a command on the computer", "Ran {n} commands on the computer"),
+        "orchestrator": ("The orchestrator stepped in", "The orchestrator stepped in {n} times"),
     ]
+
+    /// A row of a step group: a tool call, a command the person ran from a card, an orchestrator note.
+    static func isStep(_ e: ChatEvent) -> Bool { e.kind == "tool" || e.kind == "command" || e.kind == "orchestrator" }
 
     /// What the group line reads of a step.
     struct Step: Equatable {
@@ -41,6 +45,7 @@ enum ToolSteps {
 
     static func step(_ e: ChatEvent) -> Step {
         if e.kind == "command" { return Step(ran: e.where == "mac" ? "mac" : "you") }
+        if e.kind == "orchestrator" { return Step(act: "orchestrator") }
         return Step(act: e.act, labelKey: e.labelKey, source: e.source?.name)
     }
 
@@ -58,7 +63,7 @@ enum ToolSteps {
             if s.act == "browser", key.hasPrefix("Opened") { return "open" }
             return s.act!
         case "agent": return key.hasPrefix("Messaged") ? "message" : "agent"
-        case "command", "read", "search", "skill", "plan": return s.act!
+        case "command", "read", "search", "skill", "plan", "orchestrator": return s.act!
         default:
             if let name = s.source, !name.isEmpty { return "src:" + name }
             return "tool"
@@ -101,13 +106,29 @@ enum ToolSteps {
     /// A step's label in the app's language (web/toolgroup.ts stepLabel): its key with the vars and `{sub}`, else the
     /// English label, else the summary or the tool's name.
     static func label(_ e: ChatEvent, translate t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {
-        if e.kind == "command" { return e.label ?? e.command ?? "" }
         if let key = e.labelKey {
             var vars: [String: Any] = e.labelVars ?? [:]
             if let sub = e.labelSub { vars["sub"] = t(sub.key, sub.vars ?? [:]) }
             return t(key, vars)
         }
+        // An older server: a command by its label, an orchestrator note by its action.
+        if e.kind == "orchestrator" { return t(orchestratorKey(e.action), [:]) }
+        if e.kind == "command" { return e.label ?? e.command ?? "" }
         return [e.label, e.summary, e.name].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+    }
+
+    /// A compaction's sizes in the app's language ("154k → 23k tokens", web/stepnote.ts), when the server sent them.
+    static func sizeText(_ e: ChatEvent, translate t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String? {
+        e.sizeKey.map { t($0, e.sizeVars ?? [:]) }
+    }
+
+    /// An orchestrator note's key by its action (web/stepnote.ts ORCH_KEYS), for an event an older server sent.
+    static func orchestratorKey(_ action: String?) -> String {
+        switch action {
+        case "continue": return "Orchestrator: went on"
+        case "answer": return "Orchestrator answered for you"
+        default: return "Orchestrator: needs you"
+        }
     }
 
     /// The SF Symbol of each icon name the server gives.
@@ -142,8 +163,8 @@ enum ToolSteps {
         return String(repeating: "  ", count: r.d ?? 0) + r.k + (text.isEmpty ? "" : "  " + text)
     }
 
-    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.isError == true }
-    static func running(_ e: ChatEvent) -> Bool { e.kind == "command" ? e.exitCode == nil : e.running == true }
+    static func failed(_ e: ChatEvent) -> Bool { e.kind == "command" ? (e.exitCode ?? 0) != 0 : e.kind == "orchestrator" ? false : e.isError == true }
+    static func running(_ e: ChatEvent) -> Bool { e.kind == "command" ? e.exitCode == nil : e.kind == "orchestrator" ? false : e.running == true }
 }
 
 /// Lines added and removed by an edit (or a group of steps).
@@ -168,12 +189,12 @@ struct ToolStepRow: View {
     var body: some View {
         let failed = ToolSteps.failed(event)
         VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation(.snappy) { open.toggle() } } label: {
+            Button { if opens { withAnimation(.snappy) { open.toggle() } } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: event.kind == "command" ? "terminal" : ToolSteps.symbol(event.icon))
+                    Image(systemName: event.kind == "command" ? "terminal" : event.kind == "orchestrator" ? "arrow.triangle.branch" : ToolSteps.symbol(event.icon))
                         .font(.system(size: 11, weight: .medium)).frame(width: 15)
                         .foregroundStyle(failed ? Palette.danger : Palette.inkFaint)
-                    Text(ToolSteps.label(event)).font(.callout).lineLimit(1)
+                    Text(ToolSteps.label(event)).font(.body).lineLimit(1)
                         .modifier(LiveShimmer(on: live && ToolSteps.running(event)))
                     DiffStat(added: event.added ?? 0, removed: event.removed ?? 0)
                     if failed { Dot(tone: .bad, size: .sm) }
@@ -186,7 +207,26 @@ struct ToolStepRow: View {
         }
     }
 
+    /// An orchestrator note without a reason or text has nothing to open.
+    private var opens: Bool {
+        event.kind != "orchestrator" || !(event.reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(event.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     @ViewBuilder private var detail: some View {
+        if event.kind == "orchestrator" {
+            // Why the orchestrator acted, and what it wrote to the agent.
+            VStack(alignment: .leading, spacing: 6) {
+                if let r = event.reason, !r.isEmpty { Text(r).font(.body).foregroundStyle(Palette.inkMuted).textSelection(.enabled) }
+                if let t = event.text, !t.isEmpty { Markdown(text: t).font(.body) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surfaceHover, in: RoundedRectangle(cornerRadius: 8))
+        } else {
+            stepDetail
+        }
+    }
+
+    @ViewBuilder private var stepDetail: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array((event.kv ?? []).enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -203,7 +243,7 @@ struct ToolStepRow: View {
             if ToolSteps.running(event) {
                 Text(tr("Running…")).font(.caption).foregroundStyle(Palette.inkFaint)
             } else {
-                Text(event.result.flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
+                Text((event.kind == "command" ? event.output : event.result).flatMap { $0.isEmpty ? nil : $0 } ?? tr("(no output)"))
                     .font(.caption.monospaced()).lineLimit(30).textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Palette.surfaceStrong, in: RoundedRectangle(cornerRadius: 6))

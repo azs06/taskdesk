@@ -514,6 +514,7 @@ class MainActivity : ComponentActivity() {
                                 ChatScreen(
                                     tasks.firstOrNull { it.id == id }, events, sending, error,
                                     boxId = id,
+                                    openTask = { tid -> store.setTab(Store.Tab.TASKS); store.open(tid) },
                                     chatLoaded = chatLoaded,
                                     chatSteps = me?.chatSteps,
                                     loadError = chatLoadError,

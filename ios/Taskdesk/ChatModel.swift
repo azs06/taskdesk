@@ -502,15 +502,18 @@ final class ChatModel: ObservableObject {
             if e.kind == "user", e.cardQ != nil, e.queued != true { continue }
             // The step list's own tool calls: the steps line above the reply box shows them (Steps.swift).
             if e.kind == "tool", Plan.tools.contains(e.name ?? "") { continue }
-            guard !pinned.contains(e.id), !(e.kind == "user" && e.by == "system"), e.kind != "status" else { continue }
+            // Status lines and Taskdesk's messages in the person's place show as notes (NoteRow.swift), like on the web.
+            guard !pinned.contains(e.id) else { continue }
             // Someone else's Bot takeover offer: not even folded (the activity row says what happened).
             if e.kind == "ask", !shownToMe(e) { continue }
-            if e.kind == "tool", case let .tools(list)? = rows.last {
+            // Tool calls, the commands the person ran from a card and the orchestrator's notes share one step group,
+            // as on the web and Android (web/chatitems.ts).
+            if ToolSteps.isStep(e), case let .tools(list)? = rows.last {
                 rows[rows.count - 1] = .tools(list + [e])
             } else if e.kind == "ask", e.answered == true || replied.contains(e.id) || voiceAnswered.contains(e.id), (lastReply.map { $0 > i } ?? false) || !outbox.isEmpty || !myVoice.isEmpty {
                 held.append(.event(e))
             } else {
-                rows.append(e.kind == "tool" ? .tools([e]) : .event(e))
+                rows.append(ToolSteps.isStep(e) ? .tools([e]) : .event(e))
             }
         }
         rows += held

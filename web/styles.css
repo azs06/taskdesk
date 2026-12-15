@@ -175,17 +175,17 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .msg-user.voice.done .md { animation: td-enter var(--dur-slow) var(--ease) both; }
 .msg-user.voice.empty .voice-head, .msg-user.voice.failed .voice-head { margin-bottom: 1px; }
 .msg-agent.streaming > :last-child::after { content: ""; display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--ink-muted); animation: pulse 1s ease-in-out infinite; }
-.sysline { font-size: var(--fs-xs); color: var(--ink-faint); }
-/* Activity rows (Chat.tsx ActivityRow): what changed the task without a message. One quiet line. */
-.act-row { display: flex; align-items: center; gap: 7px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 3px 10px; border-radius: 999px; background: var(--surface-hover); font-size: var(--fs-xs); line-height: 18px; color: var(--ink-faint); min-width: 0; }
+/* Activity rows (Chat.tsx ActivityRow): what changed the task without a message. One quiet line at the body size of
+   the chat (muted, like a step line); only its time is small. */
+.act-row { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 2px 12px; border-radius: 999px; background: var(--surface-hover); font-size: var(--fs-md); line-height: 22px; color: var(--ink-faint); min-width: 0; }
 .act-time::before { content: "· "; }
 .act-ico { display: inline-grid; place-items: center; flex: none; }
-.act-ico svg { width: 13px; height: 13px; }
+.act-ico svg { width: 14px; height: 14px; }
 .act-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-muted); text-decoration: underline; text-decoration-color: var(--line-soft); text-underline-offset: 2px; cursor: pointer; }
 .act-link:hover { color: var(--ink); text-decoration-color: currentColor; }
 .act-who { color: var(--ink-faint); }
-.act-time { flex: none; font-variant-numeric: tabular-nums; color: var(--ink-disabled); }
+.act-time { flex: none; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--ink-disabled); }
 .act-row + .act-row { margin-top: -4px; }
 
 
@@ -272,16 +272,11 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .card-actions { display: flex; align-items: center; gap: 12px; }
 
 /* Orchestrator notes */
-.orch { font-size: var(--fs-md); }
-.orch-line { display: flex; align-items: center; gap: 8px; max-width: 100%; line-height: 22px; border: 0; background: none; padding: 2px 0; color: var(--ink-faint); text-align: left; }
-.orch-line:hover { color: var(--ink); }
-.orch-line svg { flex: none; }
-.orch-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .orch-open { margin: 6px 0 0 21px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-hover); line-height: 22px; display: flex; flex-direction: column; gap: 6px; }
 .orch-reason { color: var(--ink-muted); }
 .note { padding: 10px 12px; border-radius: var(--radius-sm); font-size: var(--fs-sm); }
 .note.danger { background: var(--danger-soft); color: var(--danger); }
-.working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--ink-muted); padding: 2px 0; }
+.working { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); line-height: 22px; color: var(--ink-muted); padding: 2px 0; }
 .working .link-btn { margin-left: 6px; }
 .skeleton-lines { display: flex; flex-direction: column; gap: 12px; }
 /* A class on each line, not `div:nth-child` (see .vbar above). */
@@ -1708,7 +1703,7 @@ label.set-row { cursor: pointer; }
 }
 /* Phone reading size: chat text one step above the desktop's, like the list titles; no key hints on buttons, no voice shortcuts on a phone. */
 @media (max-width: 700px) {
-  .phone .md, .phone .msg-user, .phone .tgroup-line, .phone .trow-line, .phone .orch { font-size: var(--fs-base); }
+  .phone .md, .phone .msg-user, .phone .tgroup-line, .phone .trow-line { font-size: var(--fs-base); }
   .phone .md { line-height: 24px; }
   .btn:not(.kb-key) kbd { display: none; }
   html:not(.electron) .settings.phone-page .voice-shortcuts { display: none; }
@@ -3131,8 +3126,8 @@ a.ib-at:hover { text-decoration: underline; }
 .phone .side-list > .side-group { padding: 12px 4px 6px; }
 /* A slash command's printed result (/context, /status, …; server/slashout.ts): monospace, like Claude Code's output. */
 .slash-out { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-hover); overflow: hidden; }
-.slash-out-name { font: 600 12px/1 var(--font-mono); color: var(--ink-muted); padding: 9px 12px 0; }
-.slash-out pre { margin: 0; padding: 8px 12px 11px; font: 12.5px/1.5 var(--font-mono); color: var(--ink); white-space: pre-wrap; overflow-x: auto; }
+.slash-out-name { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; line-height: 1; color: var(--ink-muted); padding: 9px 12px 0; }
+.slash-out pre { margin: 0; padding: 8px 12px 11px; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-x: auto; }
 /* Sidebar row status: one short line under the title in the state's colour (rowStatus in App.tsx). */
 .srow[data-k="work"] { --k: var(--live); }
 .srow[data-k="need"] { --k: #2f7cf6; }

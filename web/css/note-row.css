@@ -1,0 +1,10 @@
+/* Taskdesk's own lines in the chat (Chat.tsx NoteRow, web/noteitem.ts): a status line, an error, a message Taskdesk
+   sent in the person's place. One line at body size like a step line, muted; a warning and an error in their color. */
+.note-row { display: flex; align-items: flex-start; gap: 8px; max-width: 100%; padding: 2px 0; font-size: var(--fs-md); line-height: 22px; color: var(--ink-faint); overflow-wrap: anywhere; }
+.note-ico { display: inline-flex; flex: none; align-items: center; height: 22px; }
+.note-ico svg { width: 14px; height: 14px; }
+.note-text { min-width: 0; }
+.note-row.warn { color: var(--ink-muted); }
+.note-row.warn .note-ico { color: var(--warn); }
+.note-row.danger { color: var(--danger); }
+.phone .note-row { font-size: var(--fs-base); }
