@@ -227,6 +227,8 @@ targets:
         buildPhase: resources
       - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
         buildPhase: resources
+      - path: ../web/turnfold.cases.json  # the fold of finished turns, the same cases as web/turnfold.test.ts
+        buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources
       - path: ../web/chatscroll.cases.json  # the chat holds still while scrolled up, the same cases as web/chatscroll.test.ts

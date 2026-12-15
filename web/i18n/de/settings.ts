@@ -747,6 +747,7 @@ export const DE_SETTINGS: Record<string, string> = {
   "Input": "Eingabe",
   "Profile": "Profil",
   "Chat list": "Chat-Liste",
+  "In the chat": "Im Chat",
   "Profile and notifications": "Profil und Mitteilungen",
   "Your name, picture and notifications": "Dein Name, Bild und Mitteilungen",
   "Your own GitHub App": "Eigene GitHub-App",

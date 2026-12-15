@@ -43,8 +43,13 @@ test('old stored events without a label get one when read (backfill), unchanged 
   assert.equal(read.label, 'Clicked in the page', 'a uid alone is no name: it shows only in the opened step');
   assert.equal(read.act, 'browser');
   assert.equal((old as ToolEv).label, undefined, 'the stored event stays as it was');
-  const labelled = { ...old, labelKey: 'Read {file}', label: 'Read a.ts' } as ChatEvent;
-  assert.equal(store.normalizeEvent(labelled), labelled, 'an event that has the model is passed as it is');
+  const current = { ...old, ...read } as ChatEvent;
+  assert.equal(store.normalizeEvent(current), current, 'an event whose model is current is passed as it is');
+  assert.equal(store.normalizeEvent(current), current, 'twice: the same (the item is worked out once per event)');
+  const stale = { ...old, act: 'tool', labelKey: '{what}', labelVars: { what: 'Click' }, label: 'Click', icon: 'wrench' } as unknown as ChatEvent;
+  const fresh = store.normalizeEvent(stale) as ToolEv;
+  assert.deepEqual([fresh.label, fresh.labelKey, fresh.labelVars, fresh.act], ['Clicked in the page', 'Clicked in the page', undefined, 'browser'], 'a label from older rules is made again, stale vars dropped');
+  assert.equal((stale as ToolEv).label, 'Click', 'the stored event stays as it was');
 });
 
 test('slimEvents: the phone gets the model, short args, the command and the output, not the input', () => {

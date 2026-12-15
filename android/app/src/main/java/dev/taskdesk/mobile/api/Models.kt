@@ -361,6 +361,10 @@ data class ChatEvent(
     /** The app adds Claude accounts and provider keys here (a single computer or a shared server); null from an older server: shared server only. */
     val addsAccounts: Boolean? = null,
     val workingChip: Boolean = false,
+    /** "Steps in the chat" in effect: fold, all or hide (web/turnfold.ts); null from an older server: fold, row hidden. */
+    val chatSteps: String? = null,
+    /** The person's own choice; null: the default (Hide steps while Developer tools are off). */
+    val chatStepsSet: String? = null,
     /** Voice input (the mic); null from an older server: on. */
     val voice: Boolean? = null,
     /** The person's UI language, "en" or "de" (web/i18n.ts, I18n.kt); null from an older server. */

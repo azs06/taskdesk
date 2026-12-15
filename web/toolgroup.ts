@@ -8,7 +8,7 @@ export type GroupStep = { act?: string; labelKey?: string; source?: { name: stri
 
 /** Which kind the line names first when two have as many steps (the most steps come first). An integration
  *  ("src:<name>") comes before `tool`. */
-export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'skill', 'plan', 'src', 'tool', 'you', 'mac'] as const;
+export const KIND_ORDER = ['edit', 'create', 'command', 'read', 'search', 'websearch', 'open', 'click', 'type', 'screenshot', 'browser', 'computer', 'agent', 'message', 'skill', 'plan', 'src', 'tool', 'you', 'mac'] as const;
 
 /** One and many of each kind. */
 export const KIND_WORDS: Record<string, [string, string]> = {
@@ -25,6 +25,7 @@ export const KIND_WORDS: Record<string, [string, string]> = {
   browser: ['Used the browser', 'Used the browser {n} times'],
   computer: ['Used the computer', 'Used the computer {n} times'],
   agent: ['Started a subagent', 'Started {n} subagents'],
+  message: ['Messaged a subagent', 'Sent {n} messages to subagents'],
   skill: ['Used a skill', 'Used {n} skills'],
   plan: ['Updated the plan', 'Updated the plan {n} times'],
   tool: ['Used a tool', 'Used {n} tools'],
@@ -50,10 +51,11 @@ export function groupKind(s: GroupStep): string {
       if (key.startsWith('Took a screenshot')) return 'screenshot';
       if (s.act === 'browser' && key.startsWith('Opened')) return 'open';
       return s.act;
+    case 'agent':
+      return key.startsWith('Messaged') ? 'message' : 'agent';
     case 'command':
     case 'read':
     case 'search':
-    case 'agent':
     case 'skill':
     case 'plan':
       return s.act;

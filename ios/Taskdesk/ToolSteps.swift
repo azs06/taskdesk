@@ -7,7 +7,7 @@ import SwiftUI
 /// The group line's rule is web/toolgroup.ts; ToolStepsTests runs web/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
-    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "skill", "plan", "src", "tool", "you", "mac"]
+    static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "src", "tool", "you", "mac"]
     /// One and many of each kind.
     static let words: [String: (String, String)] = [
         "edit": ("Edited a file", "Edited {n} files"),
@@ -23,6 +23,7 @@ enum ToolSteps {
         "browser": ("Used the browser", "Used the browser {n} times"),
         "computer": ("Used the computer", "Used the computer {n} times"),
         "agent": ("Started a subagent", "Started {n} subagents"),
+        "message": ("Messaged a subagent", "Sent {n} messages to subagents"),
         "skill": ("Used a skill", "Used {n} skills"),
         "plan": ("Updated the plan", "Updated the plan {n} times"),
         "tool": ("Used a tool", "Used {n} tools"),
@@ -39,7 +40,7 @@ enum ToolSteps {
     }
 
     static func step(_ e: ChatEvent) -> Step {
-        if e.kind == "command" { return Step(ran: "you") }
+        if e.kind == "command" { return Step(ran: e.where == "mac" ? "mac" : "you") }
         return Step(act: e.act, labelKey: e.labelKey, source: e.source?.name)
     }
 
@@ -56,7 +57,8 @@ enum ToolSteps {
             if key.hasPrefix("Took a screenshot") { return "screenshot" }
             if s.act == "browser", key.hasPrefix("Opened") { return "open" }
             return s.act!
-        case "command", "read", "search", "agent", "skill", "plan": return s.act!
+        case "agent": return key.hasPrefix("Messaged") ? "message" : "agent"
+        case "command", "read", "search", "skill", "plan": return s.act!
         default:
             if let name = s.source, !name.isEmpty { return "src:" + name }
             return "tool"

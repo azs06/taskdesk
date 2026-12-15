@@ -1283,6 +1283,28 @@ export function syncAsking(taskId: string) {
 }
 
 /** An Answer card of the removed `answer` tool (events written before 01.12.2026). */
+/** The item of a tool event by the current rules, worked out once per event object and call (a long chat is read
+ *  often; toolItem parses the stored input). */
+const itemCache = new WeakMap<object, { name: string; input?: string; summary?: string; file?: string; item: ToolItem }>();
+function currentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ToolItem {
+  const c = itemCache.get(ev);
+  if (c && c.name === ev.name && c.input === ev.input && c.summary === ev.summary && c.file === ev.file) return c.item;
+  const item = toolItem(ev);
+  itemCache.set(ev, { name: ev.name, input: ev.input, summary: ev.summary, file: ev.file, item });
+  return item;
+}
+const ITEM_KEYS = ['act', 'label', 'labelKey', 'labelVars', 'labelSub', 'icon', 'source'] as const;
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+function withCurrentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ChatEvent {
+  const item = currentItem(ev);
+  const rec = ev as unknown as Record<string, unknown>;
+  const it = item as unknown as Record<string, unknown>;
+  if (ITEM_KEYS.every((k) => sameJson(rec[k], it[k]))) return ev;
+  const rest: Record<string, unknown> = { ...rec };
+  for (const k of ITEM_KEYS) delete rest[k];
+  return { ...rest, ...item } as unknown as ChatEvent;
+}
+
 type OldAnswer = { id: string; at: number; kind: 'answer'; question: string; answer: string; links?: Link[] };
 
 /** The current shape of an event: an old `by: 'tim'` becomes `by: 'person'` with the task's owner (none in
@@ -1294,8 +1316,9 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
     const more = (links ?? []).map((l) => `- [${l.label}](${l.url})`).join('\n');
     return { id, at, kind: 'assistant', text: `**${question}**\n\n${answer}${more ? `\n\n${more}` : ''}` };
   }
-  // Tool events stored before the item model (web/toolitem.ts) get their act, label and icon when they are read.
-  if (ev.kind === 'tool') return ev.labelKey ? ev : { ...ev, ...toolItem(ev) };
+  // Tool events get their act, label and icon as the current rules give them when they are read: events stored before
+  // the item model have none, and a stored label from older rules (web/toolitem.ts got better since) is not kept.
+  if (ev.kind === 'tool') return withCurrentItem(ev);
   // A note of another task's agent from an early version (`by: 'agent'`): Taskdesk's message, as such notes are now.
   if (ev.kind === 'user' && (ev.by as string) === 'agent') {
     const { fromTask: _t, fromOwner: _o, hop: _h, ...rest } = ev as typeof ev & { fromTask?: string; fromOwner?: string; hop?: number };

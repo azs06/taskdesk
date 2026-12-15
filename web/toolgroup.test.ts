@@ -15,7 +15,7 @@ test('every case of toolgroup.cases.json', () => {
 
 test('German keeps its nouns and has every phrase', () => {
   const steps: GroupStep[] = [{ act: 'read', labelKey: 'Read {file}' }, { act: 'read', labelKey: 'Read {file}' }, { act: 'command', labelKey: 'Ran {command}' }, { act: 'agent' }];
-  assert.equal(groupText(steps, de, 'de'), '2 Dateien gelesen, Befehl ausgeführt und 1 weitere');
+  assert.equal(groupText(steps, de, 'de'), '2 Dateien gelesen, Befehl ausgeführt und 1 mehr');
   for (const [one, many] of Object.values(KIND_WORDS)) {
     assert.notEqual(de(one), one, one);
     assert.notEqual(de(many, { n: 2 }), many.replace('{n}', '2'), many);

@@ -69,6 +69,11 @@ test('shell wrappers are dropped: bash -lc, cd &&, env, sudo, timeout, set -e', 
   assert.equal(label('Bash', { command: '   \n  ' }), 'Ran a command');
   assert.equal(label('Bash', {}), 'Ran a command');
   assert.equal(label('Bash', { command: ['git', 'status'] }), 'Ran git status', 'a command as a list');
+  // Lines that only set the scene before the work (seen in real chats: "Ran cd /tmp/x …", "Ran export TOKEN=… …").
+  assert.equal(label('Bash', { command: 'cd /tmp/build-fix\nnpm ci\nnpm test' }), 'Ran npm ci …');
+  assert.equal(label('Bash', { command: 'export TOKEN="$(taskdesk secret get X)"\ncurl -s https://api.example.com/v1' }), 'Ran curl -s https://api.example.com/v1');
+  assert.equal(label('Bash', { command: 'set -euo pipefail\ncd "/a b" && make' }), 'Ran make');
+  assert.equal(label('Bash', { command: 'cd /tmp/x' }), 'Ran cd /tmp/x', 'a lone cd is the command');
 });
 
 test('Codex items: command, file changes, web search, MCP', () => {
@@ -314,4 +319,48 @@ test('every label key and group word has German on the web, iOS and Android', ()
       assert.equal(marks(dict[k]), marks(k), `${where}: ${k}`);
       assert.equal(dict[k], DE[k], `${where}: the web's German for ${k}`);
     }
+});
+
+// Shapes seen in real chats (QA with real histories): each gave an empty, raw or wrong label before.
+test('real shapes: steps as { tool: args }, wrapped calls, subagent messages, background tasks, action tools', () => {
+  // cua's run_steps with each step as its tool's name holding the arguments: never "Used the computer:".
+  const steps = item('mcp__cua_mac__run_steps', { steps: [{ click: { element_token: 's1:11' } }], observe: { pid: 1, window_id: 2 } });
+  assert.equal(steps.label, 'Clicked in a window');
+  assert.equal(label('mcp__cua_mac__run_steps', { steps: [{ click: { element_token: 's1:1', label: 'OK' } }, { press_key: { key: 'return' } }] }), 'Clicked “OK” and 1 more step');
+  assert.deepEqual(toolArgs({ name: 'mcp__cua_mac__run_steps', input: JSON.stringify({ steps: [{ click: { element_token: 's1:1' } }, { type_text: { text: 'hi' } }] }) }).args.map((r) => r.v), ['', 'Clicked in a window', 'Typed “hi”']);
+  // The connector gateway's call_tool is the inner tool.
+  assert.equal(label('mcp__connectors__call_tool', { server: 'cua_mac', tool: 'list_apps', arguments: {}, toolSummary: 'List apps' }), 'Listed windows');
+  assert.equal(label('mcp__connectors__call_tool', { server: 'browser', tool: 'navigate_page', arguments: { url: 'https://example.com/x' } }), 'Opened example.com');
+  assert.equal(item('mcp__connectors__call_tool', { server: 'linear', tool: 'save_issue', arguments: { title: 'x' } }).source?.name, 'Linear');
+  assert.equal(label('mcp__connectors__call_tool', { server: 'taskdesk', tool: 'report_done', arguments: { summary: 'x' } }), 'Reported done');
+  assert.equal(label('mcp__connectors__call_tool', { server: 'taskdesk', toolSummary: 'x' }), 'Used Taskdesk', 'no tool named: the integration, never "Used Taskdesk:"');
+  assert.equal(label('mcp__connectors__call_tool', { server: 'browser' }), 'Opened a page');
+  // A model's use_tool and its variant names.
+  assert.equal(label('use_tool', { variant: 'UseTool', tool_name: 'taskdesk__report_done', tool_input: { summary: 'x' } }), 'Reported done');
+  assert.equal(label('todo_write', { variant: 'TodoWrite', todos: [{ content: 'a' }] }), 'Updated the plan');
+  assert.equal(label('get_command_or_subagent_output', { variant: 'TaskOutput', task_ids: ['call-1'] }), 'Read the output of a command');
+  // Claude Code's messages to a subagent and its background task tools.
+  const msg = item('SendMessage', { to: 'a1b2', summary: 'Resume after restart', message: 'Check where you stopped' });
+  assert.deepEqual([msg.act, msg.label, msg.icon], ['agent', 'Messaged a subagent: Resume after restart', 'robot'], 'never "Edited a file"');
+  assert.equal(label('SendMessage', { to: 'a1b2', message: 'x' }), 'Messaged a subagent');
+  assert.equal(label('TaskStop', {}), 'Stopped a command');
+  assert.equal(label('TaskOutput', { task_id: 'b1' }), 'Read the output of a command');
+  // A browser tool with one name for every action.
+  const cc = (input: unknown) => label('mcp__claude-in-chrome__computer', input);
+  assert.equal(cc({ action: 'screenshot', tabId: 1 }), 'Took a screenshot');
+  assert.equal(cc({ action: 'left_click', coordinate: [1, 2], tabId: 1 }), 'Clicked in the page');
+  assert.equal(cc({ action: 'type', text: 'secret', tabId: 1 }), 'Typed in the page', 'never the typed text');
+  assert.equal(cc({ action: 'key', text: 'Enter', tabId: 1 }), 'Pressed Enter');
+  assert.equal(cc({ action: 'scroll', tabId: 1 }), 'Scrolled');
+  assert.equal(cc({ action: 'left_click_drag', tabId: 1 }), 'Dragged');
+  // Name forms: a "_mcp" tail, the Mac browser's "mac_" head.
+  assert.equal(label('mcp__claude-in-chrome__tabs_create_mcp', {}), 'Opened a page');
+  assert.equal(label('mcp__claude-in-chrome__tabs_close_mcp', { tabId: 1 }), 'Closed a tab');
+  assert.equal(label('mcp__browser__mac_list_pages', {}), 'Listed the tabs');
+  assert.equal(label('mcp__browser__mac_close_page', { pageId: 1 }), 'Closed a tab');
+  // A list of files to upload.
+  assert.equal(label('mcp__browser__upload_file', { uid: '1', filePaths: ['/tmp/a.mp4', '/tmp/b.mp4'] }), 'Uploaded a.mp4');
+  // A summary that only names the tool is no detail; the action is.
+  assert.equal(label('manage_task', { Action: 'status', TaskId: 'x/task-6' }, { summary: 'Run manage_task' }), 'Manage task: status');
+  assert.equal(label('some_tool', { description: '   ' }, { summary: 'some_tool' }), 'Some tool', 'a blank detail: no trailing colon');
 });

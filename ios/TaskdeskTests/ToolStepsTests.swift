@@ -43,7 +43,7 @@ final class ToolStepsTests: XCTestCase {
         let german = L10n.loadGerman(bundle: Bundle(for: L10n.self))
         let de: (String, [String: Any]) -> String = { translate(.de, $0, $1, german: german) }
         let steps = [ToolSteps.Step(act: "read", labelKey: "Read {file}"), ToolSteps.Step(act: "read", labelKey: "Read {file}"), ToolSteps.Step(act: "command", labelKey: "Ran {command}"), ToolSteps.Step(act: "agent")]
-        XCTAssertEqual(ToolSteps.text(steps, lang: .de, translate: de), "2 Dateien gelesen, Befehl ausgeführt und 1 weitere")
+        XCTAssertEqual(ToolSteps.text(steps, lang: .de, translate: de), "2 Dateien gelesen, Befehl ausgeführt und 1 mehr")
     }
 
     /// Tool events as server/mobile.ts slimEvents sends them: the item model, short args, the command and the output.

@@ -153,3 +153,21 @@ fun ToolGroup(tools: List<ChatEvent>, live: Boolean = false) {
         }
     }
 }
+
+/** A finished turn's line in the chat (TurnFold.kt): "Worked for 2m 3s" at body size, muted, like a step group; a tap
+ *  shows what it holds (steps and texts) right below it. */
+@Composable
+fun TurnFoldLine(label: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    val chevron by androidx.compose.animation.core.animateFloatAsState(if (open) 90f else 0f, label = "chevron")
+    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).semantics { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = p.inkFaint, modifier = Modifier.size(14.dp).rotate(chevron))
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (open) Column(Modifier.padding(start = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+    }
+}

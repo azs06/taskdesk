@@ -61,7 +61,7 @@ class ToolGroupsTest {
     @Test
     fun germanKeepsNouns() {
         val steps = listOf(ToolGroups.Step("read", "Read {file}"), ToolGroups.Step("read", "Read {file}"), ToolGroups.Step("command", "Ran {command}"), ToolGroups.Step("agent"))
-        assertEquals("2 Dateien gelesen, Befehl ausgeführt und 1 weitere", ToolGroups.text(steps, Lang.DE, de))
+        assertEquals("2 Dateien gelesen, Befehl ausgeführt und 1 mehr", ToolGroups.text(steps, Lang.DE, de))
     }
 
     @Test

@@ -39,6 +39,9 @@
     { "name": "commands the person ran", "steps": [ { "ran": "you" }, { "ran": "mac" }, { "ran": "you" } ], "en": "You ran 2 commands, ran a command on the computer" },
     { "name": "skills, subagents and the plan", "steps": [
       { "act": "plan", "labelKey": "Updated the plan" }, { "act": "skill", "labelKey": "Used the {name} skill" }, { "act": "agent", "labelKey": "Started a subagent: {what}" }
-    ], "en": "Started a subagent, used a skill and 1 more" }
+    ], "en": "Started a subagent, used a skill and 1 more" },
+    { "name": "messages to subagents are no new subagents", "steps": [
+      { "act": "agent", "labelKey": "Started a subagent: {what}" }, { "act": "agent", "labelKey": "Messaged a subagent: {what}" }, { "act": "agent", "labelKey": "Messaged a subagent" }
+    ], "en": "Sent 2 messages to subagents, started a subagent" }
   ]
 }

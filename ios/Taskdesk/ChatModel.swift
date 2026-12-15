@@ -136,6 +136,10 @@ final class ChatModel: ObservableObject {
         var createdAt: Double?
         var updatedAt: Double?
         var owner: String?
+        /// "Steps in the chat" and whether the agent works now (since when): the fold of finished turns.
+        var steps: String?
+        var live: Bool
+        var liveSince: Double?
     }
 
     init(taskId: String, store: Store) {
@@ -222,8 +226,12 @@ final class ChatModel: ObservableObject {
     private func key() -> DeriveKey {
         let t = store.task(taskId)
         return DeriveKey(me: store.me?.person, multiplayer: store.multiplayer, people: store.multiplayer ? store.people : [:],
-                         prompt: t?.prompt, createdAt: t?.createdAt, updatedAt: t?.createdAt == nil ? t?.updatedAt : nil, owner: t?.owner)
+                         prompt: t?.prompt, createdAt: t?.createdAt, updatedAt: t?.createdAt == nil ? t?.updatedAt : nil, owner: t?.owner,
+                         steps: store.me?.chatSteps, live: Self.live(t), liveSince: Self.live(t) ? t?.turnStartedAt : nil)
     }
+
+    /// The agent works on this task now: its turn never folds.
+    nonisolated static func live(_ t: TaskItem?) -> Bool { t?.busy == true || t?.status == "working" }
 
     // MARK: Events
 
@@ -543,6 +551,8 @@ final class ChatModel: ObservableObject {
         }
         quotableCache = cache
         out.quotable = quotable
+        // The person's "Steps in the chat" (TurnFold.swift): finished turns fold into one line, or steps leave the chat.
+        out.rows = TurnFold.rows(rows, mode: ChatSteps(rawValue: store.me?.chatSteps ?? "") ?? .fold, live: Self.live(task), liveSince: task?.turnStartedAt)
 
         out.replyCount = events.filter { $0.kind == "user" && $0.by != "orchestrator" && $0.by != "system" }.count
         out.steps = Plan.of(events)

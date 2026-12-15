@@ -1,10 +1,12 @@
 // The chat's rows from a task's events (web and desktop app). Pure, tested in chatitems.test.ts.
 //
 // Every word the agent writes shows, in full: text before a tool call, before or after a card, long markdown.
-// Only tool calls are grouped (one line per run of calls, with a chevron to open them); no rule here drops or folds
-// the agent's text. The phone apps show every text too (TaskDetailView.swift, ChatScreen.kt).
+// Tool calls are grouped (one line per run of calls, with a chevron to open them). The person's "Steps in the chat"
+// (foldItems, web/turnfold.ts) may fold a finished turn's steps and texts before its answer into one line, which opens
+// again on a click; the phone apps do the same (TurnFold.swift, TurnFold.kt).
 import type { ChatEvent } from './api.ts';
 import { answeredBelow } from './dock.ts';
+import { foldTurns, type ChatSteps, type FoldRow } from './turnfold.ts';
 
 export type Ev<K extends ChatEvent['kind']> = Extract<ChatEvent, { kind: K }>;
 export type Tool = Ev<'tool'> | Ev<'command'>;
@@ -35,4 +37,28 @@ export function toItems(events: ChatEvent[]): Item[] {
     else items.push({ type: 'event', ev });
   }
   return [...items, ...held];
+}
+
+/** A finished turn folded into one line (web/turnfold.ts): the rows it holds, how long it worked, and whether the
+ *  person stopped it. */
+export type TurnItem = { type: 'turn'; id: string; items: Item[]; ms: number | null; stopped: boolean };
+export type ChatItem = Item | TurnItem;
+
+/** What the turn fold reads of an item. */
+export function foldRowOf(it: Item): FoldRow {
+  if (it.type === 'tools') {
+    // The agent's calls give the group's time; a group of only commands the person ran from a card is theirs.
+    const calls = it.tools.filter((t) => t.kind === 'tool');
+    if (!calls.length) return { id: it.id, kind: 'tools', at: it.tools[0]?.at, end: it.tools[it.tools.length - 1]?.at, by: 'you' };
+    return { id: it.id, kind: 'tools', at: calls[0].at, end: calls[calls.length - 1].at };
+  }
+  const e = it.ev as ChatEvent & { by?: string; act?: string; text?: string; queued?: boolean; cardQ?: unknown };
+  const activity = e.kind === 'activity';
+  return { id: e.id, kind: e.kind, at: e.at, by: e.by, act: activity ? e.act : undefined, ...((activity && e.act === 'stop') || e.kind === 'assistant' || e.kind === 'status' ? { text: e.text } : {}), queued: !!e.queued, cardQ: !!e.cardQ };
+}
+
+/** The chat's items in the person's "Steps in the chat" mode: finished turns folded, or steps left out. */
+export function foldItems(items: Item[], o: { mode: ChatSteps; live?: boolean; liveSince?: number | null }): ChatItem[] {
+  if (o.mode === 'all') return items;
+  return foldTurns(items.map(foldRowOf), o).map((x): ChatItem => (x.type === 'row' ? items[x.i] : { type: 'turn', id: x.id, items: x.rows.map((i) => items[i]), ms: x.ms, stopped: x.stopped }));
 }
