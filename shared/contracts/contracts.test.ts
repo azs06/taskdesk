@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { generate, stale } from '../../scripts/gen-contracts.ts';
 import { CHAT_ITEM_FIELDS, CHAT_ITEM_REQUIRED, CHAT_ITEM_TYPES, ITEM_STATUS_VALUES } from './chatitem.gen.ts';
+import { HEADING_SCALE, headingRatio } from './headings.gen.ts';
 
 test('the generated files are current (run node scripts/gen-contracts.ts after a schema change)', () => {
   assert.deepEqual(stale(), []);
@@ -41,4 +42,11 @@ test('chatitem.cases.json: the known items are valid, the others read as unknown
       assert.ok(ITEM_STATUS_VALUES.includes(c.item.status as never), c.name);
     }
   }
+});
+
+test('heading scale stays close to body (h1 1.286, h2 1.143, h3-h6 1.0, weight 600)', () => {
+  assert.equal(headingRatio(1), 1.286);
+  assert.equal(headingRatio(2), 1.143);
+  for (let l = 3; l <= 6; l++) assert.equal(headingRatio(l), 1);
+  assert.equal(HEADING_SCALE.weight, 600);
 });

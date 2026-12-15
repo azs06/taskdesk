@@ -110,10 +110,7 @@ button > svg, .icon-btn svg, .rowact svg { display: block; flex: none; }
 .md p { margin: 0 0 10px; }
 .md ul, .md ol { margin: 4px 0 10px; padding-left: 22px; }
 .md li { margin: 3px 0; }
-/* Headings stay close to the body (h1 at most 1.4x): one reading size in the chat. */
-.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: inherit; line-height: 22px; margin: 16px 0 6px; font-weight: 600; }
-.md h1 { font-size: var(--fs-xl); line-height: 26px; }
-.md h2 { font-size: var(--fs-lg); line-height: 24px; }
+/* Headings are defined once in web/css/headings.gen.css (from shared/contracts/headings.tokens.json). */
 .md code { font-family: var(--font-mono); font-size: var(--fs-sm); background: var(--surface-hover); padding: 1.5px 5px; border-radius: 5px; }
 .md pre { background: var(--surface-hover); padding: 12px 14px; border-radius: var(--radius-sm); line-height: 19px; }
 .md pre code { background: none; padding: 0; display: block; overflow-x: auto; }

@@ -282,6 +282,8 @@ export type Sink = {
   title?: (title: string) => void;
   commands?: (cmds: { name: string; description: string; argumentHint?: string }[]) => void;
   subagent?: (id: string, info: { description: string; type?: string; status: 'running' | 'completed' | 'failed' }) => void;
+  /** Called when the first agent_thought_chunk of a run arrives, so the chat can show a running thought right away. */
+  thoughtStart?: () => void;
   /** The agent's thinking (agent_thought_chunk), one piece per run of chunks, with how long it took. */
   thought?: (text: string, ms: number) => void;
 };
@@ -437,7 +439,10 @@ export class Updates {
         if (c?.type !== 'text' || !c.text) return;
         // Text the agent wrote before it started thinking again shows first.
         if (this.text.trim()) this.flush();
-        if (!this.thought) this.thoughtFrom = Date.now();
+        if (!this.thought) {
+          this.thoughtFrom = Date.now();
+          this.sink.thoughtStart?.();
+        }
         // A thought past the cap is cut when it becomes a step; the buffer stops growing well before memory matters.
         if (this.thought.length < 200_000) this.thought += c.text;
         return;

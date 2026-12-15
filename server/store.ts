@@ -23,7 +23,7 @@ import type { StepSub } from '../web/stepsub.ts';
 import { noteDef, noteItem, type NoteItem } from '../web/noteitem.ts';
 import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
 import { activityItem, ACTIVITY_FIELDS, type ActivityItem } from '../web/activityitem.ts';
-import type { ItemStatus, Origin, Phase } from '../shared/contracts/chatitem.gen.ts';
+import type { Action, ItemStatus, Origin, Phase } from '../shared/contracts/chatitem.gen.ts';
 import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type Now, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
@@ -370,7 +370,7 @@ export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelle
   | ({ kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string } & StepNoteFields)
   /** `askId`/`index`: the question card and the command on it that this run belongs to. */
   | ({ kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string } & StepNoteFields)
-  | ({ kind: 'status'; text: string } & NoteFields)
+  | ({ kind: 'status'; text: string; action?: Action } & NoteFields)
   /** The session compacted (`summary`: what the agent keeps of the conversation from now on; the row is written with
    *  the boundary and the summary follows when Claude Code sends it). `manual`: the person asked for it (/compact,
    *  the Compact button); else Claude Code compacted by itself at the window. */

@@ -200,15 +200,12 @@ private struct BlocksView: View {
     @ViewBuilder private func block(_ b: Markdown.Block) -> some View {
         switch b {
         case let .heading(t, level):
-            // Close to the body (h1 at most 1.4x): title3 and headline over the chat's callout; h3 to h6 body size.
-            Group {
-                switch level {
-                case 1: Text(Markdown.inline(t)).font(.title3)
-                case 2: Text(Markdown.inline(t)).font(.headline)
-                default: Text(Markdown.inline(t))
-                }
-            }
-            .fontWeight(.semibold).padding(.top, 6)
+            // Unified heading scale (Gen/Headings.swift, from shared/contracts/headings.tokens.json).
+            let bodyPt = UIFont.preferredFont(forTextStyle: .callout).pointSize
+            let size = (bodyPt * HeadingScale.ratio(for: level)).rounded(.toNearestOrAwayFromZero)
+            Text(Markdown.inline(t))
+                .font(.system(size: size, weight: .semibold))
+                .padding(.top, max(0, HeadingScale.marginTop - 10))
         case let .paragraph(t):
             if card {
                 CardLinesView(text: t, selectable: selectable)

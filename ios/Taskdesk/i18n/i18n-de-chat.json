@@ -553,5 +553,13 @@
   "{host}, opened in the browser": "{host}, im Browser geöffnet",
   "{host}, opened in the preview": "{host}, in der Vorschau geöffnet",
   "Visual": "Grafik",
-  "Visual made by the agent": "Grafik des Agenten"
+  "Visual made by the agent": "Grafik des Agenten",
+  "Send again": "Erneut senden",
+  "Move task": "Aufgabe verschieben",
+  "Automation": "Automatisierung",
+  "Open schedule": "Zeitplan öffnen",
+  "From {title}": "Von {title}",
+  "Open task": "Aufgabe öffnen",
+  "another task": "einer anderen Aufgabe",
+  "Open on desktop to view the full diff": "Auf dem Desktop öffnen, um den gesamten Diff zu sehen"
 }

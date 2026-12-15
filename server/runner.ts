@@ -613,7 +613,7 @@ function armMacWait(taskId: string) {
   setTimeout(() => {
     const t = getTask(taskId);
     if (!t?.macWait || running.has(taskId) || t.status !== 'working' || t.place !== MAC_PLACE) return;
-    addEvent(taskId, { kind: 'status', text: 'Your computer is still not connected. This task goes on by itself when it connects, or move it: ⌘K → Run this task on….' });
+    addEvent(taskId, { kind: 'status', text: 'Your computer is still not connected. This task goes on by itself when it connects, or move it: ⌘K → Run this task on….', action: { key: 'move' } });
     updateTask(taskId, { status: 'input', pending: 'error' });
   }, Math.max(0, since + MAC_WAIT_MS - Date.now())).unref();
 }
@@ -870,7 +870,7 @@ async function closeOne(taskId: string, person: string | null, peers: Peer[]): P
     }
     if (live()) {
       // The session would not end: it keeps its place, and the person sees why.
-      addEvent(taskId, { kind: 'status', text: `${name} is closing the computer, but this task's session there did not end, so it stays on the computer. Stop it (X) and move it with ⌘K › Run this task on….` });
+      addEvent(taskId, { kind: 'status', text: `${name} is closing the computer, but this task's session there did not end, so it stays on the computer. Stop it (X) and move it with ⌘K › Run this task on….`, action: { key: 'move' } });
       return { taskId, title, working, stopped, moved, wip };
     }
     // The folders on the computer: what the agent did not push (or a task that was idle with work left there), in
@@ -1155,7 +1155,7 @@ type Run = {
   diffBase?: string;
   diffChain?: Promise<void>;
   /** The main thread's thinking block being streamed: its index, its start, and how long it took once it stopped. */
-  thinking?: { index: number; from: number; ms?: number };
+  thinking?: { index: number; from: number; ms?: number; ev?: string };
   /** "Send now" interrupted the turn: its end is not an error, the queued messages start the next turn at once. */
   sendNow?: boolean;
   /** Send now before the engine has received its opening prompt. */
@@ -3722,7 +3722,7 @@ export function handleCodexEvent(taskId: string, provider: Provider, e: CodexTur
       const step = thinkingEvent(item.text, ms);
       if (t?.ev) {
         // A thought that showed while it ran stays, as "Thought for 3 s", also without a summary (no row that vanishes).
-        patchEvent(taskId, t.ev, step ? { input: step.input, result: step.result } : { input: JSON.stringify(ms ? { ms: Math.round(ms) } : {}), result: '' });
+        patchEvent(taskId, t.ev, step ? { input: step.input, result: step.result, status: 'completed' } : { input: JSON.stringify(ms ? { ms: Math.round(ms) } : {}), result: '', status: 'completed' });
         return;
       }
       if (known) return;
@@ -3921,9 +3921,17 @@ function acpUpdates(task: Task, names: string[], toolEvents: Map<string, string>
     },
     context: (used, capacity) => updateTask(task.id, { reportedContext: { provider: task.provider ?? 'antigravity', used, capacity } }),
     commands: (cmds) => updateTask(task.id, { commands: cmds }),
+    thoughtStart: () => {
+      if (!toolEvents.has('__acp_thought__')) toolEvents.set('__acp_thought__', addEvent(task.id, runningThought()).id);
+    },
     thought: (text, ms) => {
       const step = thinkingEvent(text, ms);
-      if (step) addEvent(task.id, step);
+      const id = toolEvents.get('__acp_thought__');
+      toolEvents.delete('__acp_thought__');
+      if (id) {
+        if (step) patchEvent(task.id, id, { input: step.input, result: step.result, status: 'completed' });
+        else patchEvent(task.id, id, { status: 'completed', result: '', hidden: 'cancelled' });
+      } else if (step) addEvent(task.id, step);
     },
     subagent: (id, info) => {
       const list = [...(getTask(task.id)?.subagents ?? [])];
@@ -4376,7 +4384,7 @@ export function promptDropped(taskId: string, run: Pick<Run, 'inbox' | 'promptBl
     .replace(/^UserPromptSubmit operation blocked by hook:\s*/i, '')
     .replace(/\s*Send it again\.?\s*$/i, '')
     .trim();
-  addEvent(taskId, { kind: 'status', text: `The agent did not get your last message${why ? ` (${why})` : ''}. Send it again.` });
+  addEvent(taskId, { kind: 'status', text: `The agent did not get your last message${why ? ` (${why})` : ''}. Send it again.`, action: { key: 'retry', arg: p.text } });
   return true;
 }
 
@@ -4534,8 +4542,10 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
     if (m.parent_tool_use_id) return;
     const ev = m.event as { type: string; index?: number; content_block?: { type?: string }; delta?: { type: string; text?: string } };
     // How long the model thinks: from its thinking block's start to its stop (the block itself comes with the message).
-    if (ev.type === 'content_block_start' && ev.content_block?.type === 'thinking') run.thinking = { index: ev.index ?? -1, from: Date.now() };
-    else if (ev.type === 'content_block_stop' && run.thinking && run.thinking.index === (ev.index ?? -1) && run.thinking.ms === undefined) run.thinking.ms = Date.now() - run.thinking.from;
+    if (ev.type === 'content_block_start' && ev.content_block?.type === 'thinking') {
+      const evId = addEvent(taskId, runningThought()).id;
+      run.thinking = { index: ev.index ?? -1, from: Date.now(), ev: evId };
+    } else if (ev.type === 'content_block_stop' && run.thinking && run.thinking.index === (ev.index ?? -1) && run.thinking.ms === undefined) run.thinking.ms = Date.now() - run.thinking.from;
     if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
       seen.pieces++;
       seen.chars += ev.delta.text.length;
@@ -4571,9 +4581,13 @@ export function handleMessage(taskId: string, m: SDKMessage, run: Run, toolEvent
         outcome.texts = [...(outcome.texts ?? []), block.text];
       } else if (block.type === 'thinking') {
         // The thinking as a step of its own (thinking.ts); an empty or redacted one shows nothing.
-        const step = thinkingEvent(block.thinking, run.thinking?.ms);
+        const prev = run.thinking;
+        const step = thinkingEvent(block.thinking, prev?.ms);
         run.thinking = undefined;
-        if (step) addEvent(taskId, step);
+        if (prev?.ev) {
+          if (step) patchEvent(taskId, prev.ev, { input: step.input, result: step.result, status: 'completed' });
+          else patchEvent(taskId, prev.ev, { status: 'completed', result: '', hidden: 'cancelled' });
+        } else if (step) addEvent(taskId, step);
       } else if (block.type === 'tool_use') {
         if (block.name.startsWith('mcp__taskdesk__')) continue;
         // A text before more work was a note on the way, not the turn's answer.
@@ -5001,7 +5015,11 @@ async function settleTurn(taskId: string, run: Run) {
       }
     }
     const noModel = noAccount || !!failure?.noModel;
-    addEvent(taskId, { kind: 'status', text: noModel ? outcome.limit.text : `${outcome.limit.text} Switch the account or provider (⇧A) to go on.` });
+    addEvent(taskId, {
+      kind: 'status',
+      text: noModel ? outcome.limit.text : `${outcome.limit.text} Switch the account or provider (⇧A) to go on.`,
+      ...(noModel ? {} : { action: outcome.limit.signedOut ? { key: 'signIn', arg: from.id } : { key: 'switchAccount' } }),
+    });
     updateTask(taskId, { status: 'input', pending: 'limit', limitResetsAt: outcome.limit.resetsAt, limitLogin: loginFailed && !noModel, limitNoModel: noModel, limitSignedOut: !!outcome.limit.signedOut && !noModel });
     run.keepFresh = true;
     goOn();
@@ -7194,7 +7212,7 @@ export function startRepairs(now = Date.now()) {
       activity(t.id, 'schedule', `Care: repairing ${job?.title ?? f.cron ?? 'the job'} after a failure`);
       // It ends like a scheduled run (settleTurn): a "Quiet:" end leaves the task in Workflows.
       if (job) scheduledRuns.add(t.id);
-      void send(t.id, careRepairPrompt({ n: ownerName(t), id: f.id, kind: f.kind, text: f.text, cron: job?.cron ?? f.cron, jobId: job?.id, gate: job?.gate, prompt: job?.prompt, paused: !!job?.paused }), 'continue', 'system');
+      void send(t.id, careRepairPrompt({ n: ownerName(t), id: f.id, kind: f.kind, text: f.text, cron: job?.cron ?? f.cron, jobId: job?.id, gate: job?.gate, prompt: job?.prompt, paused: !!job?.paused }), 'continue', 'system', undefined, { origin: { kind: 'automation', ...(job?.id ? { jobId: job.id } : {}) } });
     } catch (e) {
       console.error(`care: repair ${f.id}:`, (e as Error).message);
     }
