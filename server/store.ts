@@ -1421,12 +1421,14 @@ function withCurrentNote(ev: ChatEvent): ChatEvent {
   // New events written by key at the call site already carry their labelKey: resolve tone/icon by key without regex backfill.
   if (typeof rec.labelKey === 'string') {
     const def = noteDef(rec.labelKey);
-    const isErr = ev.kind === 'error';
-    const tone = rec.tone ?? (isErr ? 'danger' : def?.tone ?? 'info');
-    const rawIcon = rec.icon ?? def?.icon ?? (isErr ? 'danger' : ev.kind === 'user' ? 'retry' : 'info');
-    const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
-    if (rec.tone === tone && rec.icon === icon) return ev;
-    return { ...rec, tone, icon } as unknown as ChatEvent;
+    if (def) {
+      const isErr = ev.kind === 'error';
+      const tone = rec.tone ?? (isErr ? 'danger' : def.tone);
+      const rawIcon = rec.icon ?? def.icon;
+      const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+      if (rec.tone === tone && rec.icon === icon) return ev;
+      return { ...rec, tone, icon } as unknown as ChatEvent;
+    }
   }
   const text = (ev as { text?: string }).text ?? '';
   let c = noteCache.get(ev);
