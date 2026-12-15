@@ -1,7 +1,7 @@
 // The agent's steps in the chat: a run of tool calls as one group line ("Read 3 files, ran 2 commands"), each step as
 // icon + label (web/toolitem.ts, set by the server), opened: its arguments as key/value lines, its command in a shell
 // block, then its output. Never JSON on a line; JSON only in the copy action. A group of one step shows that step.
-// Rules: web/toolgroup.ts (shared with the phone apps through web/toolgroup.cases.json).
+// Rules: web/toolgroup.ts (shared with the phone apps through shared/feed/toolgroup.cases.json).
 import { useEffect, useState, type ReactNode } from "react";
 import type { Tool } from "./chatitems.ts";
 import { I } from "./icons.tsx";

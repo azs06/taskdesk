@@ -13,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The turn fold ("Steps in the chat", TurnFold.kt): every case of web/turnfold.cases.json (the same cases
- *  web/turnfold.test.ts and ios/TaskdeskTests/TurnFoldTests.swift run), the label in German, the chat's rows. */
+/** The turn fold ("Steps in the chat", TurnFold.kt): every case of shared/feed/turnfold.cases.json (the same cases
+ *  shared/feed/turnfold.test.ts and ios/TaskdeskTests/TurnFoldTests.swift run), the label in German, the chat's rows. */
 class TurnFoldTest {
     private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }
     private val german: Map<String, String> by lazy {

@@ -1,8 +1,8 @@
 import XCTest
 @testable import Taskdesk
 
-/// A subagent's progress on its step (StepSub.swift) against web/stepsub.cases.json, the same cases as
-/// web/stepsub.test.ts and the Android app's StepSubTest.
+/// A subagent's progress on its step (StepSub.swift) against shared/items/stepsub.cases.json, the same cases as
+/// shared/items/stepsub.test.ts and the Android app's StepSubTest.
 final class StepSubTests: XCTestCase {
     private struct Case: Decodable {
         var name: String

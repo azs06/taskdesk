@@ -1,5 +1,5 @@
 {
-  "about": "A subagent's progress on its step (web/stepsub.ts subMetaText). Each case: the step's sub, now (ms), the meta line in English. Run by web/stepsub.test.ts, ios TaskdeskTests/StepSubTests.swift and android StepSubTest.kt.",
+  "about": "A subagent's progress on its step (web/stepsub.ts subMetaText). Each case: the step's sub, now (ms), the meta line in English. Run by shared/items/stepsub.test.ts, ios TaskdeskTests/StepSubTests.swift and android StepSubTest.kt.",
   "cases": [
     { "name": "none", "sub": null, "now": 1000, "en": "" },
     { "name": "running, just started", "sub": { "status": "running", "startedAt": 1000 }, "now": 1000, "en": "Running · 1s" },

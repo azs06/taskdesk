@@ -1,8 +1,8 @@
 import XCTest
 @testable import Taskdesk
 
-/// The turn fold ("Steps in the chat", TurnFold.swift) against web/turnfold.cases.json, the same cases as
-/// web/turnfold.test.ts and the Android app's TurnFoldTest.
+/// The turn fold ("Steps in the chat", TurnFold.swift) against shared/feed/turnfold.cases.json, the same cases as
+/// shared/feed/turnfold.test.ts and the Android app's TurnFoldTest.
 final class TurnFoldTests: XCTestCase {
     private struct Case: Decodable {
         var name: String

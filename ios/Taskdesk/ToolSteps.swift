@@ -4,7 +4,7 @@ import SwiftUI
 /// files, ran 2 commands"), each step as icon + label (the server sets them, web/toolitem.ts), opened: its arguments as
 /// key/value lines, its command in a shell block, then its output. A group of one step shows that step. While the agent
 /// works on the group's last step, the line shows that step's label, shimmering.
-/// The group line's rule is web/toolgroup.ts; ToolStepsTests runs web/toolgroup.cases.json.
+/// The group line's rule is web/toolgroup.ts; ToolStepsTests runs shared/feed/toolgroup.cases.json.
 enum ToolSteps {
     /// Which kind the line names first when two have as many steps.
     static let order = ["edit", "create", "command", "read", "search", "websearch", "open", "click", "type", "screenshot", "browser", "computer", "agent", "message", "skill", "plan", "think", "src", "tool", "you", "mac", "orchestrator"]
@@ -159,7 +159,7 @@ enum ToolSteps {
         return t(l.key, vars)
     }
 
-    /// One line as plain text (web/toolargs.cases.json): two spaces per depth, the key, two spaces, the text.
+    /// One line as plain text (shared/items/toolargs.cases.json): two spaces per depth, the key, two spaces, the text.
     static func rowLine(_ r: ChatEvent.ArgRow, translate t: (String, [String: Any]) -> String) -> String {
         let text = rowText(r, translate: t)
         return String(repeating: "  ", count: r.d ?? 0) + r.k + (text.isEmpty ? "" : "  " + text)

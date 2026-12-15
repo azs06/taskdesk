@@ -1,5 +1,5 @@
 {
- "about": "The item of an orchestrator note, a command the person ran and a compaction (web/stepnote.ts). web/stepnote.test.ts, ios/TaskdeskTests/StepNoteTests.swift and Android's StepNoteTest run every case. `en`/`de`: the line, with ' · ' and the sizes when there are some.",
+ "about": "The item of an orchestrator note, a command the person ran and a compaction (web/stepnote.ts). shared/items/stepnote.test.ts, ios/TaskdeskTests/StepNoteTests.swift and Android's StepNoteTest run every case. `en`/`de`: the line, with ' · ' and the sizes when there are some.",
  "cases": [
   {
    "name": "orchestrator went on",

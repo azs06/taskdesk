@@ -1,5 +1,5 @@
 {
-  "about": "The working line and the step list as the server sends them (Task.now: server/now.ts, web/toolitem.ts nowItem; Task.plan: server/store.ts syncPlan, web/plan.ts). `now`: each line in English and German (a step's key with its vars, else the text). `plan`: whether it shows, its head and each step's words. Run by web/workline.test.ts, ios TaskdeskTests/PlanTests.swift and android PlanRulesTest.kt. Regenerate only from the web code.",
+  "about": "The working line and the step list as the server sends them (Task.now: server/now.ts, web/toolitem.ts nowItem; Task.plan: server/store.ts syncPlan, web/plan.ts). `now`: each line in English and German (a step's key with its vars, else the text). `plan`: whether it shows, its head and each step's words. Run by shared/feed/workline.test.ts, ios TaskdeskTests/PlanTests.swift and android PlanRulesTest.kt. Regenerate only from the web code.",
   "now": [
     {
       "name": "a shell command",

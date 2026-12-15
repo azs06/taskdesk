@@ -6,7 +6,7 @@ import dev.taskdesk.mobile.api.NotePart
 /** Taskdesk's own lines in the chat (web/noteitem.ts): a status line, an error, and the message Taskdesk sent the agent
  *  in the person's place. The server sets `labelKey` + `labelVars` (+ `labelSubs`), `icon` and `tone`; the app only
  *  translates (ui/NoteRow.kt draws). A text without a key (an engine's own words) shows as it came. All three apps run
- *  web/noteitem.cases.json. */
+ *  shared/items/noteitem.cases.json. */
 object Notes {
     /** The line in the app's language (web noteText): the key with its vars, each sub translated first. */
     fun text(e: ChatEvent, t: ToolTr = ToolGroups.appTr): String {

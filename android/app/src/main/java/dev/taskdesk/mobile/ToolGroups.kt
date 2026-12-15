@@ -9,7 +9,7 @@ typealias ToolTr = (String, Map<String, Any?>) -> String
 /**
  * The agent's steps in the chat, as on the web (web/toolgroup.ts) and the iPhone (ToolSteps.swift): a run of tool calls
  * as one group line ("Read 3 files, ran 2 commands"), each step as icon + label (the server sets them, web/toolitem.ts).
- * ToolGroupsTest runs web/toolgroup.cases.json. Pure; the views are ui/ToolSteps.kt.
+ * ToolGroupsTest runs shared/feed/toolgroup.cases.json. Pure; the views are ui/ToolSteps.kt.
  */
 object ToolGroups {
     /** Which kind the line names first when two have as many steps. */
@@ -138,7 +138,7 @@ object ToolGroups {
         return t(l.key, vars)
     }
 
-    /** One line as plain text (web/toolargs.cases.json): two spaces per depth, the key, two spaces, the text. */
+    /** One line as plain text (shared/items/toolargs.cases.json): two spaces per depth, the key, two spaces, the text. */
     fun rowLine(r: ArgRow, t: ToolTr): String {
         val text = rowText(r, t)
         return "  ".repeat(r.d ?: 0) + r.k + (if (text.isEmpty()) "" else "  $text")

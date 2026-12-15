@@ -6,7 +6,7 @@ import dev.taskdesk.mobile.api.NotePart
 /** What happened to a task, as one quiet line in the chat (server/activity.ts: a split, a merge, a switch, a reminder,
  *  …). The server sets `labelKey` + `labelVars` (+ `labelSubs`), `whoKey` + `whoVars` and `icon`
  *  (web/activityitem.ts); the app only translates (ui/ActivityRow.kt draws). A text without a key shows as it came. All
- *  three apps run web/activityitem.cases.json. */
+ *  three apps run shared/items/activityitem.cases.json. */
 object Activities {
     /** The line in the app's language: the key with its vars (each sub translated first), else the text as it came. */
     fun text(e: ChatEvent, t: ToolTr = ToolGroups.appTr): String {

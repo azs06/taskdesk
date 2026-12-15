@@ -1,7 +1,7 @@
 import XCTest
 @testable import Taskdesk
 
-/// The working line and the step list: every case of web/workline.cases.json, the same cases web/workline.test.ts and
+/// The working line and the step list: every case of shared/feed/workline.cases.json, the same cases shared/feed/workline.test.ts and
 /// Android's PlanRulesTest run.
 final class PlanTests: XCTestCase {
     struct Cases: Decodable { var now: [NowCase]; var plan: [PlanCase] }

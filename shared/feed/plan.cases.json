@@ -1,5 +1,5 @@
 {
-  "about": "The step list (web/plan.ts) from chat events as the phone listener sends them (tools: `args` = the input JSON, `result`). Run by web/plan.test.ts, ios/TaskdeskTests/PlanTests.swift and android PlanRulesTest.kt. Regenerate only from plan.ts.",
+  "about": "The step list (web/plan.ts) from chat events as the phone listener sends them (tools: `args` = the input JSON, `result`). Run by shared/feed/plan.test.ts, ios/TaskdeskTests/PlanTests.swift and android PlanRulesTest.kt. Regenerate only from plan.ts.",
   "cases": [
     {
       "name": "Claude Code numbers the steps",

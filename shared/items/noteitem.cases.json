@@ -1,5 +1,5 @@
 {
- "about": "Taskdesk's own lines in the chat (web/noteitem.ts): `ev` (kind, text, by) as the server writes it, `item` what noteItem gives it (labelKey, labelVars, labelSubs, icon, tone), `en`/`de` the line each client shows from the item (noteText; a text without a key as it came). web/noteitem.test.ts, ios NoteRowTests and Android NoteRowTest run every case.",
+ "about": "Taskdesk's own lines in the chat (web/noteitem.ts): `ev` (kind, text, by) as the server writes it, `item` what noteItem gives it (labelKey, labelVars, labelSubs, icon, tone), `en`/`de` the line each client shows from the item (noteText; a text without a key as it came). shared/items/noteitem.test.ts, ios NoteRowTests and Android NoteRowTest run every case.",
  "cases": [
   {
    "name": "a retry with a reason that is a line of its own",

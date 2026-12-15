@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  * The agent's step list as the server keeps it (Task.plan: server/store.ts syncPlan reads Claude Code's
  * TaskCreate/TaskUpdate and TodoWrite, web/plan.ts), already in work order: done steps in the order they were finished,
  * then the ones in progress, then the open ones. The app only shows it (ui/Steps.kt); the same cases as the web and iOS
- * check it (web/workline.cases.json, PlanRulesTest). Pure.
+ * check it (shared/feed/workline.cases.json, PlanRulesTest). Pure.
  */
 object PlanRules {
     @Serializable

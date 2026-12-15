@@ -3,7 +3,7 @@ import Foundation
 /// The agent's step list as the server keeps it (Task.plan: server/store.ts syncPlan reads Claude Code's
 /// TaskCreate/TaskUpdate and TodoWrite, web/plan.ts), already in work order: done steps in the order they were finished,
 /// then the ones in progress, then the open ones. The app only shows it (Steps.swift); the same cases as the web and
-/// Android check it (web/workline.cases.json, PlanTests). Pure.
+/// Android check it (shared/feed/workline.cases.json, PlanTests). Pure.
 struct PlanItem: Codable, Equatable {
     enum Status: String, Codable { case pending, in_progress, completed }
     var id: String

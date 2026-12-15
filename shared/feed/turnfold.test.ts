@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CHAT_STEPS, FOLD_KEYS, SUBSTANTIVE_CHARS, chatStepsMode, chatStepsOf, foldLabel, foldTurns, statusWarns, substantive, turnTime, type ChatSteps, type FoldRow } from './turnfold.ts';
-import { foldItems, toItems } from './chatitems.ts';
-import { rowOf, firstId } from './chatwindow.ts';
-import { newMarkIndex } from './newmark.ts';
-import { DE } from './i18n/de.ts';
-import type { ChatEvent } from './api.ts';
+import { foldItems, toItems } from '../../web/chatitems.ts';
+import { rowOf, firstId } from '../../web/chatwindow.ts';
+import { newMarkIndex } from '../../web/newmark.ts';
+import { DE } from '../../web/i18n/de.ts';
+import type { ChatEvent } from '../../web/api.ts';
 
 const en = (k: string, v?: Record<string, string | number>) => k.replace(/\{(\w+)\}/g, (m, x: string) => (v && x in v ? String(v[x]) : m));
 
@@ -134,7 +134,7 @@ test('foldItems on real events: tool runs, the final answer, cards, the person\'
 });
 
 test('every fold word has German on the web, iOS and Android', () => {
-  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
   const dicts: [string, Record<string, string>][] = [['web', DE], ['ios', phone('ios/Taskdesk/i18n', 'i18n-de-')], ['android', phone('android/app/src/main/assets/i18n', 'de-')]];
   for (const k of FOLD_KEYS) for (const [where, d] of dicts) {
     assert.ok(d[k], `${where}: German for ${k}`);

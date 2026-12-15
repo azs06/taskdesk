@@ -3,7 +3,7 @@ import SwiftUI
 /// What happened to a task, as one quiet line in the chat (server/activity.ts: a split, a merge, a switch, a reminder,
 /// …). The server sets `labelKey` + `labelVars` (+ `labelSubs`), `whoKey` + `whoVars` and `icon` (web/activityitem.ts);
 /// the app only translates and draws. A text without a key shows as it came. All three apps run
-/// web/activityitem.cases.json.
+/// shared/items/activityitem.cases.json.
 enum Activities {
     /// The line in the app's language: the key with its vars (each sub translated first), else the text as it came.
     static func text(_ e: ChatEvent, translate t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {

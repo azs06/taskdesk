@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { groupKind, groupPhrases, groupText, stepLabel, KIND_WORDS, MORE_KEY, SOURCE_KEY, type GroupStep } from './toolgroup.ts';
-import { translate } from './i18n.ts';
+import { translate } from '../../web/i18n.ts';
 
 const en = (key: string, vars?: Record<string, string | number>) => translate('en', key, vars);
 const de = (key: string, vars?: Record<string, string | number>) => translate('de', key, vars);

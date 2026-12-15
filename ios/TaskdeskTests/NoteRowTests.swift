@@ -1,8 +1,8 @@
 import XCTest
 @testable import Taskdesk
 
-/// Taskdesk's own lines in the chat (NoteRow.swift) against web/noteitem.cases.json, the same cases as
-/// web/noteitem.test.ts and the Android app's NoteRowTest: the line in English and German from the server's item.
+/// Taskdesk's own lines in the chat (NoteRow.swift) against shared/items/noteitem.cases.json, the same cases as
+/// shared/items/noteitem.test.ts and the Android app's NoteRowTest: the line in English and German from the server's item.
 final class NoteRowTests: XCTestCase {
     func testCases() throws {
         let url = try XCTUnwrap(Bundle(for: NoteRowTests.self).url(forResource: "noteitem.cases", withExtension: "json"))

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { TOOL_LABEL_KEYS, LABEL_MAX, toolItem, toolArgs, shellCore, parseInput, prettyServer, humanize, hostOf, baseName, tildify, labelText, type ToolLike, type ArgRow } from './toolitem.ts';
-import { KIND_WORDS, MORE_KEY, SOURCE_KEY, argLine } from './toolgroup.ts';
-import { DE } from './i18n/de.ts';
+import { KIND_WORDS, MORE_KEY, SOURCE_KEY, argLine } from '../feed/toolgroup.ts';
+import { DE } from '../../web/i18n/de.ts';
 
 const item = (name: string, input: unknown, more: Partial<ToolLike> = {}) => toolItem({ name, input: typeof input === 'string' ? input : JSON.stringify(input, null, 2), ...more });
 const label = (name: string, input: unknown, more: Partial<ToolLike> = {}) => item(name, input, more).label;
@@ -311,7 +311,7 @@ test('toolargs.cases.json: the server makes each case\'s rows, and the lines rea
 test('every label key and group word has German on the web, iOS and Android', () => {
   const keys = [...TOOL_LABEL_KEYS, ...Object.values(KIND_WORDS).flat(), MORE_KEY, SOURCE_KEY, 'Copy the input as JSON', 'Running…'];
   const marks = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
-  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
   const dicts: [string, Record<string, string>][] = [['web', DE], ['ios', phone('ios/Taskdesk/i18n', 'i18n-de-')], ['android', phone('android/app/src/main/assets/i18n', 'de-')]];
   for (const [where, dict] of dicts)
     for (const k of keys) {

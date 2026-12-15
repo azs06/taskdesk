@@ -1,5 +1,5 @@
 {
- "about": "Activity rows (web/activityitem.ts): the item the server sets from the English text, and the line in English and German. Run by web/activityitem.test.ts, ios/TaskdeskTests/ActivityItemTests.swift and android ActivityItemTest.kt.",
+ "about": "Activity rows (web/activityitem.ts): the item the server sets from the English text, and the line in English and German. Run by shared/items/activityitem.test.ts, ios/TaskdeskTests/ActivityItemTests.swift and android ActivityItemTest.kt.",
  "cases": [
   {
    "name": "archived by a person",

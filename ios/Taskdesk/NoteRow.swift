@@ -3,7 +3,7 @@ import SwiftUI
 /// Taskdesk's own lines in the chat (web/noteitem.ts, the web's NoteRow): a status line, an error, and the message
 /// Taskdesk sent the agent in the person's place ("↻ Continue where you stopped", first line only). The server sets
 /// `labelKey` + `labelVars` (+ `labelSubs`), `icon` and `tone`; the app only translates and draws. A text without a key
-/// (an engine's own words) shows as it came. All three apps run web/noteitem.cases.json.
+/// (an engine's own words) shows as it came. All three apps run shared/items/noteitem.cases.json.
 enum Notes {
     /// The line in the app's language (web noteText): the key with its vars, each sub translated first.
     static func text(_ e: ChatEvent, translate t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {

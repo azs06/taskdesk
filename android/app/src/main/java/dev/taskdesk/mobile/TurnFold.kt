@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
- * which has the rules; all three apps run web/turnfold.cases.json (TurnFoldTest). A finished turn folds into one line
+ * which has the rules; all three apps run shared/feed/turnfold.cases.json (TurnFoldTest). A finished turn folds into one line
  * "Worked for 2m 3s" (or "Stopped after 1m"), all steps show, or only messages, texts before cards, substantive texts and
  * cards. A running turn never folds.
  * Pure; the chat (ui/ChatScreen.kt) draws the fold line.

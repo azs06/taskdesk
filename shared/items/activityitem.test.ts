@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { ACT_ICONS, ACT_ICON_NAMES, activityItem, type ActivityItem } from './activityitem.ts';
 import { partText } from './noteitem.ts';
-import { translate, type Lang } from './i18n.ts';
-import { DE } from './i18n/de.ts';
-import { DE_SERVER } from './i18n/de/server.ts';
+import { translate, type Lang } from '../../web/i18n.ts';
+import { DE } from '../../web/i18n/de.ts';
+import { DE_SERVER } from '../../web/i18n/de/server.ts';
 
 type Case = { name: string; ev: { act: string; text: string; who?: string }; item: ActivityItem; en: string; de: string; whoEn?: string; whoDe?: string };
 const cases = (JSON.parse(readFileSync(new URL('./activityitem.cases.json', import.meta.url), 'utf8')) as { cases: Case[] }).cases;
@@ -28,7 +28,7 @@ test('activityitem.cases.json: the item of each row, and the line and who in Eng
 });
 
 test('every server text has German on iOS and Android, the same as the web', () => {
-  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix) && f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix) && f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(`../../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
   for (const [where, dict] of [['ios', phone('ios/Taskdesk/i18n', 'i18n-de-')], ['android', phone('android/app/src/main/assets/i18n', 'de-')]] as const)
     for (const [k, v] of Object.entries(DE_SERVER)) assert.equal(dict[k], v, `${where}: ${k}`);
 });

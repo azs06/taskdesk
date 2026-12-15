@@ -1,7 +1,7 @@
 import XCTest
 @testable import Taskdesk
 
-/// The chat's steps (ToolSteps.swift): every case of web/toolgroup.cases.json (the same cases web/toolgroup.test.ts and
+/// The chat's steps (ToolSteps.swift): every case of shared/feed/toolgroup.cases.json (the same cases shared/feed/toolgroup.test.ts and
 /// Android's ToolGroupsTest run), the labels in the app's language, and tool events as the phone listener sends them.
 final class ToolStepsTests: XCTestCase {
     struct Cases: Decodable { var cases: [Case] }
@@ -28,7 +28,7 @@ final class ToolStepsTests: XCTestCase {
     struct ArgCases: Decodable { var cases: [ArgCase] }
     struct ArgCase: Decodable { var name: String; var rows: [ChatEvent.ArgRow]; var en: [String] }
 
-    /// web/toolargs.cases.json: the lines of an opened step from the rows the server sends.
+    /// shared/items/toolargs.cases.json: the lines of an opened step from the rows the server sends.
     func testArgLines() throws {
         let url = try XCTUnwrap(Bundle(for: ToolStepsTests.self).url(forResource: "toolargs.cases", withExtension: "json"))
         let cases = try JSONDecoder().decode(ArgCases.self, from: Data(contentsOf: url)).cases

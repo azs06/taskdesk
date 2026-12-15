@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { CMD_MAX, STEP_NOTE_KEYS, stepNote, tokens, type StepNote } from './stepnote.ts';
-import { KIND_WORDS } from './toolgroup.ts';
-import { toItems } from './chatitems.ts';
-import { translate } from './i18n.ts';
-import { DE } from './i18n/de.ts';
-import type { ChatEvent } from './api.ts';
+import { KIND_WORDS } from '../feed/toolgroup.ts';
+import { toItems } from '../../web/chatitems.ts';
+import { translate } from '../../web/i18n.ts';
+import { DE } from '../../web/i18n/de.ts';
+import type { ChatEvent } from '../../web/api.ts';
 
 type Case = { name: string; ev: Record<string, unknown> & { kind: string }; item: StepNote; en: string; de: string };
 const cases = (JSON.parse(readFileSync(new URL('./stepnote.cases.json', import.meta.url), 'utf8')) as { cases: Case[] }).cases;
@@ -27,7 +27,7 @@ test('stepnote.cases.json: the item of each row, and the line in English and Ger
 
 test('every key has German on the web, iOS and Android, with the same placeholders', () => {
   const marks = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
-  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
   const dicts: [string, Record<string, string>][] = [['web', DE], ['ios', phone('ios/Taskdesk/i18n', 'i18n-de-')], ['android', phone('android/app/src/main/assets/i18n', 'de-')]];
   for (const [where, dict] of dicts)
     for (const k of [...STEP_NOTE_KEYS, ...KIND_WORDS.orchestrator]) {

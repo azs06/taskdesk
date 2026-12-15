@@ -1,11 +1,11 @@
-// The working line and the step list as the apps show them (web/workline.cases.json, run by the phone apps too).
+// The working line and the step list as the apps show them (shared/feed/workline.cases.json, run by the phone apps too).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { LABEL_MAX, NOW_KEYS, TOOL_LABEL_KEYS, nowItem } from './toolitem.ts';
+import { LABEL_MAX, NOW_KEYS, TOOL_LABEL_KEYS, nowItem } from '../items/toolitem.ts';
 import { stepLabel } from './toolgroup.ts';
 import { planHead, showPlan, stepText, type PlanItem } from './plan.ts';
-import { DE } from './i18n/de.ts';
+import { DE } from '../../web/i18n/de.ts';
 
 const fill = (k: string, v?: Record<string, unknown>) => k.replace(/\{(\w+)\}/g, (m, x: string) => (v && x in v ? String(v[x]) : m));
 const en = (k: string, v?: Record<string, unknown>) => fill(k, v);
@@ -36,7 +36,7 @@ test('workline.cases.json: the step list', () => {
 });
 
 test('every present-tense key maps a label key, keeps its vars and has German on the web, iOS and Android', () => {
-  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
+  const phone = (dir: string, prefix: string) => Object.assign({}, ...readdirSync(new URL(`../../${dir}`, import.meta.url)).filter((f) => f.startsWith(prefix)).map((f) => JSON.parse(readFileSync(new URL(`../../${dir}/${f}`, import.meta.url), 'utf8')))) as Record<string, string>;
   const vars = (k: string) => [...k.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
   for (const [past, now] of Object.entries(NOW_KEYS)) {
     assert.ok((TOOL_LABEL_KEYS as readonly string[]).includes(past), past);

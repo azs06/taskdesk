@@ -1,5 +1,5 @@
 {
- "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". web/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests. `statusWarns`: status texts and whether they warn (never fold, shown in Hide steps).",
+ "about": "The turn fold (web/turnfold.ts foldTurns): `rows` (id, kind, at, end, by, act, text, queued, cardQ), the mode (fold, all, hide), live and liveSince (the running turn start). `want`: what shows, a row by its id, a fold as \"[<its line in English>: <ids it holds>]\". shared/feed/turnfold.test.ts, ios TurnFoldTests and Android TurnFoldTest run every case. `substantive`: texts and whether `substantive` keeps them (an agent text on the way stays visible), run by the same three tests. `statusWarns`: status texts and whether they warn (never fold, shown in Hide steps).",
  "cases": [
   {
    "name": "a finished turn: steps and the text before them fold, the final answer stays",

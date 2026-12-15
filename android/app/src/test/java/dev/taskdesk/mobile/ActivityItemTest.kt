@@ -13,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Activity rows (web/activityitem.ts): every case of web/activityitem.cases.json (the same cases
- *  web/activityitem.test.ts and ios/TaskdeskTests/ActivityItemTests.swift run), the line and who in English and German
+/** Activity rows (web/activityitem.ts): every case of shared/items/activityitem.cases.json (the same cases
+ *  shared/items/activityitem.test.ts and ios/TaskdeskTests/ActivityItemTests.swift run), the line and who in English and German
  *  from the server's item, and the icon. */
 class ActivityItemTest {
     private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }

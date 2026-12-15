@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// How much of the agent's work the chat shows (the person's setting "Steps in the chat"): a port of web/turnfold.ts,
-/// which has the rules; all three apps run web/turnfold.cases.json. A finished turn folds into one line "Worked for
+/// which has the rules; all three apps run shared/feed/turnfold.cases.json. A finished turn folds into one line "Worked for
 /// 2m 3s" (or "Stopped after 1m"), all steps show, or (Hide steps) only the messages, final answers, texts before cards,
 /// substantive texts and cards. A turn that still runs never folds.
 enum ChatSteps: String, CaseIterable, Codable {

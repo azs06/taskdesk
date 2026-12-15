@@ -1,7 +1,7 @@
 import XCTest
 @testable import Taskdesk
 
-/// Activity rows (web/activityitem.ts) against web/activityitem.cases.json, the same cases as web/activityitem.test.ts
+/// Activity rows (web/activityitem.ts) against shared/items/activityitem.cases.json, the same cases as shared/items/activityitem.test.ts
 /// and the Android app's ActivityItemTest: the line and who in English and German from the server's item, and the icon.
 final class ActivityItemTests: XCTestCase {
     func testCases() throws {

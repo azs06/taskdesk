@@ -71,6 +71,9 @@ android {
     }
     // The shared list rule's cases (web/view.cases.json) for ViewRuleTest.
     sourceSets["test"].resources.srcDir("../../web")
+    // The chat's item and feed cases (shared/items, shared/feed: toolargs, noteitem, toolgroup, turnfold, …).
+    sourceSets["test"].resources.srcDir("../../shared/items")
+    sourceSets["test"].resources.srcDir("../../shared/feed")
     // The 1Password SDK for website logins (scripts/onepassword-sdk-android.sh fetches and checks it; not in git).
     sourceSets["main"].assets.srcDir("build/onepassword")
     testOptions.unitTests.isReturnDefaultValues = true

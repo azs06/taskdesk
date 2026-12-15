@@ -1,8 +1,8 @@
 import XCTest
 @testable import Taskdesk
 
-/// The orchestrator's notes, the person's commands and compactions (web/stepnote.ts) against web/stepnote.cases.json,
-/// the same cases as web/stepnote.test.ts and the Android app's StepNoteTest: the line in English and German from the
+/// The orchestrator's notes, the person's commands and compactions (web/stepnote.ts) against shared/items/stepnote.cases.json,
+/// the same cases as shared/items/stepnote.test.ts and the Android app's StepNoteTest: the line in English and German from the
 /// server's item, and where each one goes in a step group.
 final class StepNoteTests: XCTestCase {
     func testCases() throws {

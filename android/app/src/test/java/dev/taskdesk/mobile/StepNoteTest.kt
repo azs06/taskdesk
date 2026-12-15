@@ -14,7 +14,7 @@ import org.junit.Test
 import java.io.File
 
 /** The orchestrator's notes, the person's commands and compactions (web/stepnote.ts): every case of
- *  web/stepnote.cases.json (the same cases web/stepnote.test.ts and ios/TaskdeskTests/StepNoteTests.swift run), the line
+ *  shared/items/stepnote.cases.json (the same cases shared/items/stepnote.test.ts and ios/TaskdeskTests/StepNoteTests.swift run), the line
  *  in English and German from the server's item, and which of them join a step group. */
 class StepNoteTest {
     private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }

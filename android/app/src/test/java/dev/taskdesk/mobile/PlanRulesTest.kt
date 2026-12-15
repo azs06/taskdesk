@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The working line and the step list: every case of web/workline.cases.json, the cases web/workline.test.ts and
+/** The working line and the step list: every case of shared/feed/workline.cases.json, the cases shared/feed/workline.test.ts and
  *  ios/TaskdeskTests/PlanTests.swift run too. */
 class PlanRulesTest {
     private val cases by lazy { json.parseToJsonElement(javaClass.classLoader!!.getResource("workline.cases.json")!!.readText()).jsonObject }

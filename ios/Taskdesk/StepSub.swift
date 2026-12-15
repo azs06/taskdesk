@@ -1,6 +1,6 @@
 import Foundation
 
-/// A subagent's progress on the step that started it (web/stepsub.ts; the same cases, web/stepsub.cases.json).
+/// A subagent's progress on the step that started it (web/stepsub.ts; the same cases, shared/items/stepsub.cases.json).
 /// Closed, a quiet meta after the label ("Running · 12 tool uses · 1m 4s"); opened, its result summary.
 struct StepSub: Codable, Equatable {
     var status: String

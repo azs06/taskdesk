@@ -14,8 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Taskdesk's own lines in the chat (Notes.kt, ui/NoteRow.kt): every case of web/noteitem.cases.json (the same cases
- *  web/noteitem.test.ts and ios/TaskdeskTests/NoteRowTests.swift run), the line in English and German. */
+/** Taskdesk's own lines in the chat (Notes.kt, ui/NoteRow.kt): every case of shared/items/noteitem.cases.json (the same cases
+ *  shared/items/noteitem.test.ts and ios/TaskdeskTests/NoteRowTests.swift run), the line in English and German. */
 class NoteRowTest {
     private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }
     private val german: Map<String, String> by lazy {

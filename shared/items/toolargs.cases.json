@@ -1,5 +1,5 @@
 {
- "about": "The lines of an opened step (web/toolitem.ts toolArgs, ArgRow). The server makes `rows` from `tool` (web/toolitem.test.ts checks it); every client turns rows into `en` lines: two spaces per depth, the key, two spaces, the text (a sub-step label translated). web/toolgroup.test.ts, ios ToolStepsTests and Android ToolGroupsTest run every case.",
+ "about": "The lines of an opened step (web/toolitem.ts toolArgs, ArgRow). The server makes `rows` from `tool` (shared/items/toolitem.test.ts checks it); every client turns rows into `en` lines: two spaces per depth, the key, two spaces, the text (a sub-step label translated). shared/feed/toolgroup.test.ts, ios ToolStepsTests and Android ToolGroupsTest run every case.",
  "cases": [
   {
    "name": "cua run_steps: one label line per step, observe {} left out",

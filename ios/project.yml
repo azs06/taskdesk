@@ -222,21 +222,21 @@ targets:
         buildPhase: resources
       - path: ../web/picker.cases.json  # elements picked in the preview, the same cases as web/picker.test.ts
         buildPhase: resources
-      - path: ../web/workline.cases.json  # the working line and the step list, the same cases as web/workline.test.ts
+      - path: ../shared/feed/workline.cases.json  # the working line and the step list, the same cases as shared/feed/workline.test.ts
         buildPhase: resources
-      - path: ../web/toolgroup.cases.json  # the chat's step groups, the same cases as web/toolgroup.test.ts
+      - path: ../shared/feed/toolgroup.cases.json  # the chat's step groups, the same cases as shared/feed/toolgroup.test.ts
         buildPhase: resources
       - path: ../web/linkcard.cases.json  # the card of a page or a visual, the same cases as web/linkcard.test.ts
         buildPhase: resources
-      - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
+      - path: ../shared/items/toolargs.cases.json  # the lines of an opened step, the same cases as shared/items/toolitem.test.ts
         buildPhase: resources
-      - path: ../web/turnfold.cases.json  # the fold of finished turns, the same cases as web/turnfold.test.ts
+      - path: ../shared/feed/turnfold.cases.json  # the fold of finished turns, the same cases as shared/feed/turnfold.test.ts
         buildPhase: resources
-      - path: ../web/noteitem.cases.json  # Taskdesk's own lines in the chat, the same cases as web/noteitem.test.ts
+      - path: ../shared/items/noteitem.cases.json  # Taskdesk's own lines in the chat, the same cases as shared/items/noteitem.test.ts
         buildPhase: resources
-      - path: ../web/stepnote.cases.json  # orchestrator notes, commands and compactions, the same cases as web/stepnote.test.ts
-      - path: ../web/activityitem.cases.json  # activity rows, the same cases as web/activityitem.test.ts
-      - path: ../web/stepsub.cases.json  # a subagent's progress on its step, the same cases as web/stepsub.test.ts
+      - path: ../shared/items/stepnote.cases.json  # orchestrator notes, commands and compactions, the same cases as shared/items/stepnote.test.ts
+      - path: ../shared/items/activityitem.cases.json  # activity rows, the same cases as shared/items/activityitem.test.ts
+      - path: ../shared/items/stepsub.cases.json  # a subagent's progress on its step, the same cases as shared/items/stepsub.test.ts
         buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources
