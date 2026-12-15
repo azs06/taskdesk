@@ -5,6 +5,9 @@ paths:
   - "web/Models.tsx"
   - "server/engines.test.ts"
   - "server/codexas.ts"
+  - "server/codexturn.ts"
+  - "server/codexturn.test.ts"
+  - "server/codexhooks.ts"
   - "scripts/install-codex.sh"
   - "server/antigravity.ts"
   - "server/signinoncomputer.ts"
@@ -60,3 +63,5 @@ Tests in `server/acpcomputer.test.ts` exercise both failures through the paired-
 - Provider keys: `readKey`/`readKeyFor` = `serverSecret` (Fills at once), stored with `storeKeyFor` (the vaults); the `apiKeyHelper` is always `taskdesk secret get NAME`, which reads the vaults at the key's level (`.claude/rules/secrets.md`).
 
 Sign in on the paired computer (server mode): Codex's device-code sign-in, Antigravity's Google sign-in and OpenRouter's PKCE sign-in keep running on the server exactly as above; "Sign in on {computer}" only opens their page in the default browser of the person's paired computer through the computer channel (`server/signinoncomputer.ts`; nothing is copied from the computer, their logins rotate or are pay-per-use keys). Details in the `claude-accounts` note.
+
+Codex turns run on `codex app-server --listen stdio://` (JSON-RPC v2; `server/codexturn.ts`, setting `TASKDESK_CODEX_TRANSPORT`: `appserver`, the default, or `sdk` for the SDK's `codex exec`). `appServerThread` has the SDK Thread's shape: one process per turn through the same launcher as exec (`codexLaunch` in `runner.ts`: `codexas.ts` as the owner with the relay, `codexlocal.ts`, `codexlaunch.ts` on other places), `initialize` (opts out of output pieces it does not show, `OPT_OUT`; Codex older than `APP_SERVER_MIN` is refused), `thread/start` or `thread/resume` with the turn's config (the same keys exec got as `--config`), `turn/start`; Stop is `turn/interrupt`, then the process ends. `AppServerMapper` turns the messages into the SDK's events (`sdkItem`), so `handleCodexEvent` is shared, plus `agent_message.delta` (the apps' `delta`, as Claude's text pieces) and `reasoning.delta`; a reasoning item shows a running Thinking step after 1 s (`showThought`) that becomes "Thought for …". The app-server ignores exec's hook trust flag: Taskdesk's own hooks are trusted by their hash in the thread's config (`sessionHookTrust` in `codexhooks.ts`, pinned against Codex), the person's and the repository's by the hash `hooks/list` gives (exec's flag trusted them too), and the thread must list Taskdesk's as trusted, else the turn runs through exec. API-key providers and incognito stay on exec (the app-server does not read `CODEX_API_KEY`). When the app-server cannot start or is too old before `turn/start` (`AppServerUnavailable`), the turn runs through exec and that launcher skips the app-server for 30 min (`appServerDown`). Tests `server/codexturn.test.ts` with recorded turns in `server/fixtures/codex-appserver/` (masked) and a fake app-server; the other suites keep exec (`server/testenv.ts`).

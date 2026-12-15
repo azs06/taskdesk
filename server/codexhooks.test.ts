@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codexHooks, HOOK_TRUST_FLAG, withHookTrust } from './codexhooks.ts';
+import { codexHooks, HOOK_TRUST_FLAG, sessionHookTrust, withHookTrust } from './codexhooks.ts';
 
 test('codexHooks: one engine-guard hook for every tool, quoted, with the Bot level when there is one', () => {
   const h = codexHooks('/usr/bin/node', '/opt/taskdesk/kit', 1);
@@ -10,11 +10,13 @@ test('codexHooks: one engine-guard hook for every tool, quoted, with the Bot lev
   assert.equal(codexHooks('/n', "/a b/it's", null).PreToolUse[0].hooks[0].command, `'/n' '/a b/it'\\''s/hooks/engine-guard.mjs'`);
 });
 
-test('withHookTrust: the flag right after exec, once; off or without exec unchanged', () => {
+test('withHookTrust: the flag right after exec or before app-server, once; off or without either unchanged', () => {
   assert.deepEqual(withHookTrust(['exec', '--experimental-json', 'resume', 't1'], true), ['exec', HOOK_TRUST_FLAG, '--experimental-json', 'resume', 't1']);
   assert.deepEqual(withHookTrust(['exec', HOOK_TRUST_FLAG], true), ['exec', HOOK_TRUST_FLAG]);
   assert.deepEqual(withHookTrust(['exec', 'x'], false), ['exec', 'x']);
-  assert.deepEqual(withHookTrust(['app-server'], true), ['app-server']);
+  assert.deepEqual(withHookTrust(['app-server', '--listen', 'stdio://'], true), [HOOK_TRUST_FLAG, 'app-server', '--listen', 'stdio://']);
+  assert.deepEqual(withHookTrust(['app-server'], false), ['app-server']);
+  assert.deepEqual(withHookTrust(['mcp', 'list'], true), ['mcp', 'list']);
 });
 
 test('codexHooks: a chat task also gets the SessionStart hook for "compact" with its context address', () => {
@@ -55,4 +57,19 @@ test('chat-context hook: fetches the context with the task token and answers as 
   } finally {
     srv.close();
   }
+});
+
+// The app-server runs a hook from the turn's config only when its trust state holds this hash (it ignores exec's
+// bypass flag). Pinned against Codex 0.177 (`hooks/list` printed the same keys and hashes).
+test('sessionHookTrust: the keys and hashes Codex gives the turn config\'s hooks', () => {
+  assert.deepEqual(
+    sessionHookTrust({
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: 'node /opt/kit/hooks/engine-guard.mjs --level 2', timeout: 600 }] }],
+      SessionStart: [{ matcher: 'startup|resume', hooks: [{ type: 'command', command: 'echo hi', timeout: 5 }] }],
+    }),
+    [
+      { key: '/<session-flags>/config.toml:pre_tool_use:0:0', hash: 'sha256:be07eb43147f357362eb032a28208b95cfd28cdbe3235e44911ddd72c4d71f1a' },
+      { key: '/<session-flags>/config.toml:session_start:0:0', hash: 'sha256:ccb889ac64e9e34d7cd677dcbf204f83f2483878d76a7a9ff9a89e5378a5bf7e' },
+    ],
+  );
 });

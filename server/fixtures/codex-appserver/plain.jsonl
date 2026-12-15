@@ -1,0 +1,51 @@
+{"id":1,"result":{"userAgent":"taskdesk/0.177.1 (Linux; x86_64)","platformFamily":"unix","platformOs":"linux"}}
+{"id":2,"result":{"thread":{"id":"id-1"},"model":"gpt-6-luna","cwd":"/work","approvalPolicy":"never"}}
+{"id":3,"result":{"turn":{"id":"id-2","items":[],"status":"inProgress"}}}
+{"method":"thread/status/changed","params":{"threadId":"id-1","status":{"type":"active","activeFlags":[]}}}
+{"method":"turn/started","params":{"threadId":"id-1","turn":{"id":"id-2","clientTurnId":null,"rootTurnId":"id-2","items":[],"itemsView":"notLoaded","status":"inProgress","error":null,"startedAt":1797369544,"completedAt":null,"durationMs":null}}}
+{"method":"item/started","params":{"item":{"type":"userMessage","id":"id-3","clientId":null,"content":[{"type":"text","text":"In two short sentences: what is a monad? Think briefly first.","text_elements":[]}],"startedAtMs":1797369545943,"completedAtMs":null},"threadId":"id-1","turnId":"id-2","startedAtMs":1797369545943}}
+{"method":"item/completed","params":{"item":{"type":"userMessage","id":"id-3","clientId":null,"content":[{"type":"text","text":"In two short sentences: what is a monad? Think briefly first.","text_elements":[]}],"startedAtMs":1797369545943,"completedAtMs":1797369545943},"threadId":"id-1","turnId":"id-2","contentTokenCount":null,"completedAtMs":1797369545943}}
+{"method":"item/started","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_4","text":"","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797369546678,"completedAtMs":null},"threadId":"id-1","turnId":"id-2","startedAtMs":1797369546678}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":"A"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" mon"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":"ad"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" is"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" a"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" way"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" to"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" chain"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" computations"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" that"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" carry"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" context"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":","}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" such"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" as"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" possible"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" failure"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" or"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" a"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" list"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" of"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" results"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":"."}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" It"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" defines"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" how"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" to"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" wrap"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" a"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" value"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" and"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" how"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" to"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" pass"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" it"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" to"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" the"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" next"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":" step"}}
+{"method":"item/agentMessage/delta","params":{"threadId":"id-1","turnId":"id-2","itemId":"msg_4","delta":"."}}
+{"method":"item/completed","params":{"item":{"type":"agentMessage","moderation":null,"id":"msg_4","text":"A monad is a way to chain computations that carry context, such as possible failure or a list of results. It defines how to wrap a value and how to pass it to the next step.","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797369546678,"completedAtMs":1797369547417},"threadId":"id-1","turnId":"id-2","contentTokenCount":41,"completedAtMs":1797369547417}}
+{"method":"thread/status/changed","params":{"threadId":"id-1","status":{"type":"idle"}}}
+{"method":"turn/completed","params":{"threadId":"id-1","turn":{"id":"id-2","clientTurnId":null,"rootTurnId":"id-2","items":[{"type":"agentMessage","moderation":null,"id":"msg_4","text":"A monad is a way to chain computations that carry context, such as possible failure or a list of results. It defines how to wrap a value and how to pass it to the next step.","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null,"startedAtMs":1797369546678,"completedAtMs":1797369547417}],"itemsView":"summary","status":"completed","error":null,"startedAt":1797369544,"completedAt":1797369547,"durationMs":3260}}}
