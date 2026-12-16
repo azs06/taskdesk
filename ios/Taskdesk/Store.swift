@@ -32,6 +32,14 @@ final class Store: ObservableObject {
     private var archiveLoading = false
     private struct Local { var patch: TaskPatch; var at: Date; var seq: Int }
     private var local: [String: Local] = [:]
+    /// Tasks this phone just started whose POST /api/tasks is still in flight: kept across list polls so a refresh
+    /// never wipes them before the server has them (Android Store.kt `starting`, web `useOptimisticTasks`).
+    private var starting: [String: TaskItem] = [:]
+    /// When this phone started each new task, so a 404 right after creation still counts as "not there yet" (#1106).
+    private var startedAt: [String: Date] = [:]
+    nonisolated static let startingGrace: TimeInterval = 120
+    /// Set when a starting task failed to create and was dropped, so an open chat closes instead of showing "No such chat".
+    @Published private(set) var droppedTaskId: String?
     private var seq = 0
     private static let keep: TimeInterval = 15
     @Published var error: String?
@@ -73,21 +81,17 @@ final class Store: ObservableObject {
         return Store.staleSince(listAt: listAt, waiting: updating || offline, now: now)
     }
 
-    /// The app waited `shadowFor` seconds after opening and no new list came in: the old one shows again, with its
-    /// time (StaleNote), so a slow network never leaves only shadow rows.
-    @Published private(set) var waitedLong = false
-    nonisolated static let shadowFor: TimeInterval = 8
-    /// The list on screen is old and a new one is on its way: shadow rows in place of the whole list (TaskListView),
-    /// so old tasks never look current. Not offline (then the old list shows with OfflineNote).
+    /// Keep a saved list visible during refresh, with its age (StaleNote). Wait for the list and the
+    /// identity that filters Mine, even if the cached list arrives before the current person is known.
     var shadowing: Bool {
         #if DEBUG
         if UserDefaults.standard.string(forKey: "demoShadow") != nil { return true }
         if UserDefaults.standard.string(forKey: "demoStaleList") != nil { return false }
         #endif
-        return Store.shadowing(updating: updating, waitedLong: waitedLong, offline: offline, stale: staleSince() != nil)
+        return Store.shadowing(updating: updating, fetched: fetched, offline: offline)
     }
-    nonisolated static func shadowing(updating: Bool, waitedLong: Bool, offline: Bool, stale: Bool) -> Bool {
-        updating && !waitedLong && !offline && stale
+    nonisolated static func shadowing(updating: Bool, fetched: Bool, offline: Bool) -> Bool {
+        updating && !fetched && !offline
     }
 
     /// The Store the app shows (a push or a background refresh in AppDelegate loads the list into it).
@@ -148,6 +152,7 @@ final class Store: ObservableObject {
     var showsWho: Bool { ListSettings.showsWho(multiplayer: multiplayer, onlyMine: personal?.onlyMine == true) }
     /// Optional features › Developer is on for the person.
     var developer: Bool { ListSettings.developer(personal) }
+    var inboxOn: Bool { personal?.features?["inbox"] ?? (personal?.inboxUsed == true) }
     /// The refusal of an action (e.g. "Only Alice can archive this task."), shown once as an alert.
     @Published var notice: String?
     /// The to-do list's own to-dos and groups (server/todos.ts), loaded with the task list.
@@ -329,7 +334,7 @@ final class Store: ObservableObject {
 
     /// Forgets what the app knew of the server it was on.
     private func wipe() {
-        server = []; local = [:]; tasks = []; resetList(); listAt = nil; fullAt = nil; ListCache.clear(); ChatCache.clear()
+        server = []; local = [:]; starting = [:]; startedAt = [:]; droppedTaskId = nil; tasks = []; resetList(); listAt = nil; fullAt = nil; ListCache.clear(); ChatCache.clear()
         me = nil; people = [:]; personal = nil
         if !bots.isEmpty { bots = [] }
         if !ownTodos.isEmpty { ownTodos = [] }
@@ -484,6 +489,13 @@ final class Store: ObservableObject {
         return me?.admin == true
     }
 
+    /// May I archive / send back to Bots (and undo that)? Owner, or on a shared server a Bot's manager or team.
+    func canArchive(_ t: TaskItem?) -> Bool {
+        if canOwn(t) { return true }
+        guard let t, let p = me?.person, let b = t.bot, t.channel == nil else { return false }
+        return b.manager == p || (b.team?.contains(p) ?? false)
+    }
+
     /// The app came to the front (TaskdeskApp: only after the background, never after a mere `.inactive` such as
     /// Control Center or Face ID). `quick`: it was in the background only a few seconds (`quickReturn`): the
     /// connections and who the phone is are still good, so only the list poll starts again.
@@ -518,11 +530,6 @@ final class Store: ObservableObject {
             }
         }
         updating = true
-        waitedLong = false
-        Task {
-            try? await Task.sleep(for: .seconds(Store.shadowFor))
-            if updating { withAnimation(.snappy) { waitedLong = true } }
-        }
         if !quick || me == nil { Task { await loadMe() } }
         Task { await refreshAfterOpen() }
         #if DEBUG
@@ -787,6 +794,14 @@ final class Store: ObservableObject {
         withAnimation(.snappy) { publish() }
     }
 
+    /// Loads a single task (e.g. an archived agent chat opened from a to-do) so its title and controls appear.
+    func ensureTask(_ id: String) async {
+        guard task(id) == nil, let api else { return }
+        guard let t = try? await api.task(id) else { return }
+        server = Store.mergeSome(server, [t])
+        publish()
+    }
+
     private func resetList() {
         listEtag = nil
         todosEtag = nil
@@ -812,6 +827,7 @@ final class Store: ObservableObject {
         var workflows: [TaskItem]?
         var reminders: [TaskItem]?
         var archived: [TaskItem]?
+        var rolledUp: [TaskItem]?
         var pinnedTasks: [TaskItem]?
         var todos: [TodoRow]?
         var doneTodos: [TodoRow]?
@@ -861,12 +877,13 @@ final class Store: ObservableObject {
     }
 
     /// Whose pins the list shows: the person ("" in single-user mode, as the server keys them).
+    private var rolledUp: [TaskItem] { memo(\.rolledUp) { ChatHistory.rollUp(tasks) } }
     var pinWho: String { me?.person ?? "" }
     /// The viewer's Pinned group (web/pins.ts): on top of every view but Archive, out of the lists below it.
-    var pinnedTasks: [TaskItem] { memo(\.pinnedTasks) { Pins.group(tasks.filter { shown($0) }, pinWho) } }
+    var pinnedTasks: [TaskItem] { memo(\.pinnedTasks) { Pins.group(rolledUp.filter { shown($0) }, pinWho) } }
     func isPinned(_ t: TaskItem) -> Bool { Pins.isPinned(t, pinWho) }
     /// Handovers offered to me (web/takeover.ts withOffers): on top of every view but Archive, above the pins.
-    var offeredTasks: [TaskItem] { tasks.filter { $0.offered(to: me?.person) && shown($0) } }
+    var offeredTasks: [TaskItem] { rolledUp.filter { $0.offered(to: me?.person) && shown($0) } }
     func isOffered(_ t: TaskItem) -> Bool { t.offered(to: me?.person) }
     /// Pin or unpin a task for me (anyone who can read it may; it changes only my own pin).
     func setPin(_ t: TaskItem, _ on: Bool) async {
@@ -884,7 +901,7 @@ final class Store: ObservableObject {
         _ = await run(t.id, "seen", body: ["unread": unread], patch: patch)
     }
 
-    private func inView(_ v: Section4) -> [TaskItem] { tasks.filter { $0.view == v && shown($0) } }
+    private func inView(_ v: Section4) -> [TaskItem] { rolledUp.filter { $0.view == v && shown($0) } }
 
     /// The Mine / Everyone filter. Mine keeps my tasks; a teammate's Bot shows there only in Needs you, when it asks me.
     func shown(_ t: TaskItem) -> Bool {
@@ -965,13 +982,40 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Prepends tasks this phone is still starting that the server list does not have yet (Android `withStarting`).
+    nonisolated static func withStarting(_ list: [TaskItem], starting: [String: TaskItem]) -> [TaskItem] {
+        guard !starting.isEmpty else { return list }
+        let ids = Set(list.map(\.id))
+        let pending = starting.values.filter { !ids.contains($0.id) }.sorted { $0.updatedAt > $1.updatedAt }
+        return pending.isEmpty ? list : pending + list
+    }
+
+    /// A 404 ("No such chat") for a task this phone just started is "not there yet", not an error (Android `NewTaskRules.notYet`).
+    nonisolated static func startingNotYet(code: Int, id: String, startedAt: [String: Date], now: Date = Date()) -> Bool {
+        guard code == 404, let at = startedAt[id] else { return false }
+        let elapsed = now.timeIntervalSince(at)
+        return elapsed >= 0 && elapsed < startingGrace
+    }
+
+    /// Whether this phone's create call for `id` is still in flight.
+    func isStarting(_ id: String) -> Bool { starting[id] != nil }
+
+    /// Whether `id` was just started on this phone (still in flight or within the grace window).
+    func isRecentlyStarted(_ id: String, now: Date = Date()) -> Bool {
+        starting[id] != nil || Self.startingNotYet(code: 404, id: id, startedAt: startedAt, now: now)
+    }
+
     /// The list on screen: the Mac's tasks with the local changes the Mac does not show yet.
     private func publish() {
         let signpost = Perf.begin("list publish")
         defer { Perf.end("list publish", signpost) }
         let now = Date()
         local = local.filter { id, l in now.timeIntervalSince(l.at) < Self.keep && !l.patch.shown(in: server.first { $0.id == id }) }
-        let next: [TaskItem] = server.compactMap { t in
+        let serverIds = Set(server.map(\.id))
+        var clearedStarting = false
+        for id in serverIds where starting.removeValue(forKey: id) != nil { clearedStarting = true }
+        let combined = Self.withStarting(server, starting: starting)
+        let next: [TaskItem] = combined.compactMap { t in
             guard let l = local[t.id] else { return t }
             if l.patch.deleted { return nil }
             var c = t
@@ -984,6 +1028,30 @@ final class Store: ObservableObject {
         }
         // Only a real change publishes (and clears the derived lists): the same list again redraws nothing.
         if next != tasks { tasks = next }
+        else if clearedStarting { objectWillChange.send() }
+    }
+
+    /// A task this phone is starting right now: kept across list polls until `finishStarting` or the server lists it.
+    func start(_ t: TaskItem) {
+        startedAt[t.id] = Date()
+        if !server.contains(where: { $0.id == t.id }) {
+            starting[t.id] = t
+        }
+        withAnimation(.snappy) { publish() }
+    }
+
+    /// The create call for a task this phone started succeeded: move it out of `starting` so the open chat loads it now.
+    func finishStarting(_ id: String, task: TaskItem? = nil) {
+        let placeholder = starting.removeValue(forKey: id)
+        if let task {
+            if let i = server.firstIndex(where: { $0.id == task.id }) { server[i] = task }
+            else { server.insert(task, at: 0) }
+        } else if let placeholder, !server.contains(where: { $0.id == id }) {
+            server.insert(placeholder, at: 0)
+        }
+        let before = tasks
+        publish()
+        if tasks == before { objectWillChange.send() }
     }
 
     /// A task the Mac just created: in the list at once, before the next poll.
@@ -995,7 +1063,10 @@ final class Store: ObservableObject {
 
     /// A task shown before Taskdesk had it, whose create failed: out of the list again.
     func drop(_ id: String) {
+        starting.removeValue(forKey: id)
+        startedAt.removeValue(forKey: id)
         server.removeAll { $0.id == id }
+        droppedTaskId = id
         withAnimation(.snappy) { publish() }
     }
 

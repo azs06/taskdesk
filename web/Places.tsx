@@ -269,7 +269,7 @@ export function PlacesDialog({ task, onClose, onDone, title, startAdding = false
                   {tr("A move starts a new chat with a handover of the chat")}
                 </div>
               )}
-              {places === null && group !== 'devices' && <SkeletonRows rows={2} label={tr("Checking the places…")} className="set-skel" />}
+              {places === null && group !== 'devices' && <SkeletonRows variant="settings" rows={2} label={tr("Checking the places…")} leading="dot" trailing="badge" />}
               {rows.map((e) => {
                 const p = e.place;
                 const d = e.device;

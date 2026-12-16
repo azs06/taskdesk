@@ -72,12 +72,13 @@ struct NetworkSections: View {
                     Text(s.label)
                     Text(s.people.isEmpty ? tr("Port {port} · Only you", ["port": s.port]) : tr("Port {port} · {people}", ["port": s.port, "people": s.people.joined(separator: ", ")]))
                         .font(.caption).foregroundStyle(.secondary)
-                    HStack(spacing: 16) {
-                        Button(tr("Open")) { if let url = URL(string: s.link) { openURL(url) } }
-                        Button(tr("Copy link")) { UIPasteboard.general.string = s.link }
-                        Button(tr("Stop"), role: .destructive) { Task { await stopShare(s) } }
+                    // Each its own capsule (CapsuleButton): three plain words side by side read as one line of text.
+                    HStack(spacing: 8) {
+                        CapsuleButton(tr("Open")) { if let url = URL(string: s.link) { openURL(url) } }
+                        CapsuleButton(tr("Copy link")) { UIPasteboard.general.string = s.link }
+                        CapsuleButton(tr("Stop"), danger: true) { Task { await stopShare(s) } }
                     }
-                    .buttonStyle(.borderless).font(.subheadline)
+                    .buttonStyle(.borderless)
                 }
             }
         } else if error == nil {

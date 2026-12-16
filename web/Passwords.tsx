@@ -90,10 +90,10 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
         <SetTitle title={tr("Passwords and keys")} />
         {top}
         <SetGroup title={tr("Your vaults")}>
-          <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />
+          <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="badge" />
         </SetGroup>
         <SetGroup title={tr("Connected password managers")}>
-          <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />
+          <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="badge" />
         </SetGroup>
       </>
     );
@@ -298,7 +298,7 @@ export function PasswordsPage({ flash, top }: { flash: (text: string) => void; /
             <VaultList page={own} onOpen={setOpenSlug} onAdd={() => setAdd("new")} />
           ) : pw === null ? (
             <SetGroup title={tr("Your vaults")}>
-              <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />
+              <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="badge" />
             </SetGroup>
           ) : null}
           <SubpageRow label={tr("Connections")} status={connected.length ? tr("{n} connected", { n: connected.length }) : tr("1Password, Bitwarden or KeePassXC")} onOpen={() => setSub("connections")} />

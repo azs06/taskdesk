@@ -1,0 +1,31 @@
+/* Opened step details: exit code line, Open diff action, and focused diff highlight. */
+.tstep-exit {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--danger);
+  margin: 2px 0;
+}
+.tstep-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sp-diff-focus > header {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-radius: var(--radius-xs);
+}
+.note-row.has-action .note-head {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+.note-row.has-action .note-main,
+.note-row.has-action .note-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.note-row .note-action {
+  margin-inline-start: auto;
+  flex: none;
+}

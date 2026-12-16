@@ -1,11 +1,40 @@
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+// Compress once per build, off the request path. Keep the originals for file: loads and older clients.
+function compressedAssets(): Plugin {
+  return {
+    name: 'taskdesk-compressed-assets',
+    apply: 'build',
+    enforce: 'post',
+    writeBundle({ dir }, bundle) {
+      if (!dir) return;
+      // Vite still rewrites preload links during generateBundle. Compress the final bytes on disk.
+      for (const name of Object.keys(bundle)) {
+        if (!/^assets\/.*\.(js|css)$/.test(name)) continue;
+        const file = join(dir, name);
+        const data = readFileSync(file);
+        if (data.length < 4096) continue;
+        const save = (suffix: string, bytes: Buffer) => {
+          // A running watch build must never serve a partial stream under an immutable URL.
+          writeFileSync(file + suffix + '.tmp', bytes);
+          renameSync(file + suffix + '.tmp', file + suffix);
+        };
+        save('.br', brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }));
+        save('.gz', gzipSync(data));
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root: 'web',
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), compressedAssets()],
   build: {
     outDir: '../dist',
     emptyOutDir: true,

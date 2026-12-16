@@ -246,7 +246,7 @@ function DockAsk({ p, ask }: { p: DockProps; ask: AskEv }) {
                   <span className="dock-cmd-label">
                     {c.label}
                     {c.secret && <Badge>{tr("secret")}</Badge>}
-                    {run && <span className={`cmd-state ${ok ? "ok" : "failed"}`}>{ok ? <I.check /> : "✗"} {tr("exit {code}", { code: run.exitCode ?? "" })}</span>}
+                    {run && <span className={`cmd-state ${ok ? "ok" : "failed"}`}>{ok ? <I.check /> : <I.close />} {tr("exit {code}", { code: run.exitCode ?? "" })}</span>}
                   </span>
                   <code title={c.command}>{c.command}</code>
                   <IconButton size="sm" onClick={() => navigator.clipboard.writeText(c.command)} tip={tr("Copy")} label={tr("Copy the command")}>

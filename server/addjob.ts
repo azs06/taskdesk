@@ -7,6 +7,7 @@ import { nameJobs } from './runner.ts';
 import { nextCron, personZone, timeLabel, zoneOrNull } from './cronzone.ts';
 import { GATE_MIN_GAP, minGap } from './schedgate.ts';
 import { getTask, updateTask } from './store.ts';
+import { metrics } from './goaltypes.ts';
 
 /** A cron with single spaces between its fields: "0  9 * * *" and "0 9 * * *" are the same job. */
 export const normalizeCron = (raw: string) => raw.trim().replace(/\s+/g, ' ');
@@ -53,8 +54,10 @@ export function addJob(taskId: string, args: JobArgs) {
   const tz = zoneOrNull(args.tz) ?? personZone(t?.owner);
   const { cron } = args;
   const current = t?.workflow?.jobs ?? [];
-  const old = current.find((j) => normalizeCron(j.cron) === cron);
-  const jobs = current.filter((j) => normalizeCron(j.cron) !== cron);
+  // A Bot's goal check keeps its own job: a schedule with the same time never takes it over (or resumes it).
+  const goalIds = new Set(metrics(t?.bot).map((g) => g.id));
+  const old = current.find((j) => !goalIds.has(j.id) && normalizeCron(j.cron) === cron);
+  const jobs = current.filter((j) => goalIds.has(j.id) || normalizeCron(j.cron) !== cron);
   const next = nextCron(cron, Date.now(), tz)!;
   const gate = args.gate?.trim() || undefined;
   const model = args.model?.trim() || undefined;

@@ -114,12 +114,18 @@ enum ChatCache {
     }
 }
 
-/// The loading look of a chat: grey shapes of messages with a light that moves over them.
+/// The loading look of a chat: grey shapes of messages (right user bubbles, tool step, left agent paragraphs) with shimmer.
 struct ChatSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             bubble(width: 230, height: 40)
-            lines([1, 0.9, 0.55])
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.surfaceStrong).frame(width: 8, height: 8)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.surfaceStrong).frame(width: 150, height: 11)
+                }
+                lines([1, 0.9, 0.55])
+            }
             bubble(width: 150, height: 40)
             lines([0.95, 0.8, 0.85, 0.4])
             bubble(width: 190, height: 40)

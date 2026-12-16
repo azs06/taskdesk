@@ -1,0 +1,9 @@
+/* The Inbox's top bar (web/InboxPage.tsx) in a narrow window or on the phone: the view tabs scroll sideways and the
+   actions (new mail, search, calendar, channels) always stay in reach; the beta badge and the channels label go first. */
+.ib-head > :not(.ib-sp):not(.ib-views) { flex: none; }
+.ib-head > .ib-views { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.ib-head > .ib-views::-webkit-scrollbar { display: none; }
+.ib-head > .ib-views > button { flex: none; }
+@container (max-width: 640px) { .ib-head-beta, .ib-chan-label { display: none; } }
+/* The keys line is for a keyboard: not on a phone-wide screen. */
+@media (max-width: 560px) { .ib-page > .ib-keys { display: none; } }

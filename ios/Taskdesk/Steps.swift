@@ -48,7 +48,7 @@ struct StepStrip: View {
     }
 }
 
-/// Every step with its mark: done (tick), in progress (work wave), open (empty ring).
+/// Every step with its mark: done (tick), in progress (wave), open (dashed ring).
 struct StepRows: View {
     let plan: [PlanItem]
     /// The rows' own height: the box is exactly that tall, up to 220 pt; a longer list scrolls (a ScrollView alone
@@ -87,11 +87,13 @@ struct StepMark: View {
         Group {
             switch status {
             case .completed:
-                Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Palette.live)
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(.footnote).weight(.regular))
+                    .foregroundStyle(Palette.inkMuted)
             case .in_progress:
-                WorkWave()
+                StatusMark(.working, size: .inline)
             case .pending:
-                Circle().strokeBorder(Palette.inkFaint, lineWidth: 1.2).frame(width: 13, height: 13)
+                StatusMark(.backlog, size: .small)
             }
         }
         .frame(width: 21)

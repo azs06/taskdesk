@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { buttonClass, iconButtonClass, badgeClass, noticeClass, BUTTON_VARIANTS, BUTTON_SIZES, BADGE_TONES, NOTICE_TONES, ICON_BUTTON_SIZES, DOT_TONES, dotClass, PROGRESS_TONES, PROGRESS_SIZES, progressClass, emptyClass, chipClass, menuClass, cardClass, countClass, statusMarkClass, iconRowClass, COUNT_TONES, STATUS_STATES, STATUS_MARK_SIZES, ICON_SIZES } from "./classes.ts";
+import { buttonClass, iconButtonClass, badgeClass, noticeClass, BUTTON_VARIANTS, BUTTON_SIZES, BADGE_TONES, NOTICE_TONES, ICON_BUTTON_SIZES, DOT_TONES, dotClass, PROGRESS_TONES, PROGRESS_SIZES, progressClass, emptyClass, chipClass, menuClass, cardClass, countClass, statusMarkClass, iconRowClass, sidebarRowClass, COUNT_TONES, SIDEBAR_ROW_SIZES, STATUS_STATES, STATUS_MARK_SIZES, ICON_SIZES } from "./classes.ts";
 
 test("buttonClass: the classes web/styles.css styles", () => {
   assert.equal(buttonClass(), "btn");
@@ -42,6 +42,7 @@ test("every variant, size and tone has its CSS rule", () => {
   for (const t of ["question", "error", "passkey", "working", "ok"]) assert.ok(has(`.smark[data-state="${t}"]`), t);
   for (const z of ICON_SIZES) assert.ok(has(`.icon.s${z} > svg`), `.icon.s${z}`);
   assert.ok(has(".icon-row.wrap > .icon-row-lead"), ".icon-row.wrap");
+  for (const c of [".side-row ", ".side-row.sm", ".side-row.sel", ".side-row.open"]) assert.ok(has(c), c);
 });
 
 test("countClass, statusMarkClass, iconRowClass", () => {
@@ -96,4 +97,11 @@ test("menuClass: up and extra", () => {
 test("chipClass: picked, size and square", () => {
   assert.equal(chipClass(), "chip-btn");
   assert.equal(chipClass(true, "sm", true, "x"), "chip-btn on sm square x");
+});
+
+test("sidebarRowClass: size, selected and open", () => {
+  assert.deepEqual(SIDEBAR_ROW_SIZES, ["sm", "md"]);
+  assert.equal(sidebarRowClass(), "side-row");
+  assert.equal(sidebarRowClass({ selected: true }, "todos-head"), "side-row sel todos-head");
+  assert.equal(sidebarRowClass({ size: "sm", open: true }), "side-row sm open");
 });

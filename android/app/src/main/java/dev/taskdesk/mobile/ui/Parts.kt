@@ -1,5 +1,8 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -96,9 +99,10 @@ enum class StatusKind(val token: String) {
     BACKLOG("ink-faint"),
     /** Open: an empty circle. */
     TODO("ink-muted"),
+    IDLE("ink-faint"),
     /** In progress: a half-filled circle. */
     PROGRESS("ink-muted"),
-    /** In review: a three-quarter circle. */
+    /** In review: an eye in a circle. */
     REVIEW("info"),
     CANCELED("ink-faint"),
 }
@@ -114,9 +118,9 @@ private fun StatusKind.icon(): ImageVector = when (this) {
     StatusKind.ARCHIVED -> Glyphs.Archive
     StatusKind.HANDOVER -> Glyphs.Handover
     StatusKind.BACKLOG -> Glyphs.CircleDashed
-    StatusKind.TODO -> Glyphs.Circle
+    StatusKind.IDLE, StatusKind.TODO -> Glyphs.Circle
     StatusKind.PROGRESS -> Glyphs.CircleHalf
-    StatusKind.REVIEW -> Glyphs.CircleThreeQuarter
+    StatusKind.REVIEW -> Glyphs.Review
     StatusKind.CANCELED -> Glyphs.CancelCircle
 }
 
@@ -375,4 +379,10 @@ fun IconLabel(
             tp.placeRelative(ip.width + gapPx, textTop)
         }
     }
+}
+
+@Composable
+fun Disclosure(open: Boolean, modifier: Modifier = Modifier) {
+    Icon(if (open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        null, modifier.size(IconSize.inline), tint = LocalPalette.current.inkMuted)
 }

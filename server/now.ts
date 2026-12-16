@@ -1,52 +1,19 @@
 // The "Now" line of a working task: what the agent does right now, from its plan (TodoWrite, or TaskCreate/TaskUpdate)
-// or else its last step. Shown in the task lists and the header on the web and the iPhone. Pure, tested in now.test.ts.
+// or else its last step (in present tense, web/toolitem.ts nowItem). Shown in the task lists and the header on the web
+// and the phones. Pure, tested in now.test.ts.
 import type { ChatEvent } from './store.ts';
 import { applyPlan, isPlanTool, planOf, type PlanItem } from '../web/plan.ts';
-import { prettyServer, splitMcp } from '../web/toolitem.ts';
+import { nowItem, type LabelPart } from '../web/toolitem.ts';
 
 export { applyPlan, isPlanTool, planOf, type PlanItem };
 
-export type Now = { text: string; step?: number; of?: number };
+/** The working line. `text` is English (old apps show it); a step's line also carries its i18n `key` with `vars`
+ *  (+ `sub`, a label inside it), so each app shows it in the person's language (web/toolitem.ts nowItem). A plan
+ *  step's words are the agent's own: no key. */
+export type Now = { text: string; key?: string; vars?: Record<string, string>; sub?: LabelPart; step?: number; of?: number };
 
 type ToolEv = Extract<ChatEvent, { kind: 'tool' }>;
 
-
-/** A short, plain label for a tool step ("Editing web/Chat.tsx", "Running pnpm test"). */
-export function stepLabel(ev: ToolEv): string {
-  let input: Record<string, unknown> = {};
-  try {
-    input = JSON.parse(ev.input);
-  } catch {}
-  const file = typeof input.file_path === 'string' ? input.file_path.split('/').slice(-2).join('/') : '';
-  const desc = typeof input.description === 'string' ? input.description : '';
-  switch (ev.name) {
-    case 'Bash':
-      return desc || `Running ${String(input.command ?? '').split('\n')[0].slice(0, 60)}`;
-    case 'Edit':
-    case 'MultiEdit':
-    case 'Write':
-    case 'NotebookEdit':
-      return file ? `Editing ${file}` : 'Editing files';
-    case 'Read':
-      return file ? `Reading ${file}` : 'Reading files';
-    case 'Grep':
-    case 'Glob':
-      return 'Searching the code';
-    case 'WebSearch':
-    case 'WebFetch':
-      return 'Looking things up on the web';
-    case 'Agent':
-    case 'Task':
-      return desc ? `Subagent: ${desc}` : 'Running a subagent';
-    default: {
-      // A server name may hold "_" (claude.ai connectors "claude_ai_Gmail", plugins "plugin_vercel_vercel"): split and
-      // name it as the chat's steps do (prettyServer).
-      const m = splitMcp(ev.name);
-      if (m) return `${m.tool.replace(/[_-]/g, ' ')} (${prettyServer(m.server)})`;
-      return ev.name;
-    }
-  }
-}
 
 /** The Now line from the plan (its item in progress, "step n of m") or else the last step. */
 export function nowOf(plan: PlanItem[] | null, last: ToolEv | null): Now | null {
@@ -56,7 +23,7 @@ export function nowOf(plan: PlanItem[] | null, last: ToolEv | null): Now | null 
   }
   if (last) {
     const done = plan?.filter((p) => p.status === 'completed').length;
-    return { text: stepLabel(last).slice(0, 120), ...(plan?.length ? { step: Math.min((done ?? 0) + 1, plan.length), of: plan.length } : {}) };
+    return { ...nowItem(last), ...(plan?.length ? { step: Math.min((done ?? 0) + 1, plan.length), of: plan.length } : {}) };
   }
   return null;
 }

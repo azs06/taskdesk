@@ -18,6 +18,31 @@ const { callApi, resolveSelfPath, taskdeskTools } = await import('./tools.ts');
 const { agentAppend } = await import('./prompts.ts');
 const { LOCAL_CTX } = await import('./ctx.ts');
 
+test('a Bot can propose tracking but only its owner can approve work or start an extra check', async () => {
+  const task = store.createTask({ prompt: 'x', cwd: dir, model: 'opus' });
+  const base = `/api/tasks/${task.id}`;
+  const agent = { ...LOCAL_CTX, via: task.id };
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { name: 'CI Bot', job: 'Track CI' })).status, 200);
+  const proposal = { action: 'propose', metric: 'CI time', source: 'Daily CI median', unit: 'min', target: 5, direction: 'down', value: 13 };
+  assert.equal((await callApi(agent, 'POST', `${base}/bot`, { goal: proposal })).status, 200);
+  const id = store.getTask(task.id)!.bot!.goal!.id;
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { goal: { action: 'track', id } })).status, 200);
+  assert.equal((await callApi(agent, 'POST', `${base}/bot`, { goal: { action: 'approve', id } })).status, 400);
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/bot`, { goal: { action: 'approve', id } })).status, 200);
+  assert.equal((await callApi(agent, 'POST', `${base}/run-job`, { jobId: id })).status, 403);
+  assert.equal(store.getTask(task.id)?.bot?.goal?.remaining, 3);
+  // The owner pauses the goal check: the agent cannot resume it, by the route or by scheduling the same time again.
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/pause-job`, { jobId: id })).status, 200);
+  assert.equal((await callApi(agent, 'POST', `${base}/resume-job`, { jobId: id })).status, 403);
+  const goalJob = () => store.getTask(task.id)!.workflow!.jobs.find((j) => j.id === id)!;
+  const { addJob } = await import('./addjob.ts');
+  addJob(task.id, { cron: goalJob().cron, prompt: 'other' });
+  assert.ok(goalJob().paused, 'a schedule at the same time does not take over or resume the goal check');
+  assert.equal(store.getTask(task.id)!.workflow!.jobs.length, 2);
+  assert.equal((await callApi(LOCAL_CTX, 'POST', `${base}/resume-job`, { jobId: id })).status, 200);
+  assert.equal(goalJob().paused, null);
+});
+
 test('an agent renames its own Bot and changes its job; a higher budget waits for the person’s card', async () => {
   const t = store.createTask({ prompt: 'x', cwd: dir, model: 'opus' });
   const person = await callApi(LOCAL_CTX, 'POST', `/api/tasks/${t.id}/bot`, { name: 'OSS Bot', face: '🤖', job: 'Keep the OSS repo healthy.', level: 1, budget: 10 });
@@ -112,4 +137,44 @@ test('a new Bot gets its folder on disk, and its agent reads it with GET /api/ta
   const body = JSON.parse(got.content[0].text.replace(/^200: /, '')) as { bot: { dir: string; name: string } };
   assert.equal(body.bot.dir, want);
   assert.equal(body.bot.name, 'Docs Bot');
+});
+
+test('parallel metrics keep distinct schedules, permissions, history and approvals', async () => {
+  const task = store.createTask({ prompt: 'metrics', cwd: dir, model: 'opus' });
+  const base = '/api/tasks/' + task.id;
+  const agent = { ...LOCAL_CTX, via: task.id };
+  const post = async (goal: object, actor: typeof LOCAL_CTX = LOCAL_CTX) => (await callApi(actor, 'POST', base + '/bot', { goal })).status;
+  const bot = () => store.getTask(task.id)!.bot!;
+  await callApi(LOCAL_CTX, 'POST', base + '/bot', { name: 'CI', job: 'Track CI' });
+  for (const metric of ['Time', 'Queue']) {
+    const proposal = { action: 'propose', metric, source: 'CI', unit: 'min', value: 10, target: 3, direction: 'down', chart: 'bars' };
+    assert.equal(await post(proposal, agent), 200);
+    assert.equal(await post(proposal, agent), 400);
+    const id = (bot().moreGoals?.[0] ?? bot().goal!).id;
+    assert.equal(await post({ action: 'track', id }), 200);
+    assert.equal(await post({ action: 'approve', id }), 200);
+  }
+  const id = bot().moreGoals![0].id;
+  assert.equal(new Set(store.getTask(task.id)!.workflow!.jobs.map(j => j.cron)).size, 2);
+  assert.equal((await callApi(agent, 'POST', base + '/run-job', { jobId: id })).status, 403);
+  assert.equal(await post({ action: 'read', id, value: 8 }, agent), 200);
+  assert.equal(bot().goal!.readings.length, 1);
+  assert.equal(await post({ action: 'present', id, chart: 'lollipop', color: 'purple', markers: false }, agent), 200);
+  assert.equal(bot().moreGoals![0].chart, 'lollipop');
+  assert.equal(bot().moreGoals![0].remaining, 3);
+  assert.equal(bot().goal!.chart, 'bars');
+  assert.equal(await post({ action: 'present', id, chart: 'area', target: 7 }, agent), 400);
+  const config = { action: 'configure', id, target: 3, direction: 'down', chart: 'steps' };
+  assert.equal(await post(config, agent), 400);
+  assert.equal(await post({ ...config, chart: 'unknown' }), 400);
+  assert.equal(await post(config), 200);
+  assert.equal(bot().moreGoals![0].remaining, 3);
+  assert.equal(await post({ ...config, target: 2 }), 200);
+  assert.equal(bot().moreGoals![0].remaining, 0);
+  assert.equal(bot().goal!.remaining, 3);
+  assert.equal(await post({ action: 'stop', id: bot().goal!.id }), 200);
+  assert.equal(bot().goal!.id, id);
+  assert.equal(bot().goal!.readings.length, 2);
+  assert.equal(bot().moreGoals, undefined);
+  assert.deepEqual(store.getTask(task.id)!.workflow!.jobs.map(j => j.id), [id]);
 });

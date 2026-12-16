@@ -50,13 +50,17 @@ export function wantsMore(scrollTop: number, count: number, total: number): bool
   return count < total && scrollTop < NEAR_TOP;
 }
 
-type Row = { type: 'event'; ev: { id: string } } | { type: 'tools'; id: string; tools: { id: string }[] };
+type Row = { type: 'event'; ev: { id: string } } | { type: 'tools'; id: string; tools: { id: string }[] } | { type: 'turn'; id: string; items: Row[] };
+
+const holds = (it: Row, id: string): boolean =>
+  it.type === 'event' ? it.ev.id === id : it.type === 'tools' ? it.id === id || it.tools.some((t) => t.id === id) : it.id === id || it.items.some((x) => holds(x, id));
+const firstOf = (it: Row): string | undefined => (it.type === 'event' ? it.ev.id : it.type === 'tools' ? it.tools[0]?.id ?? it.id : it.items[0] ? firstOf(it.items[0]) : it.id);
 
 /** The index of the row that holds event `id` (a message, or a tool call inside a run of tool calls); -1 if none. */
 export function rowOf(items: readonly Row[], id: string): number {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (it.type === 'event' ? it.ev.id === id : it.id === id || it.tools.some((t) => t.id === id)) return i;
+    if (holds(it, id)) return i;
   }
   return -1;
 }
@@ -64,7 +68,7 @@ export function rowOf(items: readonly Row[], id: string): number {
 /** The id of a chat's first row (its first event, or a run's first tool call), to notice rows put in front of it. */
 export function firstId(items: readonly Row[]): string | undefined {
   const it = items[0];
-  return it ? (it.type === 'event' ? it.ev.id : it.tools[0]?.id ?? it.id) : undefined;
+  return it ? firstOf(it) : undefined;
 }
 
 /** How many rows came in front of the row that was first (`first`, firstId): an older page put before the chat. The

@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { api, type Task, type WorkflowJob } from './api.ts';
 import { isMine } from './team.ts';
-import { Button } from './ui.tsx';
+import { IconButton } from './ui.tsx';
+import { metrics } from '../server/goaltypes.ts';
+import { I } from './icons.tsx';
 import { t, t as tr, useT } from './i18n.ts';
 
 const flash = (m: string) => window.dispatchEvent(new CustomEvent('taskdesk:flash', { detail: m }));
@@ -50,6 +52,7 @@ export const pausedTip = (j: WorkflowJob) => ((j.failures ?? 0) >= 3 ? t('Paused
 
 /** The two buttons of one scheduled run. */
 export function JobButtons({ task, job }: { task: Task; job: WorkflowJob }) {
+  const goal = metrics(task.bot).some(g => g.id === job.id);
   const tr = useT();
   const mine = isMine(task);
   // The button whose call runs shimmers until the answer comes.
@@ -59,14 +62,19 @@ export function JobButtons({ task, job }: { task: Task; job: WorkflowJob }) {
     setWorking(what);
     void Promise.resolve(f()).finally(() => setWorking(null));
   };
+  const pause = goal ? (job.paused ? tr('Resume checks') : tr('Pause checks')) : job.paused ? tr('Resume') : tr('Pause');
   return (
     <span className="job-btns">
-      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'run'} disabled={!mine || !!task.busy} data-tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧F')} onClick={() => go('run', () => runJobNow(task, job))}>
-        {tr('Run now')}
-      </Button>
-      <Button variant="ghost" size="sm" className="link-btn" busy={working === 'pause'} disabled={!mine} data-tip={job.paused ? tr('Resume: it runs on its schedule again · ⇧Z') : tr('Pause: no runs until you resume it · ⇧Z')} onClick={() => go('pause', () => toggleJob(task, job))}>
-        {job.paused ? tr('Resume') : tr('Pause')}
-      </Button>
+      <IconButton size="sm" label={tr('Run now')} aria-busy={working === 'run'}
+        disabled={!!working || !mine || !!task.busy || (goal && !!job.paused)}
+        tip={task.busy ? tr('The agent is working') : tr('Run now')}
+        onClick={() => go('run', () => runJobNow(task, job))}>
+        <I.play />
+      </IconButton>
+      <IconButton size="sm" label={pause} aria-busy={working === 'pause'} disabled={!!working || !mine}
+        onClick={() => go('pause', () => toggleJob(task, job))}>
+        {job.paused ? <I.repeat /> : <I.pause />}
+      </IconButton>
     </span>
   );
 }

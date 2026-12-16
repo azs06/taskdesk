@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The chat's steps (ToolGroups.kt): every case of web/toolgroup.cases.json (the same cases web/toolgroup.test.ts and
+/** The chat's steps (ToolGroups.kt): every case of shared/feed/toolgroup.cases.json (the same cases shared/feed/toolgroup.test.ts and
  *  ios/TaskdeskTests/ToolStepsTests.swift run), labels in the app's language, tool events as the phone listener sends them. */
 class ToolGroupsTest {
     private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }
@@ -41,7 +41,7 @@ class ToolGroupsTest {
         }
     }
 
-    /** web/toolargs.cases.json: the lines of an opened step from the rows the server sends. */
+    /** shared/items/toolargs.cases.json: the lines of an opened step from the rows the server sends. */
     @Test
     fun argLines() {
         val text = javaClass.classLoader!!.getResource("toolargs.cases.json")!!.readText()
@@ -61,7 +61,7 @@ class ToolGroupsTest {
     @Test
     fun germanKeepsNouns() {
         val steps = listOf(ToolGroups.Step("read", "Read {file}"), ToolGroups.Step("read", "Read {file}"), ToolGroups.Step("command", "Ran {command}"), ToolGroups.Step("agent"))
-        assertEquals("2 Dateien gelesen, Befehl ausgeführt und 1 weitere", ToolGroups.text(steps, Lang.DE, de))
+        assertEquals("2 Dateien gelesen, Befehl ausgeführt und 1 mehr", ToolGroups.text(steps, Lang.DE, de))
     }
 
     @Test

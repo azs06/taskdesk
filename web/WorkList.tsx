@@ -1,6 +1,6 @@
 // A Bot's work list in the details panel (web/worklist.ts, docs/bots.md "Work list"): what it does now, what waits,
-// and what runs on a schedule, in tabs Now · Backlog · Schedule · Done. The Bot keeps the list itself through the api
-// tool; its owner and team change it here. Keys: ⇧E adds work (opens the panel on Backlog), ⌘K "Bot work: …" opens a tab.
+// and what runs on a schedule, with a summary and a selectable list. The Bot keeps the list itself through the api
+// tool; its owner and team change it here. Keys: ⇧E adds work (opens the panel on Backlog), ⌘K "Bot work: …" opens a list.
 import { useEffect, useRef, useState } from 'react';
 import { history, quiet, record, undoable, type UndoStep } from './undo.ts';
 import { api, type Task, type WorkflowJob } from './api.ts';
@@ -12,7 +12,8 @@ import { isMine } from './team.ts';
 import { getLang, langLocale, t, useT } from './i18n.ts';
 import { STATUS_LABEL, sortWork, type WorkItem, type WorkStatus } from './worklist.ts';
 import { safeHref } from './links.ts';
-import { Button, Dot, Empty, IconButton, Segmented } from "./ui.tsx";
+import { Badge, Button, Dot, Empty, IconButton, Select, StatusMark } from "./ui.tsx";
+import { Card, CardHeader, CardTitle } from "./components/ui/card.tsx";
 import { Input } from "./components/ui/input.tsx";
 
 export type WorkTab = 'doing' | 'backlog' | 'jobs' | 'done';
@@ -32,7 +33,8 @@ export function firstTab(task: Pick<Task, 'work' | 'workflow'>): WorkTab {
   const w = task.work ?? [];
   if (w.some((x) => x.status === 'doing')) return 'doing';
   if (w.some((x) => x.status === 'backlog')) return 'backlog';
-  return task.workflow?.jobs.length ? 'jobs' : 'backlog';
+  if (task.workflow?.jobs.length) return 'jobs';
+  return w.length ? 'done' : 'backlog';
 }
 
 function ItemRow({ task, w, onRemove }: { task: Task; w: WorkItem; onRemove: (w: WorkItem) => void }) {
@@ -40,12 +42,12 @@ function ItemRow({ task, w, onRemove }: { task: Task; w: WorkItem; onRemove: (w:
   const next: WorkStatus = w.status === 'backlog' ? 'doing' : w.status === 'doing' ? 'done' : 'backlog';
   const facts = [w.from && tr('from {who}', { who: w.from }), w.status === 'done' && w.doneAt ? tr('done {when}', { when: since(w.doneAt) }) : since(w.createdAt)].filter(Boolean).join(' · ');
   return (
-    <div className={`work-item ${w.status}`} data-testid="work-item">
+    <Card className={`work-item ${w.status}`} data-testid="work-item">
       <IconButton size="sm" className={`work-dot ${w.status}`} label={tr('Move to {status}', { status: tr(STATUS_LABEL[next]) })} tip={tr('{now} · click: {next}', { now: tr(STATUS_LABEL[w.status]), next: tr(STATUS_LABEL[next]) })} onClick={() => (record(tr('Moved “{title}” to {status}', { title: w.title.slice(0, 40), status: tr(STATUS_LABEL[next]) }), () => api.setWork(task.id, { id: w.id, status: w.status })), set(task, { id: w.id, status: next }))}>
-        {w.status === 'done' ? <I.check /> : null}
+        <StatusMark state={w.status === 'done' ? 'done' : w.status === 'doing' ? 'progress' : 'todo'} />
       </IconButton>
       <div className="work-body">
-        <div className="work-title">
+        <div className="work-title" title={facts}>
           {safeHref(w.url) ? (
             <a href={safeHref(w.url)!} target="_blank" rel="noreferrer">
               {w.title}
@@ -55,12 +57,11 @@ function ItemRow({ task, w, onRemove }: { task: Task; w: WorkItem; onRemove: (w:
           )}
         </div>
         {w.note && <div className="work-note">{w.note}</div>}
-        <div className="work-facts">{facts}</div>
       </div>
       <IconButton size="sm" className="work-x" label={tr('Remove')} tip={tr('Remove from the list (Undo for a few seconds)')} onClick={() => onRemove(w)}>
         <I.close />
       </IconButton>
-    </div>
+    </Card>
   );
 }
 
@@ -79,10 +80,10 @@ function RoutineRow({ task, j }: { task: Task; j: WorkflowJob }) {
   const mine = isMine(task);
   const title = j.title || schedTitle(j.prompt);
   return (
-    <div className={`work-routine ${j.paused ? 'paused' : ''} ${open ? 'open' : ''}`} data-testid="work-routine">
+    <Card className={`work-routine ${j.paused ? 'paused' : ''} ${open ? 'open' : ''}`} data-testid="work-routine">
       <div className="work-rhead">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           className="work-rtoggle"
           aria-expanded={open}
           data-tip={open ? tr('Hide the details') : tr('Show what it does, when it runs and the last run')}
@@ -96,8 +97,8 @@ function RoutineRow({ task, j }: { task: Task; j: WorkflowJob }) {
           <I.chevron />
           <Dot tone={endTone(j.last?.end)} size="sm" className="work-last-dot" label={tr('Last run: {text}', { text: lastText(j) })} tip={tr('Last run: {text}', { text: lastText(j) })} />
           <span className="work-rtitle">{title}</span>
-          {j.paused ? <span className="work-rtag">{tr('paused')}</span> : j.failures ? <span className="work-rtag warn" data-tip={tr('Runs in a row that ended with Failed:; at 3 the schedule pauses')}>{tr('{n} failed', { n: j.failures })}</span> : null}
-        </button>
+          {j.paused ? <Badge size="sm" tip={pausedTip(j)}><I.pause /><span className="sr-only">{tr('paused')}</span></Badge> : j.failures ? <Badge size="sm" tip={tr('Runs in a row that ended with Failed:; at 3 the schedule pauses')}>{tr('{n} failed', { n: j.failures })}</Badge> : null}
+        </Button>
         <span className="work-ricons">
           <IconButton size="sm" label={tr('Run now')} disabled={!mine || !!task.busy} tip={task.busy ? tr('The agent is working') : tr('Run now: a run at once, without the gate; the schedule stays · ⇧F')} onClick={() => runJobNow(task, j)}>
             <I.play />
@@ -136,7 +137,7 @@ function RoutineRow({ task, j }: { task: Task; j: WorkflowJob }) {
           </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -186,19 +187,20 @@ const EMPTY: Record<WorkTab, string> = {
   done: 'Nothing done yet.',
 };
 
-/** The panel's part for a Bot: one card with the tabs Now · Backlog · Schedule · Done. */
+/** Show current work and the next routine before opening a specific list. */
 export function WorkPanel({ task }: { task: Task }) {
   const tr = useT();
   const all = sortWork(task.work ?? []);
   const lists: Record<Exclude<WorkTab, 'jobs'>, WorkItem[]> = { doing: all.filter((w) => w.status === 'doing'), backlog: all.filter((w) => w.status === 'backlog'), done: all.filter((w) => w.status === 'done') };
   const jobs = [...(task.workflow?.jobs ?? [])].sort((a, b) => Number(!!a.paused) - Number(!!b.paused) || a.nextRunAt - b.nextRunAt);
   const [tab, setTab] = useState<WorkTab>(() => firstTab(task));
+  const [expanded, setExpanded] = useState(false);
   const [focus, setFocus] = useState(0);
   const [removed, setRemoved] = useState<WorkItem | null>(null);
-  useEffect(() => setTab(firstTab(task)), [task.id]);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<WorkEvent>).detail;
+      setExpanded(true);
       setTab(d.tab);
       if (d.add) setFocus((n) => n + 1);
     };
@@ -229,21 +231,82 @@ export function WorkPanel({ task }: { task: Task }) {
     ['done', tr('Done'), lists.done.length],
   ] as const;
   const shown = tab === 'jobs' ? null : lists[tab];
+  const next = jobs.find((job) => !job.paused);
+  const hasWork = all.length > 0 || jobs.length > 0;
+  const add = () => {
+    setExpanded(true);
+    setTab('backlog');
+    setFocus((n) => n + 1);
+  };
+  const openList = () => {
+    setTab(firstTab(task));
+    setExpanded(true);
+  };
+  const paused = !next && jobs.length > 0;
+  const current = lists.doing[0];
+  if (!hasWork && !expanded) {
+    return (
+      <Card className="bot-detail-card work" data-testid="work-list">
+        <Button size="sm" variant="ghost" icon={<I.plus />} onClick={add} tip={tr('Add work · ⇧E')}>{tr('Add work')}</Button>
+      </Card>
+    );
+  }
   return (
-    <section className="work" data-testid="work-list">
-      <h3>{tr('Work')}</h3>
-      <Segmented tabs className="out-filters" label={tr('Bot work')} value={tab} onChange={setTab} options={tabs.map(([id, label, n]) => ({ value: id, label, count: n, tip: tr('Bot work: {tab} · ⌘K', { tab: label }) }))} />
-      {removed && (
-        <div className="work-undo">
-          {tr('Removed “{title}”', { title: removed.title })}
-          <Button variant="ghost" size="sm" className="link-btn" onClick={() => undo(removed)}>
-            {tr('Undo')}
+    <Card className="bot-detail-card work" data-testid="work-list">
+      <CardHeader className="bot-detail-heading">
+        <CardTitle>{tr('Work')}</CardTitle>
+        {paused && !expanded && (
+          <Button size="sm" variant="ghost" className="bot-paused" onClick={() => {
+            setTab('jobs');
+            setExpanded(true);
+          }}>
+            <Badge size="sm"><I.pause />{tr('{n} paused', { n: jobs.length })}</Badge>
           </Button>
-        </div>
+        )}
+        <span className="bot-detail-actions">
+          <IconButton size="sm" label={tr('Add work')} tip={tr('Add work · ⇧E')} onClick={add}><I.plus /></IconButton>
+          <IconButton size="sm" label={expanded ? tr('Show summary') : tr('View all work')} onClick={expanded ? () => setExpanded(false) : openList}>
+            {expanded ? <I.back /> : <I.chevron />}
+          </IconButton>
+        </span>
+      </CardHeader>
+      {!expanded ? (
+        <>
+          {current && <Button className="bot-work-summary" variant="ghost" onClick={openList}><I.play />{current.title}</Button>}
+          {next && (
+            <Button className="bot-work-summary" variant="ghost" onClick={() => {
+              setTab('jobs');
+              setExpanded(true);
+            }}>
+              <I.clock />
+              <span className="bot-work-title">{next.title || schedTitle(next.prompt)}</span>
+              <span>{nextRunText(next.nextRunAt)}</span>
+            </Button>
+          )}
+          {!current && !next && !paused && all.length > 0 && (
+            <Button className="bot-work-summary" variant="ghost" onClick={openList}>
+              {lists.backlog.length ? tr('Backlog') : tr('Done')}
+              <Badge size="sm">{lists.backlog.length || lists.done.length}</Badge>
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          <Select ariaLabel={tr('Bot work')} value={tab} onChange={(v) => setTab(v as WorkTab)}
+            options={tabs.map(([id, label, n]) => ({ value: id, label: `${label} · ${n}` }))} />
+          {removed && (
+            <div className="work-undo">
+              {tr('Removed “{title}”', { title: removed.title })}
+              <Button variant="ghost" size="sm" className="link-btn" onClick={() => undo(removed)}>
+                {tr('Undo')}
+              </Button>
+            </div>
+          )}
+          {shown ? shown.map((w) => <ItemRow key={w.id} task={task} w={w} onRemove={remove} />) : jobs.map((j) => <RoutineRow key={j.id} task={task} j={j} />)}
+          {(shown ? !shown.length : !jobs.length) && <Empty size="sm" className="work-empty">{tr(EMPTY[tab])}</Empty>}
+          {(tab === 'backlog' || tab === 'doing') && <AddItem task={task} status={tab} focus={focus} />}
+        </>
       )}
-      {shown ? shown.map((w) => <ItemRow key={w.id} task={task} w={w} onRemove={remove} />) : jobs.map((j) => <RoutineRow key={j.id} task={task} j={j} />)}
-      {(shown ? !shown.length : !jobs.length) && <Empty size="sm" className="work-empty">{tr(EMPTY[tab])}</Empty>}
-      {(tab === 'backlog' || tab === 'doing') && <AddItem task={task} status={tab} focus={focus} />}
-    </section>
+    </Card>
   );
 }

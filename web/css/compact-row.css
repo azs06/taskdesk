@@ -1,0 +1,5 @@
+/* A compaction (Chat.tsx CompactRow): a quiet line like a step group's, its sizes small (meta), the chevron right after. */
+.trow.compact .trow-line { width: fit-content; max-width: 100%; color: var(--ink-faint); }
+.trow.compact .trow-line:hover { color: var(--ink); }
+.trow.compact .trow-name { font-weight: 400; }
+.trow.compact .trow-sum { flex: none; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }

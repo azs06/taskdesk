@@ -1,7 +1,12 @@
 /* To-dos › Display options (web/Issues.tsx), like Linear's: a narrow popover (300 px, 13 px text) with the layout as a
    segmented control on top, two rows of a name and a compact dropdown, and the display properties as small chips.
    It is shadcn's Popover (Issues.tsx DisplayPop): below its button, kept on screen by Radix. */
-.is-order.on { color: var(--ink); background: var(--surface-hover); }
+.is-order.on, .is-filter.on { color: var(--ink); background: var(--surface-hover); }
+/* Display, Beside the chat and ⋯ stay one group, so none of them wraps onto its own row. */
+.is-tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+/* Keep the placeholder readable when the header shrinks the search field. */
+@container todo-search (max-width: 100px) { .is-search kbd { display: none; } }
+.is-search .search-clear svg { width: 13px; height: 13px; }
 .is-display { width: 300px; max-width: calc(100vw - 16px); padding: 0; font-size: var(--fs-sm); }
 
 /* Layout: List · Board, the app's segmented control across the top. */
@@ -40,5 +45,5 @@
 .is-lbl-dot.none { border: 1.5px dashed var(--ink-faint); }
 
 @container todos (max-width: 420px) {
-  .is-order-lbl { display: none; }
+  .is-filter-lbl { display: none; }
 }

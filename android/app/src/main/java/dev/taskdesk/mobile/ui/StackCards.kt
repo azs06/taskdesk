@@ -233,12 +233,15 @@ fun StackDockCard(stack: ChatEvent, a: StackActions) {
                         items.forEachIndexed { i, it ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = i !in leftOut, enabled = waits, onCheckedChange = { on -> leftOut = if (on) leftOut - i else leftOut + i })
-                                Text(it.label, color = p.ink, style = MaterialTheme.typography.bodyMedium)
+                                Text(it.label, color = p.ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                it.url?.takeIf { url -> android.util.Patterns.WEB_URL.matcher(url).matches() && (url.startsWith("https://", true) || url.startsWith("http://", true)) }?.let { url ->
+                                    TextButton(onClick = { a.openUrl(url) }) { Text(tr("Open")) }
+                                }
                             }
                         }
                     }
                 }
-                if (plain) PlainWords(card)
+                if (plain) PlainWords(card) { ask("", null) }
                 if (waits) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(0.5.dp, p.line, RoundedCornerShape(10.dp))) {
                         card.options.forEachIndexed { k, o ->
@@ -316,11 +319,14 @@ private fun Banner(text: String, fill: Color) {
 }
 
 @Composable
-private fun PlainWords(card: StackCard) {
+private fun PlainWords(card: StackCard, onExplain: () -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().background(p.bubble, RoundedCornerShape(10.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (card.explain == null) tr("The agent wrote no plain words for this card.") else tr("In plain words"), style = MaterialTheme.typography.labelMedium, color = p.inkMuted)
         card.explain?.let { Markdown(it, card = true) }
+        if (card.qa.orEmpty().none { it.option == null && it.q == "Explain this card before I decide." }) {
+            TextButton(onClick = onExplain, enabled = !Stacks.asking(card)) { Text(tr("Ask the agent to explain more")) }
+        }
         card.risks?.takeIf { it.isNotEmpty() }?.let { r ->
             Text(tr("Risks"), style = MaterialTheme.typography.labelMedium, color = p.inkMuted, modifier = Modifier.padding(top = 4.dp))
             r.forEach { Text("• $it", color = p.ink, style = MaterialTheme.typography.bodyMedium) }

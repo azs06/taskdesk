@@ -1,0 +1,9 @@
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"SECRET_THOUGHT_TOKEN: run lint "}}
+{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"before editing."}}
+{"sessionUpdate":"plan","entries":[{"content":"Run lint","status":"in_progress"},{"content":"Fix formatting","status":"pending"}]}
+{"sessionUpdate":"tool_call","toolCallId":"acp-cmd-1","kind":"execute","title":"npm run lint","rawInput":{"command":"npm run lint"},"status":"in_progress"}
+{"sessionUpdate":"tool_call_update","toolCallId":"acp-cmd-1","status":"failed","rawOutput":{"output":"src/app.ts:12 missing semicolon","exit_code":1}}
+{"sessionUpdate":"tool_call","toolCallId":"acp-edit-1","kind":"edit","name":"edit_file","rawInput":{"path":"src/app.ts","oldText":"const x = 1","newText":"const x = 1;"},"status":"in_progress"}
+{"sessionUpdate":"tool_call_update","toolCallId":"acp-edit-1","status":"completed","content":[{"type":"diff","path":"src/app.ts","oldText":"const x = 1","newText":"const x = 1;"}]}
+{"sessionUpdate":"plan","entries":[{"content":"Run lint","status":"completed"},{"content":"Fix formatting","status":"completed"}]}
+{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Added the missing semicolon in src/app.ts."}}

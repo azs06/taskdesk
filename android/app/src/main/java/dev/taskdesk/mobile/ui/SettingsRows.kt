@@ -146,15 +146,14 @@ internal fun DefaultFolderRow(s: PersonalSettings, folders: (suspend () -> List<
             title = { Text(tr(SettingsTree.Behavior.DEFAULT_FOLDER)) },
             text = {
                 Column {
-                    OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text(tr("Search folders, or type a path")) }, modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done))
+                    SearchField(q, { q = it }, tr("Search folders, or type a path"))
                     LazyColumn(Modifier.heightIn(max = 360.dp).padding(top = 8.dp)) {
                         if (q.isBlank()) item { FolderPick(tr("No default folder"), null, current == null) { pick(null) } }
                         items(rows, key = { (if (it.typed) "t:" else "f:") + it.path }) { r ->
                             if (r.typed) FolderPick(tr("Use {path}", "path" to r.path), null, false) { pick(r.path) }
-                            else FolderPick(r.path.trimEnd('/').substringAfterLast('/'), r.path + if (r.recent) " · " + tr("Recent") else "", r.path == current) { pick(r.path) }
+                            else FolderPick(r.path.trimEnd('/').substringAfterLast('/'), r.path + if (r.recent) " · " + tr("Recent") else "", r.path == current, query = q) { pick(r.path) }
                         }
-                        if (rows.isEmpty() && q.isNotBlank()) item { Text(tr("No folder matches."), color = LocalPalette.current.inkFaint, modifier = Modifier.padding(8.dp)) }
+                        if (rows.isEmpty() && q.isNotBlank()) item { SearchEmpty(q, tr("folders"), { q = "" }) }
                     }
                 }
             },
@@ -165,12 +164,12 @@ internal fun DefaultFolderRow(s: PersonalSettings, folders: (suspend () -> List<
 }
 
 @Composable
-private fun FolderPick(title: String, sub: String?, on: Boolean, onClick: () -> Unit) {
+private fun FolderPick(title: String, sub: String?, on: Boolean, query: String = "", onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = p.ink, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(highlighted(title, query, searchHitColor()), color = p.ink, fontWeight = if (on) FontWeight.SemiBold else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(highlighted(sub, query, searchHitColor()), style = MaterialTheme.typography.bodySmall, color = p.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (on) Icon(Icons.Filled.Check, null, tint = p.ink, modifier = Modifier.size(18.dp))
     }
@@ -193,7 +192,8 @@ internal fun CompactRow(s: PersonalSettings, offline: Boolean) {
     SetFoot(tr("400k is cheaper and faster per request, 1M keeps more context and uses more of the limits. For all your chats."))
 }
 
-/** Settings › Profile › Profile picture (a shared server only): upload one from this phone, or take the sign-in account's. */
+/** Settings › Profile › Profile picture (a shared server only): upload one from this phone, or take the sign-in account's.
+ *  The row's value says where the picture comes from ("From GitHub"), like the web's `pictureSource` and the iPhone. */
 @Composable
 internal fun ProfilePictureRow(load: (suspend () -> ProfilePicture)?, save: (suspend (Map<String, Any?>) -> ProfilePicture)?, offline: Boolean, onNote: (Note) -> Unit) {
     val ctx = LocalContext.current
@@ -221,13 +221,20 @@ internal fun ProfilePictureRow(load: (suspend () -> ProfilePicture)?, save: (sus
     Box {
         SettingsRow(
             tr(SettingsTree.Profile.PICTURE),
-            value = when (pic?.mode) { "upload" -> tr("Your own picture"); "sso" -> tr("Sign-in account's picture"); else -> tr("Your initial") },
+            value = when (pic?.mode) {
+                "upload" -> tr("Your own picture")
+                "sso" -> pic?.from?.let { tr("From {provider}", "provider" to it) } ?: tr("From your sign-in account")
+                else -> tr("Your initial")
+            },
             enabled = pic != null && save != null && !busy && !offline, chevron = false,
         ) { open = true }
         DropdownMenu(open, onDismissRequest = { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
-            DropdownMenuItem(text = { Text(tr("Upload…")) }, onClick = { open = false; pick.launch("image/*") })
+            DropdownMenuItem(text = { Text(tr("Choose a picture…")) }, onClick = { open = false; pick.launch("image/*") })
             if (pic?.sso == true && pic?.mode != "sso") {
-                DropdownMenuItem(text = { Text(tr("Use account picture")) }, onClick = { open = false; send(mapOf("mode" to "sso"), tr("Using the picture of your sign-in account")) })
+                val from = pic?.from
+                val use = from?.let { tr("Use your {provider} picture", "provider" to it) } ?: tr("Use sign-in picture")
+                val done = from?.let { tr("Using your {provider} picture", "provider" to it) } ?: tr("Using the picture of your sign-in account")
+                DropdownMenuItem(text = { Text(use) }, onClick = { open = false; send(mapOf("mode" to "sso"), done) })
             }
         }
     }

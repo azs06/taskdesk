@@ -5,9 +5,9 @@
 // How it went shows under the service's own row (`rowNote`), with "Let an agent do it" when it failed.
 import { useState, type ReactNode, type RefObject } from "react";
 import { CATALOG, CATALOG_GROUPS, HOW_TEXT, connectedAs, entryOf, logoOf, type CatalogEntry, type CatalogGroup } from "./connectorCatalog.ts";
-import { fold, hasFolded } from "./find.ts";
+import { rankBy, terms } from "./search.ts";
 import { I } from "./icons.tsx";
-import { Badge, Button, Kbd } from "./ui.tsx";
+import { Badge, Button, Kbd, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { useT } from "./i18n.ts";
 
@@ -78,14 +78,13 @@ export function ConnectorCatalog({
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<"all" | "popular" | CatalogGroup>("all");
   const [value, setValue] = useState("");
-  const query = fold(q.trim());
+  const query = terms(q).length > 0;
   const isUrl = /^https?:\/\//i.test(q.trim());
-  const match = (e: CatalogEntry) => !query || hasFolded(`${e.title} ${e.about} ${tr(e.about)}`, query);
   const inGroup = (e: CatalogEntry) => group === "all" || (group === "popular" ? !!e.popular : e.group === group);
   const isOn = (e: CatalogEntry) => !!connectedAs(e, connected);
   // Only what is still to connect: a connected service has its own row above, with its logo.
   const open = CATALOG.filter((e) => !isOn(e));
-  const shown = open.filter((e) => match(e) && inGroup(e));
+  const shown = rankBy(open.filter(inGroup), q, (e) => [e.title, e.id, e.about, tr(e.about)]);
   const button = (e: CatalogEntry) => {
     return (
       <Button busy={busy === e.id} variant="primary" size="sm" className="cc-connect" disabled={!!busy} onClick={() => onConnect(e)} tip={tr(HOW_TEXT[e.how])}>
@@ -159,22 +158,19 @@ export function ConnectorCatalog({
         <div className="mgroup-head">{tr("Connect a service")}</div>
       </div>
       <div className="cc-bar">
-        <div className="cc-search" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), e.currentTarget.querySelector("input")?.focus())}>
-          <I.search />
-          <Input
-            bare
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && q) (e.preventDefault(), e.stopPropagation(), setQ(""));
-              if (e.key === "Enter" && onSearchAll) (e.preventDefault(), searchAll());
-            }}
-            placeholder={onSearchAll ? tr("Search {n} services, or paste a connector URL", { n: open.length }) : tr("Search {n} services", { n: open.length })}
-            aria-label={tr("Search services")}
-            spellCheck={false}
-          />
-        </div>
+        <SearchField
+          size="sm"
+          className="cc-search"
+          ref={searchRef}
+          value={q}
+          onChange={setQ}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && onSearchAll) (e.preventDefault(), searchAll());
+          }}
+          placeholder={onSearchAll ? tr("Search {n} services, or paste a connector URL", { n: open.length }) : tr("Search {n} services", { n: open.length })}
+          label={tr("Search services")}
+          shortcut="/"
+        />
       </div>
       {/* The groups as one row of chips with icons (scrolls sideways when narrow): one click shows one group. */}
       <div className="cc-cats" role="toolbar" aria-label={tr("Group")}>
@@ -203,14 +199,12 @@ export function ConnectorCatalog({
             {l.map(row)}
           </div>
         ))}
-      {(query || isUrl) && (
+      {query && !shown.length && <SearchEmpty query={q} things={tr("services")} onClear={() => setQ("")} />}
+      {(query || isUrl) && onSearchAll && (
         <div className="cc-more">
-          {!shown.length && <span>{tr("No service in the list matches.")}</span>}
-          {onSearchAll && (
-            <Button size="sm" onClick={searchAll} kbd="↵">
-              {isUrl ? tr("Add this URL") : tr("Search all connectors for “{q}”", { q: q.trim() })}
-            </Button>
-          )}
+          <Button size="sm" onClick={searchAll} kbd="↵">
+            {isUrl ? tr("Add this URL") : tr("Search all connectors for “{q}”", { q: q.trim() })}
+          </Button>
         </div>
       )}
     </div>

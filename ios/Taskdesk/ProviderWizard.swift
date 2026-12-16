@@ -39,6 +39,7 @@ struct ProviderSignInState: Codable, Equatable {
     var url: String?
     var code: String?
     var pasteCode: Bool
+    var verify: Bool?
     var done: Bool
     var ok: Bool
     var error: String?
@@ -86,23 +87,9 @@ enum ProviderWizard {
         kind == "codex" || kind == "antigravity"
     }
 
-    private static func fold(_ s: String) -> String {
-        s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-    }
-
     static func visibleEntries(_ entries: [CatalogEntry], more: Bool, query: String) -> [CatalogEntry] {
-        let words = fold(query).split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        if !words.isEmpty {
-            let hits = entries.filter { e in
-                let hay = fold([e.label, e.hint, e.vendor ?? "", e.agent ?? e.kind].joined(separator: " "))
-                return words.allSatisfy { hay.contains($0) }
-            }
-            return hits.enumerated().sorted { a, b in
-                let sa = fold(a.element.label).hasPrefix(words[0])
-                let sb = fold(b.element.label).hasPrefix(words[0])
-                if sa != sb { return sa }
-                return a.offset < b.offset
-            }.map(\.element)
+        if !SearchMatch.terms(query).isEmpty {
+            return SearchMatch.rank(entries, query) { [$0.label, $0.hint, $0.vendor, $0.agent ?? $0.kind] }
         }
         return entries.filter { more || mainKinds.contains($0.kind) }
     }
@@ -317,7 +304,7 @@ enum ProviderMenu {
     /// agent's `accountRows`): Move up, Move down and Use first (with more than one account), Account email, Sign in /
     /// Sign in again, then what the agent's card had (Add account, Edit, Replace / Enter key), Sharing, Use … first (a
     /// shared server's grants), Remove. There is no card of the agent: every account carries the agent's items.
-    static func accountItems(_ a: ProviderUsage, pos: Int, agent: ProviderUsage, viewer v: AccountMenu.Viewer, personName: (String) -> String, adds: Bool = false) -> [Item] {
+    static func accountItems(_ a: ProviderUsage, pos: Int, agent: ProviderUsage, viewer v: AccountMenu.Viewer, personName: (String) -> String, adds: Bool = false, inUse: Bool? = nil) -> [Item] {
         let count = agent.accountRows.count
         let base = items(a, vendorSubs: [], viewer: v, personName: personName, order: agent.accountOrder, adds: adds)
         func pick(_ f: (Item) -> Bool) -> [Item] { base.filter(f) }
@@ -325,8 +312,10 @@ enum ProviderMenu {
         if count > 1 {
             out.append(.moveUp(disabled: pos == 0))
             out.append(.moveDown(disabled: pos == count - 1))
-            if pos > 0 { out.append(.useFirst) }
+            if inUse == nil && pos > 0 { out.append(.useFirst) }
         }
+        // "Use for new chats" on every ready account but the one in use, like the web (web/inuse.ts).
+        if let inUse, a.ready, a.limit() == nil, a.capHit() == nil, !inUse { out.append(.useFirst) }
         out += pick { if case .email = $0 { return true }; return false }
         out += pick { if case .signIn = $0 { return true }; return false }
         out += pick { $0 == .addAccount || $0 == .edit }
@@ -363,9 +352,11 @@ enum ProviderMenu {
         viewer v: AccountMenu.Viewer,
         personName: (String) -> String,
         order: [String]? = nil,
-        adds: Bool = false
+        adds: Bool = false,
+        inUse: Bool? = nil
     ) -> [Item] {
         var out: [Item] = []
+        if inUse == false && p.ready && p.limit() == nil && p.capHit() == nil { out.append(.useFirst) }
         let grants = p.accountGrants ?? []
         if v.admin && !grants.isEmpty { out.append(.sharing) }
         if let pos = vendorSubs.firstIndex(of: p.id), vendorSubs.count > 1 {
@@ -411,7 +402,7 @@ enum ProviderMenu {
         case .edit: return tr("Edit")
         case .key(let replace): return replace ? tr("Replace key") : tr("Enter key")
         case .remove: return tr("Remove")
-        case .useFirst: return tr("Use first")
+        case .useFirst: return tr("Use for new chats")
         case .addAccount: return tr("Add account")
         case .checkAgain: return tr("Check again")
         case .cap(let c): return c.isEmpty ? tr("Usage cap") : tr("Usage cap ({cap})", ["cap": c])
@@ -495,15 +486,13 @@ enum ProviderModels {
     static func filter(catalog: [ModelItem], selected: [String], query: String, limit: Int = 60) -> [Option] {
         let picked = Set(selected)
         let items = catalog.filter { !$0.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if needle.isEmpty {
+        if SearchMatch.terms(query).isEmpty {
             let unselected = items.filter { !picked.contains($0.id) }
             let already = items.filter { picked.contains($0.id) }
             return (unselected + already).prefix(limit).map { Option(id: $0.id, label: $0.name, selected: picked.contains($0.id)) }
         }
-        let words = needle.split(whereSeparator: \.isWhitespace).map(String.init)
         return items.enumerated().compactMap { i, m -> (Option, Int, Int)? in
-            guard let s = ModelRows.score(words, [m.name, m.id], fav: picked.contains(m.id)) else { return nil }
+            guard let s = ModelRows.score(query, [m.name, m.id], fav: picked.contains(m.id)) else { return nil }
             return (Option(id: m.id, label: m.name, selected: picked.contains(m.id)), s, i)
         }
         .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.2 < $1.2 }
@@ -548,7 +537,7 @@ struct ProviderWizardView: View {
                         Label(note, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(Palette.inkMuted)
                     }
                     if let error {
-                        Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.danger)
+                        Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     }
                     if !store.addsAccounts {
                         Text(tr("Here accounts and keys are added on the computer (Settings › AI providers in the desktop app). Update Taskdesk there to add them from the phone too."))
@@ -567,6 +556,7 @@ struct ProviderWizardView: View {
                 .padding(16)
             }
             .background(Palette.bg)
+            .pinnedSearch($query, prompt: tr("Search providers and agents"), shows: step == .provider)
             .task { await loadCatalog() }
             .navigationTitle(tr("Add provider"))
             .navigationBarTitleDisplayMode(.inline)
@@ -588,17 +578,13 @@ struct ProviderWizardView: View {
     }
 
     @ViewBuilder private var providerStep: some View {
-        TextField(tr("Search providers and agents"), text: $query)
-            .textInputAutocapitalization(.never).autocorrectionDisabled()
-            .padding(10).background(Palette.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line))
         VStack(spacing: 8) {
             ForEach(shown) { e in
                 Button { choose(e) } label: {
                     HStack(alignment: .top, spacing: 10) {
                         VStack(alignment: .leading, spacing: 3) {
                             HStack(spacing: 6) {
-                                Text(tr(e.label)).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
+                                Text(tr(e.label), highlighting: query).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                                 if ProviderWizard.reuses(e, in: existing) {
                                     badge(tr("Added"), ok: true)
                                 }
@@ -607,7 +593,7 @@ struct ProviderWizardView: View {
                                 }
                             }
                             if !e.hint.isEmpty {
-                                Text(e.hint).font(.caption).foregroundStyle(Palette.inkMuted).fixedSize(horizontal: false, vertical: true)
+                                Text(e.hint, highlighting: query).font(.caption).foregroundStyle(Palette.inkMuted).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Spacer(minLength: 4)
@@ -617,12 +603,11 @@ struct ProviderWizardView: View {
                 }
                 .buttonStyle(PressableStyle())
             }
-            if shown.isEmpty {
-                Text(tr("No provider or agent matches “{q}”.", ["q": query]))
-                    .font(.footnote).foregroundStyle(Palette.inkFaint).padding(.top, 8)
+            if shown.isEmpty && !SearchMatch.terms(query).isEmpty {
+                SearchEmptyView(query: query, things: tr("providers and agents")) { query = "" }
             }
         }
-        if query.isEmpty, let catalog, ProviderWizard.moreCount(catalog.entries) > 0 {
+        if SearchMatch.terms(query).isEmpty, let catalog, ProviderWizard.moreCount(catalog.entries) > 0 {
             Button { withAnimation(.snappy) { more.toggle() } } label: {
                 Text(more ? tr("Show fewer") : tr("Show more ({n})", ["n": ProviderWizard.moreCount(catalog.entries)]))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.ink)
@@ -926,13 +911,19 @@ struct ProviderSignInCard: View {
             } else if busy || state == nil || (state?.url == nil && state?.done != true) {
                 ShimmerText(tr("Getting the sign-in link…"), font: .footnote)
             } else if let s = state {
-                if s.done {
-                    if s.ok {
-                        ShimmerText(tr("Checking…"), font: .footnote)
-                    } else {
-                        Text(s.error?.isEmpty == false ? s.error! : tr("The sign-in did not finish.")).font(.footnote).foregroundStyle(Palette.danger)
-                        Button(action: start) { signInPill(tr("Try again"), primary: false) }.buttonStyle(PressableStyle())
+                if s.done && s.ok {
+                    ShimmerText(tr("Checking…"), font: .footnote)
+                } else if s.verify == true {
+                    if let url = s.url, let u = URL(string: url) {
+                        Button { openURL(u) } label: { signInPill(tr("Open sign-in page"), primary: true) }
+                            .buttonStyle(PressableStyle())
                     }
+                    Text(tr("Verify your Google account in your browser (Google may ask you to scan a QR code with your phone), then check again."))
+                        .font(.caption).foregroundStyle(Palette.inkMuted)
+                    Button(action: start) { signInPill(tr("Check again"), primary: false) }.buttonStyle(PressableStyle())
+                } else if s.done {
+                    Text(s.error?.isEmpty == false ? s.error! : tr("The sign-in did not finish.")).font(.footnote).foregroundStyle(Palette.danger)
+                    Button(action: start) { signInPill(tr("Try again"), primary: false) }.buttonStyle(PressableStyle())
                 } else {
                     if let url = s.url, let u = URL(string: url) {
                         Button { openURL(u) } label: { signInPill(tr("Open sign-in page"), primary: true) }

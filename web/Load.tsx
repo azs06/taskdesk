@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type LoadHistory } from "./api.ts";
 import { SetGroup, SetTitle } from "./Settings.tsx";
-import { Badge, Card, Segmented, SkeletonRows } from "./ui.tsx";
+import { Badge, Card, Segmented } from "./ui.tsx";
+import { LoadSkeleton } from "./skeletons.tsx";
 import { isTyping } from "./typing.ts";
 import { getLang, langLocale, useT } from "./i18n.ts";
 
@@ -182,7 +183,7 @@ export function LoadPage({ server }: { server: boolean }) {
         </div>
       )}
       {error && <p className="muted">{error}</p>}
-      {!h && !error && <SkeletonRows rows={4} label={tr("Loading…")} />}
+      {!h && !error && <LoadSkeleton label={tr("Loading…")} />}
       {h && s && (
         <>
           <Verdict h={h} server={server} computer={onComputer} />

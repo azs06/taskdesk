@@ -124,7 +124,11 @@ export function savePlace(input: { id?: string; name: string; ssh: string; home?
   const list = readFile(file);
   const id = input.id && input.id !== 'mac' && input.id !== 'my-mac' ? input.id : slug(name);
   if (!input.id && (id === 'mac' || id === 'my-mac' || list.some((x) => x.id === id))) throw new Error(`A place with the name "${name}" is already there. Pick another name.`);
-  const p: Place = { id, name, ssh, ...(input.home?.trim() ? { home: input.home.trim() } : {}), ...(input.claude?.trim() ? { claude: input.claude.trim() } : {}) };
+  const home = input.home?.trim() || '';
+  if (list.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) throw new Error(`A place with the name "${name}" is already there. Pick another name.`);
+  const sameHost = list.find((x) => x.id !== id && x.ssh?.toLowerCase() === ssh.toLowerCase() && (x.home ?? '') === home);
+  if (sameHost) throw new Error(`${ssh} is already added as "${sameHost.name}".`);
+  const p: Place = { id, name, ssh, ...(home ? { home } : {}), ...(input.claude?.trim() ? { claude: input.claude.trim() } : {}) };
   const next = [...list.filter((x) => x.id !== id), p];
   writeFile(file, next);
   statusCache.delete(id);

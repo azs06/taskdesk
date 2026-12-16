@@ -46,6 +46,13 @@ test('only https pictures of the sign-in providers are fetched', () => {
   assert.ok(!av.ssoUrlAllowed('not a url'));
 });
 
+test('Settings names where the sign-in picture comes from', () => {
+  assert.equal(av.ssoProvider(GOOGLE), 'Google');
+  assert.equal(av.ssoProvider('https://avatars.githubusercontent.com/u/1?v=4'), 'GitHub');
+  assert.equal(av.ssoProvider('https://evil.example.com/a.png'), undefined);
+  assert.equal(av.ssoProvider(undefined), undefined);
+});
+
 test('nobody has a picture at first: the initials', () => {
   assert.equal(av.avatarUrl('ana'), undefined);
   assert.deepEqual(av.avatarState('ana'), { mode: 'initials', sso: false, url: undefined });
@@ -61,6 +68,7 @@ test('the sign-in picture is kept once, then shown', async () => {
   assert.match(url, /^\/avatar\/ana\?v=\d+-[0-9a-f]{8}$/);
   assert.deepEqual(av.avatarFile('ana'), { type: 'image/jpeg', data: jpeg });
   assert.equal(av.avatarState('ana').mode, 'sso');
+  assert.equal(av.avatarState('ana').from, 'Google');
   assert.equal(av.withAvatars([{ id: 'ana' }])[0].avatar, url);
 });
 
@@ -81,7 +89,7 @@ test('an upload wins over the sign-in picture and stays when a new one comes', a
   assert.equal(av.avatarFile('ana')!.type, 'image/png');
   assert.equal(await av.noteSsoPicture('ana', `${GOOGLE}2`, fakeFetch(jpeg).f), false);
   assert.equal(av.avatarFile('ana')!.type, 'image/png');
-  assert.deepEqual({ ...av.avatarState('ana'), url: undefined }, { mode: 'upload', sso: true, url: undefined });
+  assert.deepEqual({ ...av.avatarState('ana'), url: undefined }, { mode: 'upload', sso: true, from: 'Google', url: undefined });
 });
 
 test('uploads must be small pictures', () => {

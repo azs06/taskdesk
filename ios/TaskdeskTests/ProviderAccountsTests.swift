@@ -212,4 +212,25 @@ final class ProviderAccountsTests: XCTestCase {
         XCTAssertEqual(ProviderUsage.switchOptions(list, current: nil, now: 1_000).map(\.id), ["codex", "codex-3"])
         XCTAssertEqual(ProviderUsage.switchOptions(list, current: nil, now: 1_000).first?.agent.id, "codex")
     }
+
+    /// "In use" comes from the server (web/inuse.ts): one account across every agent; an older server without the
+    /// field keeps each row's own rule. "Use for new chats" on every ready row but that one.
+    func testInUseFromTheServer() throws {
+        let page = try JSONDecoder().decode(ProvidersPage.self, from: Data(#"{"providers":[],"inUse":{"agent":"codex","account":"codex-3"}}"#.utf8))
+        XCTAssertTrue(page.hasInUse)
+        XCTAssertEqual(ProvidersPage.rowInUse(page.inUse, has: page.hasInUse, id: "codex-3"), true)
+        XCTAssertEqual(ProvidersPage.rowInUse(page.inUse, has: page.hasInUse, id: "codex"), false)
+        XCTAssertEqual(ProvidersPage.claudeInUse(page.inUse, has: page.hasInUse, active: true), false)
+        let none = try JSONDecoder().decode(ProvidersPage.self, from: Data(#"{"providers":[],"inUse":null}"#.utf8))
+        XCTAssertTrue(none.hasInUse)
+        XCTAssertEqual(ProvidersPage.claudeInUse(none.inUse, has: none.hasInUse, active: true), false)
+        let old = try JSONDecoder().decode(ProvidersPage.self, from: Data(#"{"providers":[]}"#.utf8))
+        XCTAssertFalse(old.hasInUse)
+        XCTAssertNil(ProvidersPage.rowInUse(old.inUse, has: old.hasInUse, id: "codex"))
+        let v = AccountMenu.Viewer(multiplayer: true, me: "alice", admin: true)
+        let agent = codex
+        XCTAssertTrue(ProviderMenu.accountItems(agent.accountList[0], pos: 0, agent: agent, viewer: v, personName: { $0 }, inUse: false).contains(.useFirst))
+        XCTAssertFalse(ProviderMenu.accountItems(agent.accountList[1], pos: 1, agent: agent, viewer: v, personName: { $0 }, inUse: true).contains(.useFirst))
+        XCTAssertEqual(ProviderMenu.label(.useFirst), "Use for new chats")
+    }
 }

@@ -42,6 +42,25 @@ struct ArchivePage: Decodable {
     var total: Int?
 }
 
+/// A Linear issue referenced in a chat, with its live status (GET /api/tasks/:id/linear).
+struct LinearIssue: Decodable, Identifiable, Equatable {
+    var id: String { identifier }
+    let identifier: String
+    let title: String
+    let url: String
+    let state: State
+    let assignee: String?
+    struct State: Decodable, Equatable { let name: String; let type: String; let color: String }
+}
+
+/// A ready provider offered on the limit banner ("Continue on {name}", GET /api/providers?offersFor=...).
+struct LimitOffer: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let credit: Bool?
+    let balance: String?
+}
+
 struct TaskItem: Codable, Identifiable, Equatable {
     let id: String
     var title: String
@@ -53,7 +72,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var route: Route? // Automatic model routing (server modelroute.ts): on while set
     /// The picks of the model's options (reasoning, speed, …; ModelOptions), set with the task action `traits`.
     var traits: ModelOptions.Traits?
-    struct Route: Codable, Equatable { var pick: String }
+    struct Route: Codable, Equatable { var pick: String; var mode: String? = nil }
     /// What the session runs on now, always: "Sonnet 5.5 · Auto", "Opus 5.5", "glm-5.4 · OpenRouter".
     var modelText: String? {
         guard let m = model, !m.isEmpty else { return nil }
@@ -79,6 +98,7 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var limitResetsAt: Double?
     /// The limit wait is for a Claude login that expired (sign in again), not a usage limit.
     var limitLogin: Bool?
+    var liveMessages: Bool?
     var limitNoModel: Bool?
     /// The limit wait follows a failed turn: the name of the provider that could not finish it, for the banner.
     var limitFailed: String?
@@ -102,6 +122,8 @@ struct TaskItem: Codable, Identifiable, Equatable {
     var doneTodos: [DoneTodo]?
     /// While the agent works: what it does right now (server/now.ts), e.g. "Running the tests", step 4 of 6.
     var now: NowLine?
+    /// The agent's step list in work order (server/store.ts syncPlan; nil: none, or an older server).
+    var plan: [PlanItem]?
     /// A priority task (server: `priority`, ms epoch): pinned on top of its list, an amber ⚡, its cards push as
     /// time-sensitive. `until`: when it ends by itself, nil = until the person turns it off.
     var priority: Priority?
@@ -143,17 +165,28 @@ struct TaskItem: Codable, Identifiable, Equatable {
     /// Waiting for room (server/placement.ts): neither the server nor the person's computer has room; Start now
     /// (POST /api/tasks/:id/start-now) starts it on the server.
     var placeWait: PlaceWait?
-    /// A side chat: its main chat's id (server store.ts). The list does not split side chats out yet; a project counts
-    /// a side chat as its main chat's (Projects.swift).
+    var contextWindow: Int?
+    var channel: String?
+    /// A side chat's parent. Projects and the chat list group the tabs under it.
     var sideOf: String?
 
     struct PlaceWait: Codable, Equatable { var since: Double; var reason: String }
     struct OpenTodo: Codable, Equatable { var i: Int; var text: String; var due: String?; var remind: [Int]?; var group: String?; var agentTask: String? }
     struct DoneTodo: Codable, Equatable { var i: Int; var text: String; var at: Double }
+    /// `text` in English; a step's line also has its label `key` with `vars` (+ `sub`), shown in the app's language.
     struct NowLine: Codable, Equatable {
         var text: String; var step: Int?; var of: Int?
-        /// "step 4 of 6", nil without a plan.
-        var stepText: String? { if let step, let of, of > 0 { return "step \(step) of \(of)" }; return nil }
+        var key: String?; var vars: [String: String]?; var sub: ChatEvent.LabelPart?
+        /// "Step 4 of 6", nil without a plan.
+        var stepText: String? { if let step, let of, of > 0 { return tr("Step {n} of {of}", ["n": step, "of": of]) }; return nil }
+        /// The line in the app's language (web api.ts nowText): a step's key with its vars, else the text (a plan
+        /// step's words are the agent's own).
+        func shown(_ t: (String, [String: Any]) -> String = { tr($0, $1) }) -> String {
+            guard let key else { return text }
+            var v: [String: Any] = vars ?? [:]
+            if let sub { v["sub"] = t(sub.key, sub.vars ?? [:]) }
+            return t(key, v)
+        }
     }
 
     struct RemindThen: Codable, Equatable { var reply: String; var askId: String? }
@@ -254,6 +287,8 @@ struct OwnTodo: Codable, Hashable, Identifiable {
 }
 struct TodosPage: Codable { var todos: [OwnTodo]; var groups: [TodoGroup] }
 /// Issues (server/issues.ts, docs/todos.md): the to-dos grown into an issue tracker, shared with the team.
+struct IssueActivity: Codable, Hashable { var at: Double; var by: String; var text: String? }
+struct IssueSource: Codable, Hashable { var url: String?; var github: String?; var linear: String? }
 struct Issue: Codable, Hashable, Identifiable {
     var id: String; var key: String; var text: String; var notes: String?
     /// backlog, todo, progress, review, done, canceled (web/issues.ts ISSUE_STATUSES).
@@ -270,6 +305,9 @@ struct Issue: Codable, Hashable, Identifiable {
     var order: Double?
     var doneAt: Double?
     var at: Double; var updatedAt: Double
+    var activity: [IssueActivity]? = nil
+    var ext: IssueSource? = nil
+    var remind: [Int]? = nil
 }
 struct IssueGroup: Codable, Hashable, Identifiable { var id: String; var name: String; var color: String; var key: String; var shared: Bool? }
 struct IssueLabel: Codable, Hashable { var name: String; var color: String }
@@ -318,6 +356,9 @@ struct PersonalSettings: Decodable, Equatable {
     /// Settings › To-dos › Show done ones: how long done to-dos stay ("1d", "7d", "14d", "all"; web/issues.ts
     /// doneWindowOf). nil: a server before it, 14 days and the row hidden.
     var doneWindow: String?
+    /// Settings › To-dos › AI agents: what AI agents may do with the person's own to-dos ("auto", "ask", "off";
+    /// web/issues.ts agentTodosOf). nil: a server before it, "ask" and the row hidden.
+    var agentTodos: String?
     /// `modes`: the person's own switch per provider, "auto" or "ask" (nil: all at their default, web/api.ts `Fallback`).
     struct Fallback: Decodable, Equatable { var by: String; var order: [String]; var modes: [String: String]? = nil }
 }
@@ -420,8 +461,9 @@ struct SpeechSnippet: Decodable, Equatable, Identifiable {
     var id: String { cue }
     var json: [String: Any] { ["cue": cue, "text": text] }
 }
-/// GET /api/profile-picture: `mode` is upload, sso or initials; `sso`: the sign-in account has a picture to use.
-struct ProfilePictureState: Decodable, Equatable { var mode: String; var sso: Bool }
+/// GET /api/profile-picture: `mode` is upload, sso or initials; `sso`: the sign-in account has a picture to use; `from`:
+/// whose it is (GitHub, Google; nil from a server before it).
+struct ProfilePictureState: Decodable, Equatable { var mode: String; var sso: Bool; var from: String? }
 /// The person's Mac as the server sees it (only what the app shows).
 struct MacPage: Decodable {
     struct Node: Decodable { var name: String; var label: String? }
@@ -486,6 +528,27 @@ struct ApprovalInfo: Codable, Equatable, Hashable {
     }
 }
 
+/// Decodes a JSON string, returning `nil` if the key is absent, `null`, or holds a non-string value
+/// (e.g. a status note's structured `action: { key, arg }` object alongside an orchestrator's string `action`).
+@propertyWrapper
+struct LossyString: Codable, Equatable, Hashable, Sendable {
+    var wrappedValue: String?
+    init(wrappedValue: String? = nil) { self.wrappedValue = wrappedValue }
+    init(from decoder: Decoder) throws {
+        wrappedValue = try? decoder.singleValueContainer().decode(String.self)
+    }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        if let v = wrappedValue { try c.encode(v) } else { try c.encodeNil() }
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode(_ type: LossyString.Type, forKey key: Key) throws -> LossyString {
+        (try? decodeIfPresent(LossyString.self, forKey: key)) ?? LossyString(wrappedValue: nil)
+    }
+}
+
 struct ChatEvent: Codable, Identifiable, Equatable {
     let id: String
     let at: Double
@@ -501,6 +564,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var options: [Option]?
     var links: [LinkItem]?
     var commands: [CommandItem]?
+    var offer: Bool?
+    var canDismissOffer: Bool { offer == true && (options?.count ?? 0) >= 2 && (commands ?? []).isEmpty }
     /// A small form in the card (ask_user `fields`): values only the person has.
     var fields: [CardFieldItem]?
     /// Server mode: the sign-in page the agent wants signed in to, in the server browser (ask_user `browser`).
@@ -522,15 +587,18 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var chosen: Int?
     /// Several next steps picked at once (`chosen` is the first of them).
     var chosenMany: [Int]?
-    var action: String?
+    @LossyString var action: String? = nil
     var reason: String?
     var label: String?
     var command: String?
     var exitCode: Int?
+    /// A command run from a card: "mac" when it ran on the person's computer (the group line says so, as on the web).
+    var `where`: String?
     /// Multiplayer: who typed a message (a person id).
     var person: String?
     /// A reply sent while the agent works that it has not read yet ("Queued": Send now or Cancel).
     var queued: Bool?
+    var uuid: String?
     /// Send now was pressed: the agent's step is being stopped and it reads this at once ("Sending now…").
     var sendingNow: Bool?
     /// An "Explain" click (asks.ts explainText): answers no card, so the open done card stays at the bottom.
@@ -550,13 +618,19 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var act: String?
     var ref: TaskRef?
     var who: String?
+    /// An activity row's "by Alice" (web/activityitem.ts): its key and vars, set by the server.
+    var whoKey: String?
+    var whoVars: [String: String]?
+    /// A page the agent opened (act "page") or a visual it made (act "widget", its title in `title` below): its
+    /// address, a visual's page in the task's preview (`/preview/…`) (LinkCard.swift).
+    var url: String?
     /// A compaction of the session (kind "compact", server/runner.ts): the summary the agent keeps from now on, the
     /// size before and after it, and whether the person asked for it ("manual") or Claude Code compacted by itself.
     var before: Int?
     var after: Int?
     var trigger: String?
     /// The step list's tools (TaskCreate, TaskUpdate, TodoWrite) keep their input and result (server/mobile.ts
-    /// slimEvents), so the phone builds the same steps as the web (Plan.swift).
+    /// slimEvents) for older apps; this one shows Task.plan.
     var args: String?
     var result: String?
     /// Tool events: the one item model the server sets (web/toolitem.ts): `act` (above, shared with activity rows),
@@ -569,12 +643,37 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var labelSub: LabelPart?
     var icon: String?
     var source: ToolSource?
+    /// Status lines, errors and Taskdesk's messages in the person's place (web/noteitem.ts; NoteRow.swift): `labelKey`
+    /// + `labelVars` above, `labelSubs` vars that are lines of their own (translated first), `icon` above and `tone`
+    /// (info, retry, warn, danger: a warning and an error never fold).
+    var labelSubs: [String: NotePart]?
+    var tone: String?
+    /// A compaction's sizes (web/stepnote.ts): "{before} → {after} tokens" with its vars, set by the server.
+    var sizeKey: String?
+    var sizeVars: [String: String]?
+    /// A command the person ran from a card: its output and who approved it (`where` is declared above).
+    var output: String?
+    var approvedBy: String?
     var kv: [ArgRow]?
     var cmd: String?
     var running: Bool?
     var added: Int?
     var removed: Int?
+    /// A subagent's step: its progress (StepSub.swift, web/stepsub.ts).
+    var sub: StepSub?
+    /// The step list's bookkeeping and tool loading (web/toolitem.ts QUIET_TOOLS): no step in the chat.
+    var quiet: Bool?
+    /// A server-folded finished turn placeholder (GET /api/tasks/:id/events?folded=1): loads on demand via `?fold=<foldId>`.
+    var foldId: String?
+    var ms: Double?
+    var stopped: Bool?
+    var count: Int?
+    var from: String?
+    var to: String?
+    var files: [String]?
     struct LabelPart: Codable, Equatable { var key: String; var vars: [String: String]? }
+    /// A part of a note (web/noteitem.ts NotePart): its key, vars and subs.
+    struct NotePart: Codable, Equatable { var key: String; var vars: [String: String]? = nil; var subs: [String: NotePart]? = nil }
     struct ToolSource: Codable, Equatable { var name: String }
     /// One line of an opened step (web/toolitem.ts ArgRow): `d` its depth, `label` a sub-step's label (with `sub`).
     struct ArgRow: Codable, Equatable {
@@ -584,7 +683,8 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         var label: RowLabel?
         struct RowLabel: Codable, Equatable { var key: String; var vars: [String: String]?; var sub: LabelPart? }
     }
-    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards. `closed` says why it closed.
+    /// A decision stack (kind "stack", server/stack.ts; Stack.swift): its title and cards (a visual's title too,
+    /// LinkCard.swift). `closed` says why it closed.
     var title: String?
     var cards: [StackCard]?
     struct TaskRef: Codable, Equatable { var id: String; var title: String }
@@ -597,13 +697,21 @@ struct ChatEvent: Codable, Identifiable, Equatable {
         var report: String?
         var to: String?
         var from: String?
-        enum CodingKeys: String, CodingKey { case kind, report, to, from }
+        var title: String?
+        var brief: String?
+        var splitText: String? {
+            guard kind == "split", let title, let brief else { return nil }
+            return title + "\n\n" + brief
+        }
+        enum CodingKeys: String, CodingKey { case kind, report, to, from, title, brief }
         init(kind: String, report: String? = nil, to: String? = nil, from: String? = nil) {
             self.kind = kind; self.report = report; self.to = to; self.from = from
         }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             kind = try c.decode(String.self, forKey: .kind)
+            title = try? c.decodeIfPresent(String.self, forKey: .title)
+            brief = try? c.decodeIfPresent(String.self, forKey: .brief)
             report = try? c.decodeIfPresent(String.self, forKey: .report)
             to = try? c.decodeIfPresent(String.self, forKey: .to)
             from = try? c.decodeIfPresent(String.self, forKey: .from)
@@ -638,6 +746,11 @@ struct ChatEvent: Codable, Identifiable, Equatable {
             placeholder = try? decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(String.self, forKey: .placeholder)
         }
     }
+
+    /// The event as a typed item (shared/contracts/chatitem.schema.json, Gen/ChatItem.swift), sent next to the older
+    /// fields. Decoded only for now: the views still read the older fields. A broken or unknown item reads as
+    /// `.unknown` and never fails the chat.
+    var item: ChatItem?
 
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
 }
@@ -852,6 +965,8 @@ struct Me: Codable, Equatable {
     var addsAccounts: Bool? // the app adds Claude accounts and provider keys here (a single computer or a shared server); nil from an older server: shared server only
     var incognito: Bool? // this server can run incognito tasks: New task shows the switch
     var workingChip: Bool // the person's "Working as its own chip" in the task list
+    var chatSteps: String? // "Steps in the chat" in effect: fold, all or hide (web/turnfold.ts); nil from an older server: fold
+    var chatStepsSet: String? // the person's own choice; nil: the default (Hide steps while Developer tools are off)
     var voice: Bool? // the person's voice input switch (the mic); nil from an older server: on
     var language: String? // the person's UI language, "en" or "de" (web/i18n.ts, I18n.swift); nil from an older server
     var namesInAppLanguage: Bool? // new tasks are named in the app's language (the web's Settings › Sessions › New tasks); nil: the server does not send it yet, the switch stays hidden
@@ -920,9 +1035,22 @@ struct BotStats: Codable, Identifiable, Equatable {
     var needsYou: Bool
     var stuck: Stuck?
     var working: Bool
-    /// "whatsapp": the Personal Assistant, the WhatsApp chat shown like a Bot (read only; it runs in WhatsApp).
+    /// "whatsapp": the Personal Assistant, "inbox": the Inbox manager (read only fixed Bots).
     var channel: String?
+    /// Inbox manager stats (channel == "inbox", server/inboxmanager.ts).
+    var ib: InboxStats?
     var isAssistant: Bool { channel == "whatsapp" }
+    var isInboxManager: Bool { channel == "inbox" }
+    var isFixed: Bool { channel != nil }
+    struct InboxStats: Codable, Equatable {
+        var on: Bool
+        var waiting: Int
+        var looked: Int
+        var archived: Int
+        var drafts: Int
+        var needs: Int
+        var lastAt: Double?
+    }
 
     static let levels = ["Watch and tell", "Propose", "Merge on green", "Deploy"] // i18n-ignore (shown through tr in levelText)
     var levelText: String { BotStats.levels.indices.contains(bot.level) ? tr(BotStats.levels[bot.level]) : "" }
@@ -946,6 +1074,21 @@ struct BotStats: Codable, Identifiable, Equatable {
         f.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "EEE HH:mm"
         return f.string(from: d)
     }
+}
+
+/// A ready-made Bot template (GET /api/bots/templates, web/bottemplates.ts).
+struct BotTemplate: Codable, Identifiable, Equatable {
+    let id: String
+    var area: String
+    var face: String
+    var name: String
+    var tagline: String
+    var job: String
+    var wake: String
+    var budget: Double
+    var level: Int
+    var needs: [String]?
+    var popular: Bool?
 }
 
 /// Someone on a shared server (GET /api/people).
@@ -1425,6 +1568,20 @@ struct API {
     func issues() async throws -> IssueList { try JSONDecoder().decode(IssueList.self, from: await send("/api/issues", timeout: 6)) }
     func issues(etag: String?) async throws -> (value: IssueList?, etag: String?) { try await polled("/api/issues", IssueList.self, etag: etag) }
     func addIssue(_ body: [String: Any]) async throws -> Issue { try JSONDecoder().decode(Issue.self, from: await send("/api/issues", method: "POST", body: body)) }
+    func editTodoGroup(_ id: String, name: String, color: String) async throws {
+        _ = try await send("/api/todos/groups/\(id)", method: "POST", body: ["name": name, "color": color])
+    }
+    func setIssueLabel(_ tag: IssueLabel, was: String? = nil) async throws -> IssueLabel {
+        var body = ["name": tag.name, "color": tag.color]
+        body["was"] = was
+        return try JSONDecoder().decode(IssueLabel.self, from: await send("/api/issues/labels", method: "POST", body: body))
+    }
+    func deleteIssueLabel(_ name: String) async throws {
+        guard let part = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { throw URLError(.badURL) }
+        _ = try await send("/api/issues/labels/\(part)", method: "DELETE")
+    }
+    func deleteIssue(_ id: String) async throws { _ = try await send("/api/issues/\(id)", method: "DELETE") }
+    func restoreIssue(_ id: String) async throws { _ = try await send("/api/issues/restore", method: "POST", body: ["issue": ["id": id]]) }
     func editIssue(_ ref: String, _ body: [String: Any]) async throws { _ = try await send("/api/issues/\(ref.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ref)", method: "POST", body: body) }
     func addTodoGroup(_ name: String) async throws -> TodoGroup { try JSONDecoder().decode(TodoGroup.self, from: await send("/api/todos/groups", method: "POST", body: ["name": name])) }
     func deleteTodoGroup(_ id: String) async throws { _ = try await send("/api/todos/groups/\(id)", method: "DELETE") }
@@ -1442,13 +1599,20 @@ struct API {
         if let before, let q = before.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { path += "?before=\(q)" }
         return try JSONDecoder().decode(ArchivePage.self, from: await send(path, timeout: 15))
     }
-    func events(_ id: String) async throws -> [ChatEvent] { try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events")) }
+    func events(_ id: String, folded: Bool = false) async throws -> [ChatEvent] {
+        try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events\(folded ? "?folded=1" : "")"))
+    }
     /// The chat's poll: `etag` is the chat the view has; nil `events` means it did not change (a 304 without a body, the
     /// usual answer while nothing happens), so the phone neither downloads nor decodes the whole chat every 2.5 s.
-    func events(_ id: String, etag: String?) async throws -> (events: [ChatEvent]?, etag: String?) {
-        let r = try await exchange("/api/tasks/\(id)/events", ifNoneMatch: etag)
+    func events(_ id: String, etag: String?, folded: Bool = false) async throws -> (events: [ChatEvent]?, etag: String?) {
+        let r = try await exchange("/api/tasks/\(id)/events\(folded ? "?folded=1" : "")", ifNoneMatch: etag)
         if r.notModified { return (nil, r.etag ?? etag) }
         return (try Perf.interval("chat decode") { try JSONDecoder().decode([ChatEvent].self, from: r.data) }, r.etag)
+    }
+    /// The hidden events of one server-folded finished turn (loaded on demand when the user expands the fold).
+    func foldEvents(_ id: String, fold: String) async throws -> [ChatEvent] {
+        let q = fold.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? fold
+        return try JSONDecoder().decode([ChatEvent].self, from: await send("/api/tasks/\(id)/events?fold=\(q)"))
     }
     /// The person's projects and which chat is in which (Projects.swift). Older servers answer 404: then nil.
     func projects() async throws -> ProjectsInfo? {
@@ -1468,6 +1632,21 @@ struct API {
     func me() async throws -> Me { try JSONDecoder().decode(Me.self, from: await send("/api/me", timeout: 6)) }
     func bots() async throws -> [BotStats] { try JSONDecoder().decode([BotStats].self, from: await send("/api/bots", timeout: 6)) }
     func bots(etag: String?) async throws -> (value: [BotStats]?, etag: String?) { try await polled("/api/bots", [BotStats].self, etag: etag) }
+    func botTemplates() async throws -> [BotTemplate] {
+        try JSONDecoder().decode([BotTemplate].self, from: await send("/api/bots/templates", timeout: 8))
+    }
+    func hireBot(id: String, want: String, template: String, bots: [BotStats], company: String, unit: String) async throws -> TaskItem {
+        let companies = Array(Set(bots.compactMap { $0.bot.company?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+        let units = Array(Set(bots.compactMap { $0.bot.unit?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+        let body: [String: Any] = [
+            "id": id, "want": want, "template": template,
+            "company": company, "unit": unit,
+            "companies": companies, "units": units,
+        ]
+        struct Brief: Decodable { let prompt: String }
+        let brief = try JSONDecoder().decode(Brief.self, from: await send("/api/bots/brief", method: "POST", body: body, timeout: 10))
+        return try await newTask(prompt: brief.prompt, cwd: "~", id: id, provider: "auto", model: "auto")
+    }
     /// A read the app polls with the ETag of its copy (server routes/router.ts jsonCached): nil `value` when the server
     /// answered 304, so nothing is downloaded or decoded and the Store sets nothing.
     func polled<T: Decodable>(_ path: String, _ type: T.Type, etag: String?, timeout: TimeInterval = 6) async throws -> (value: T?, etag: String?) {
@@ -1498,6 +1677,19 @@ struct API {
     func providers() async throws -> [ProviderUsage] {
         struct Resp: Codable { var providers: [ProviderUsage] }
         return try JSONDecoder().decode(Resp.self, from: await send("/api/providers", timeout: 35)).providers
+    }
+    /// Ready providers the person can switch a limited chat onto (web/limitOffers.ts, GET /api/providers?offersFor=...).
+    func limitOffers(for provider: String?, away: Bool) async throws -> [LimitOffer] {
+        struct Resp: Decodable { var offers: [LimitOffer]? }
+        let cur = (provider?.isEmpty == false ? provider! : "claude")
+            .addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "claude"
+        let path = "/api/providers?offersFor=\(cur)&away=\(away ? "1" : "0")"
+        return try JSONDecoder().decode(Resp.self, from: await send(path, timeout: 20)).offers ?? []
+    }
+    /// Linear issues mentioned in a task's chat, with their live status (GET /api/tasks/:id/linear).
+    func linearIssues(_ id: String) async throws -> [LinearIssue] {
+        struct Resp: Decodable { var issues: [LinearIssue]? }
+        return try JSONDecoder().decode(Resp.self, from: await send("/api/tasks/\(id)/linear", timeout: 15)).issues ?? []
     }
     /// Settings › AI cost: the selected period, then subscription costs once the provider lookup finishes.
     func usage(days: Int, month: String? = nil, waitPlans: Bool = false) async throws -> UsageSummary {
@@ -1704,6 +1896,14 @@ struct API {
         let r = try JSONDecoder().decode(MacAuto.self, from: await send("/api/settings/working-chip", method: "POST", body: ["on": on], timeout: 15))
         return r.on
     }
+    /// "Steps in the chat", the person's own setting on the server (settings.ts); nil: back to the default. Answers the
+    /// mode in effect.
+    func setChatSteps(_ mode: String?) async throws -> String {
+        struct R: Decodable { var effective: String }
+        let v: Any = mode.map { $0 as Any } ?? NSNull()
+        let r = try JSONDecoder().decode(R.self, from: await send("/api/settings/chat-steps", method: "POST", body: ["mode": v], timeout: 15))
+        return r.effective
+    }
     /// Voice input (the mic here, ⌃⌥R and hold fn on the Mac), the person's own setting on the server (settings.ts).
     func setVoice(on: Bool) async throws -> Bool {
         let r = try JSONDecoder().decode(MacAuto.self, from: await send("/api/settings/voice", method: "POST", body: ["on": on], timeout: 15))
@@ -1869,6 +2069,11 @@ struct API {
     static func newTaskKey(_ id: String) -> String { "new-task:\(id)" }
     /// A fresh Idempotency-Key for one send.
     static func newKey() -> String { "ios-" + UUID().uuidString.lowercased() }
+
+    /// Fetches a single task (e.g. an archived chat opened from a to-do).
+    func task(_ id: String) async throws -> TaskItem {
+        try JSONDecoder().decode(TaskItem.self, from: await send("/api/tasks/\(API.pathPart(id))", timeout: 8))
+    }
 
     /// Whether a new task the app sent has started after all (its answer was lost): the server knows its id.
     /// nil: that cannot be told now either.

@@ -86,7 +86,7 @@
     "postinstall": "chmod +x node_modules/.pnpm/node-pty@*/node_modules/node-pty/prebuilds/*/spawn-helper || true",
     "mobile:pair": "./scripts/mobile-pair.sh",
     "mobile:install": "./scripts/mobile-install.sh",
-    "test": "TASKDESK_KIT_SECRETS=file node --import ./server/testenv.ts --test --test-concurrency=4 --test-timeout=120000 --test-force-exit server/*.test.ts server/speech/*.test.ts web/*.test.ts web/ui/*.test.ts electron/*.test.cjs kit/test/*.test.mjs scripts/*.test.mjs push-relay/*.test.mjs setup-relay/*.test.mjs site-reports/*.test.mjs hosted/*.test.mjs",
+    "test": "node scripts/mode-tests.mjs --run --all server/*.test.ts server/engines/*.test.ts server/speech/*.test.ts web/*.test.ts web/ui/*.test.ts shared/*/*.test.ts electron/*.test.cjs kit/test/*.test.mjs scripts/*.test.mjs push-relay/*.test.mjs setup-relay/*.test.mjs site-reports/*.test.mjs hosted/*.test.mjs",
     "test:server-mode": "node scripts/mode-tests.mjs --run",
     "test:kit": "node --test kit/test/*.test.mjs",
     "licenses:check": "node scripts/licenses-check.mjs",

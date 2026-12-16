@@ -46,15 +46,7 @@ export function SideSort({ sidebar, onChange, who, onWho, showWho, bots = false 
         <DropdownMenuContent align="start" className="side-sort-menu" aria-label={tr("Sort and filter chats")}>
           {showWho && (
             <>
-              <DropdownMenuLabel>{tr("Show")}</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={who} onValueChange={(w) => onWho(w as Who)}>
-                {(['mine', 'all'] as const).map((w) => (
-                  <DropdownMenuRadioItem key={w} value={w} onSelect={keep}>
-                    {w === 'all' ? <I.people /> : <I.user />}
-                    <span>{w === 'all' ? tr('Everyone') : tr('Only mine')}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
+              <ShowWho who={who} onWho={onWho} />
               <DropdownMenuSeparator />
             </>
           )}
@@ -104,6 +96,25 @@ export function SideSort({ sidebar, onChange, who, onWho, showWho, bots = false 
         }} />
       )}
     </div>
+  );
+}
+
+/** The filter menu's "Show" part: Only mine or Everyone. One for the chat list (above) and the To-dos page's filter
+ *  (web/Issues.tsx), so both read and act the same. A pick keeps the menu open: it filters the list behind it. */
+export function ShowWho({ who, onWho }: { who: Who; onWho: (w: Who) => void }) {
+  const tr = useT();
+  return (
+    <>
+      <DropdownMenuLabel>{tr("Show")}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={who} onValueChange={(w) => onWho(w as Who)}>
+        {(['mine', 'all'] as const).map((w) => (
+          <DropdownMenuRadioItem key={w} value={w} onSelect={(e) => e.preventDefault()}>
+            {w === 'all' ? <I.people /> : <I.user />}
+            <span>{w === 'all' ? tr('Everyone') : tr('Only mine')}</span>
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
   );
 }
 

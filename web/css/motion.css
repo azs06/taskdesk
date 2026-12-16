@@ -19,7 +19,7 @@
 [data-slot=button][aria-busy=true]:disabled { opacity: 1; }
 [data-slot=button][aria-busy=true] > .btn-label { -webkit-text-fill-color: transparent; background: linear-gradient(90deg, currentColor 0%, currentColor 35%, color-mix(in srgb, currentColor 35%, transparent) 50%, currentColor 65%, currentColor 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: td-shimmer 1.6s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .td-shimmer, .td-shimmer-text, [data-slot=button][aria-busy=true] > .btn-label, .td-enter, .td-pop, .skeleton-rows div, .skeleton-line { animation: none; }
+  .td-shimmer, .td-shimmer-text, [data-slot=button][aria-busy=true] > .btn-label, .td-enter, .td-pop { animation: none; }
   .td-shimmer-text, [data-slot=button][aria-busy=true] > .btn-label { -webkit-text-fill-color: currentColor; background: none; }
 }
 /* Settings group, lazy page and QR placeholders while async data loads. */
@@ -38,5 +38,3 @@
 .preview-loading { position: absolute; inset: var(--bar-h) 0 0; display: grid; place-items: center; pointer-events: none; }
 .preview-loading-label { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--fs-sm); }
 [data-slot=button][aria-busy=true] > .btn-label kbd { -webkit-text-fill-color: currentColor; }
-/* The centre pane while the task list is on its way (App.tsx): rows of the list that comes. */
-.center-skeleton { width: min(420px, 80%); }

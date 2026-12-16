@@ -377,3 +377,40 @@ test('one provider per agent: further accounts fold under it in the lists and fo
   // An account whose agent is gone shows by itself.
   assert.deepEqual(r.orphan, ['antigravity-2']);
 });
+
+test('manual account selection ("Use for new chats"): overrides default/autoStart without altering saved priority or auto/ask modes, and clears on Preferred AI model pick (#3824)', () => {
+  const acct = (n: number) => ({ ...CODEX, id: `codex-${n}`, name: `Codex ${n}` });
+  const r = run({ TASKDESK_SECRET_OPENROUTER_API_KEY: 'or-secret' }, [CODEX, acct(2), OR], `
+    const m = await import('./modelready.ts');
+    const s = await import('./settings.ts');
+    s.saveSettings({
+      fallback: { by: 'order', order: ['claude', 'openrouter', 'codex'], modes: { openrouter: 'ask', codex: 'ask' } },
+      providerAccountOrder: { codex: ['codex', 'codex-2'] },
+      preferredAccount: { agent: 'codex', account: 'codex-2' },
+    });
+    const active = {
+      first: m.firstSubscription(null)?.id,
+      auto: m.autoStart(null),
+      def: m.defaultProvider(null),
+      order: s.getSettings(null).fallback.order,
+      modes: m.switchModes(null),
+      acctOrder: s.getSettings(null).providerAccountOrder?.codex,
+    };
+    // Updating fallback order or modes for later leaves the manual override active until its limit.
+    s.saveSettings({ fallback: { by: 'room', order: ['claude', 'codex', 'openrouter'], modes: { openrouter: 'ask', codex: 'auto' } } });
+    const afterFallback = s.getSettings(null).preferredAccount;
+    // Choosing a Preferred AI model (Automatic or explicit) clears the temporary manual override.
+    s.saveSettings({ use: null });
+    const afterUse = s.getSettings(null).preferredAccount;
+    console.log(JSON.stringify({ active, afterFallback, afterUse }));
+  `);
+  assert.equal(r.active.first, 'codex-2');
+  assert.deepEqual(r.active.auto, { provider: 'codex-2', model: '' });
+  assert.deepEqual(r.active.def, { provider: 'codex-2' });
+  assert.deepEqual(r.active.order, ['claude', 'openrouter', 'codex']);
+  assert.equal(r.active.modes.openrouter, 'ask');
+  assert.equal(r.active.modes.codex, 'ask');
+  assert.deepEqual(r.active.acctOrder, ['codex', 'codex-2']);
+  assert.deepEqual(r.afterFallback, { agent: 'codex', account: 'codex-2' });
+  assert.equal(r.afterUse, null);
+});

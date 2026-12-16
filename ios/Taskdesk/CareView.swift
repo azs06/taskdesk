@@ -19,14 +19,14 @@ struct CareView: View {
     var body: some View {
         Form {
             if let note {
-                Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                Section { ResultLabel(text: note.text, ok: note.ok) }
             }
             if store.pairing?.isDemo == true {
                 BugReportsSection()
             } else {
                 ServerUpdatesSections(care: care)
                 if let care { healthy(care) } else {
-                    Section { if let failed { Text(failed).foregroundStyle(.secondary) } else { SkeletonRows(count: 3) } }
+                    Section { if let failed { Text(failed).foregroundStyle(.secondary) } else { SkeletonRows(count: 3, trailing: .toggle) } }
                 }
                 BugReportsSection()
                 if let care {

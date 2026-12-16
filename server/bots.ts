@@ -13,10 +13,12 @@ export const faceText = (face: string) => (/^g:/.test(face) ? '' : face);
 /** "<face> <name>", or just the name for a glyph face: a Bot's own task title. */
 export const botTitle = (b: { face: string; name: string }) => [faceText(b.face), b.name].filter(Boolean).join(' ');
 
-export const LEVELS = ['Watch and tell', 'Propose (PRs, drafts)', 'Merge on green', 'Deploy'] as const;
+export const LEVELS = ['Observe only', 'Draft & ask', 'Act safely', 'Full autonomy'] as const;
 export type Level = 0 | 1 | 2 | 3;
 
 export type Bot = {
+  goal?: import('./botgoal.ts').Goal;
+  moreGoals?: import('./botgoal.ts').Goal[];
   name: string;
   /** An emoji, or a drawn glyph "g:<glyph>:<color>" (web/BotFace.tsx). */
   face: string;
@@ -49,7 +51,33 @@ export type Bot = {
 
 export type Spend = { at: number; usd: number; what: string };
 
-const FACES = ['g:ghost:blue', 'g:bolt:orange', 'g:flask:purple', 'g:planet:teal', 'g:bulb:yellow', 'g:owl:green', 'g:atom:pink', 'g:star:red', 'g:cloud:blue', 'g:brush:teal'];
+const themes: [RegExp, string, string][] = [
+  [/\b(health|doctor|medical|patient\w*|clinic\w*|fitness|arzt|gesundheit)\b/i, 'doctor', 'red'],
+  [/\b(financ\w*|bank\w*|invoices?|accounting|budget\w*|spend\w*|revenue|expenses?|payroll|rechnungen)\b/i, 'banker', 'yellow'],
+  [/\b(ci|code|github|prs?|software|developer|tests?|builds?|bugs?|repositories|pull requests?)\b/i, 'developer', 'teal'],
+  [/\b(infrastructure|servers?|uptime|devops|deploy\w*|construction)\b/i, 'builder', 'blue'],
+  [/\b(growth|garden\w*|plants?|sales|leads?|marketing|conversion)\b/i, 'gardener', 'green'],
+  [/\b(mail|emails?|inbox|messages?)\b/i, 'inbox', 'orange'],
+  [/\b(calendar|meetings?|appointments?|schedule|termine)\b/i, 'calendar', 'purple'],
+  [/\b(design|art|graphics?)\b/i, 'palette', 'pink'],
+  [/\b(research|science|experiments?)\b/i, 'flask', 'teal'],
+  [/\b(support|tickets?)\b/i, 'ticket', 'orange'],
+];
+
+export function automaticFace(topic: string, existing: string[]) {
+  const match = themes.find(([pattern]) => pattern.test(topic));
+  const glyph = match?.[1] ?? 'checklist';
+  const colors = new Set([match?.[2] ?? 'purple', 'blue', 'green', 'orange', 'red', 'teal', 'yellow', 'purple', 'pink']);
+  const used = existing.map(face => {
+    const [, icon, color, theme] = face.split(':');
+    return color || themes.find(([, key]) => key === (theme || icon))?.[2] || 'purple';
+  });
+  const count = (color: string) => used.filter(c => c === color).length;
+  const color = [...colors].sort((a, b) => count(a) - count(b))[0];
+  return ['doctor', 'banker', 'developer', 'builder', 'gardener'].includes(glyph)
+    ? `g:smile:${color}:${glyph}` : `g:${glyph}:${color}`;
+}
+
 export { slugOf };
 
 /** Whether an agent's change would raise a Bot's budget. A new Bot starts with no budget. */
@@ -61,7 +89,7 @@ export function raisesBudget(prev: Pick<Bot, 'budget'> | null | undefined, next:
  * A Bot from a request body: new (`prev` absent: name and job are needed) or changed (only the fields given). Returns
  * an error text for bad input. `metric` is the agent's status line; `off: true` is handled by the caller.
  */
-export function botFrom(body: Record<string, unknown>, prev: Bot | null | undefined, taskId: string, now = Date.now()): Bot | { error: string } {
+export function botFrom(body: Record<string, unknown>, prev: Bot | null | undefined, taskId: string, now = Date.now(), existingFaces: string[] = []): Bot | { error: string } {
   const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
   const name = str(body.name, 40) ?? prev?.name;
   if (!name) return { error: 'Give the Bot a name.' };
@@ -79,7 +107,7 @@ export function botFrom(body: Record<string, unknown>, prev: Bot | null | undefi
     if (![0, 1, 2, 3].includes(l)) return { error: 'The level is 0 (watch and tell), 1 (propose), 2 (merge on green) or 3 (deploy).' };
     level = l as Level;
   }
-  const face = str(body.face, 40) || prev?.face || FACES[[...taskId].reduce((a, c) => a + c.charCodeAt(0), 0) % FACES.length];
+  const face = str(body.face, 40) || prev?.face || automaticFace(name + " " + job, existingFaces);
   const dir = prev?.dir ?? botDirOf(name, taskId);
   const metricText = str(body.metric, 120);
   const metric = metricText !== undefined ? (metricText ? { text: metricText, at: now } : null) : (prev?.metric ?? null);
@@ -117,7 +145,7 @@ export function botFrom(body: Record<string, unknown>, prev: Bot | null | undefi
     if (body.notify !== 'manager' && body.notify !== 'team') return { error: 'notify is "manager" (only the manager is asked) or "team" (everyone on the team).' };
     notify = body.notify;
   }
-  return { name, face, job, budget, level, dir, since: prev?.since ?? now, metric, spends, ...(company ? { company } : {}), ...(unit ? { unit } : {}), ...(team.length ? { team } : {}), ...(manager ? { manager } : {}), ...(notify === 'team' ? { notify } : {}) };
+  return { ...(prev?.goal ? { goal: prev.goal, moreGoals: prev.moreGoals } : {}), name, face, job, budget, level, dir, since: prev?.since ?? now, metric, spends, ...(company ? { company } : {}), ...(unit ? { unit } : {}), ...(team.length ? { team } : {}), ...(manager ? { manager } : {}), ...(notify === 'team' ? { notify } : {}) };
 }
 
 /** A team path, cleaned: levels split at "/", "›" or ">", trimmed, empty ones dropped, at most 3 levels of 30
@@ -203,6 +231,7 @@ export type BotStats = {
   needsYou: boolean;
   /** Stopped on something only the person fixes (error, limit, a paused job): since when. */
   stuck: { why: string; since: number } | null;
+  pending?: Task['pending'];
   working: boolean;
   status: Task['status'];
   /** Set on the fixed Bots of Taskdesk: the personal assistant (`whatsapp`: the chat task of channels.ts, run from a
@@ -312,6 +341,7 @@ export function statsOf(t: Task, events: ChatEvent[], aiCost: number, now = Date
     nextWake: next.length ? Math.min(...next) : null,
     needsYou: !!t.asking || t.pending === 'ask',
     stuck,
+    pending: t.pending,
     working: t.busy,
     status: t.status,
   };

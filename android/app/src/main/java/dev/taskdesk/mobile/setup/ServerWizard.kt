@@ -62,6 +62,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.taskdesk.mobile.tr
+import dev.taskdesk.mobile.ui.StatusKind
+import dev.taskdesk.mobile.ui.StatusMark
+import dev.taskdesk.mobile.ui.IconLabel
 import dev.taskdesk.mobile.ui.LocalPalette
 import dev.taskdesk.mobile.ui.QrScanner
 import dev.taskdesk.mobile.ui.cameraAllowed
@@ -72,7 +75,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.util.TimeZone
 import dev.taskdesk.mobile.ui.busy
 import dev.taskdesk.mobile.ui.ShimmerText
-import dev.taskdesk.mobile.ui.ShimmerMark
 
 /** S2: the hosting companies Taskdesk rents a server at (electron/cloudcreate.cjs), with one line each (web/ServerWizard.tsx HOSTS). */
 private class Host(val id: String, val name: String, val note: String)
@@ -185,6 +187,7 @@ fun ServerWizard(joining: Boolean, joinError: String?, onPair: (String) -> Boole
             pageError?.let { Text(tr(it), color = p.danger) }
             when (at) {
                 "where" -> WhereScreen(flow, onGo = { go(SetupFlow.Answers(where = it)) }, onDemo = onDemo)
+                "own-server" -> OwnServerScreen(flow) { pick -> go(SetupFlow.Answers(ownServer = pick)) }
                 "host" -> HostScreen(flow) { pick -> go(SetupFlow.Answers(host = pick)) }
                 "host-key" -> HostKeyScreen(flow, who, companyName, model) { byHand -> go(SetupFlow.Answers(byHand = byHand)) }
                 "host-plan" -> HostPlanScreen(companyName, model) { go() }
@@ -256,27 +259,31 @@ private fun Note(text: String) = Text(text, color = LocalPalette.current.inkFain
 
 @Composable
 private fun WhereScreen(flow: SetupFlow.Flow, onGo: (String) -> Unit, onDemo: () -> Unit) {
-    val p = LocalPalette.current
     val ctx = LocalContext.current
     val a = flow.answers.where
-    var pick by rememberSaveable { mutableStateOf(if (a == "own" || a == "invite") a else "rent") }
-    WizardTitle(tr(SetupFlow.screen("where").title), tr(RENT_LEDE))
+    var pick by rememberSaveable { mutableStateOf(if (a == "existing") "existing" else "rent") }
+    WizardTitle(tr(SetupFlow.screen("where").title), tr("Taskdesk runs on a small server that stays on while your computer sleeps, so your agents keep working and you can reach them from your phone."))
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choice(pick == "rent", tr("Set up a server for me"), null, badge = tr("Recommended")) { pick = "rent" }
-        Column(Modifier.padding(start = 12.dp)) {
-            Text("1. " + tr("You pick a hosting company."), color = p.inkMuted, style = MaterialTheme.typography.bodySmall) // i18n-ignore: a number
-            Text("2. " + tr("You copy a key from your account there and paste it here."), color = p.inkMuted, style = MaterialTheme.typography.bodySmall) // i18n-ignore: a number
-            Text("3. " + tr("Taskdesk creates the server and sets it up. You only watch."), color = p.inkMuted, style = MaterialTheme.typography.bodySmall) // i18n-ignore: a number
-        }
-        Text(tr("I already have a server"), style = MaterialTheme.typography.labelLarge, color = p.inkMuted, modifier = Modifier.padding(top = 8.dp))
-        Choice(pick == "own", tr("Taskdesk is not on it yet"), tr("A server you rent with Ubuntu on it (a VPS). You run one command on it, Taskdesk does the rest.")) { pick = "own" }
-        Choice(pick == "invite", tr("Taskdesk is already on it"), tr("You set it up before and have an invite link from it.")) { pick = "invite" }
+        Choice(pick == "rent", tr("Set up a new server for me"), null) { pick = "rent" }
+        Choice(pick == "existing", tr("I already have a server"), null) { pick = "existing" }
     }
     Primary(tr("Continue")) { onGo(pick) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         TextButton(onClick = onDemo) { Text(tr("Try the demo"), style = MaterialTheme.typography.bodySmall) }
         TextButton(onClick = { openPrivacy(ctx) }) { Text(tr("Privacy policy"), style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+@Composable
+private fun OwnServerScreen(flow: SetupFlow.Flow, onGo: (String) -> Unit) {
+    val a = flow.answers.ownServer
+    var pick by rememberSaveable { mutableStateOf(if (a == "invite") "invite" else "install") }
+    WizardTitle(tr(SetupFlow.screen("own-server").title), tr("Choose whether you need to install Taskdesk on this server or connect to an existing installation."))
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice(pick == "install", tr("Taskdesk is not on the server yet"), tr("Install Taskdesk on an Ubuntu server you already rent. You run one command and Taskdesk does the rest."), badge = tr("Default")) { pick = "install" }
+        Choice(pick == "invite", tr("Taskdesk is already installed on my server"), tr("You set it up before and have an invite link from it.")) { pick = "invite" }
+    }
+    Primary(tr("Continue")) { onGo(pick) }
 }
 
 @Composable
@@ -585,16 +592,21 @@ private fun ProgressScreen(model: JsonObject?, v: JsonObject?, end: JsonObject?,
 @Composable
 private fun StepRow(status: String, label: String, text: String?) {
     val p = LocalPalette.current
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-            when (status) {
-                "done" -> Text("✓", color = p.live, fontWeight = FontWeight.Bold) // i18n-ignore: a tick
-                "running" -> ShimmerMark(size = 16.dp)
-                "failed" -> Text("✕", color = p.danger, fontWeight = FontWeight.Bold) // i18n-ignore: a cross
-                else -> Box(Modifier.size(6.dp).background(p.inkFaint, RoundedCornerShape(50)))
-            }
+    IconLabel(icon = {
+        val kind = when (status) {
+            "done" -> StatusKind.DONE
+            "running" -> StatusKind.WORKING
+            "failed" -> StatusKind.FAILED
+            else -> StatusKind.IDLE
         }
-        Column(Modifier.weight(1f)) {
+        StatusMark(kind, label = when (kind) {
+                StatusKind.DONE -> tr("Done")
+                StatusKind.WORKING -> tr("Working")
+                StatusKind.FAILED -> tr("Failed")
+                else -> tr("Open##state")
+            })
+    }, gap = 10.dp, fill = true) {
+        Column {
             Text(label, color = if (status == "pending") p.inkFaint else p.ink)
             text?.let { Text(it, color = p.inkMuted, style = MaterialTheme.typography.bodySmall) }
         }

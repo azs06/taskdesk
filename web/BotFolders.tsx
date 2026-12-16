@@ -112,3 +112,48 @@ export function FolderHead({
     </div>
   );
 }
+
+/** Creates a top-level folder from a right-click in the empty Bots sidebar area. */
+export function NewBotFolderPopover({
+  at,
+  onCreate,
+  onClose,
+}: {
+  at: { x: number; y: number } | null;
+  onCreate: (name: string) => void;
+  onClose: () => void;
+}) {
+  const tr = useT();
+  if (!at) return null;
+  return (
+    <Popover open onOpenChange={(o) => !o && onClose()}>
+      <PopoverAnchor asChild>
+        <span style={{ position: "fixed", left: at.x, top: at.y, width: 1, height: 1, pointerEvents: "none" }} />
+      </PopoverAnchor>
+      <PopoverContent align="start" className="w-64 p-3" onClick={(e) => e.stopPropagation()}>
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = clean(String(new FormData(e.currentTarget).get("name") ?? ""));
+            onClose();
+            if (v) onCreate(v);
+          }}
+        >
+          <Label htmlFor="bot-root-folder-name" className="text-xs text-muted-foreground">
+            {tr("New folder")}
+          </Label>
+          <Input id="bot-root-folder-name" name="name" autoFocus placeholder={tr("Name")} />
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={onClose}>
+              {tr("Cancel")}
+            </Button>
+            <Button size="sm" variant="primary" type="submit">
+              {tr("Create")}
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}

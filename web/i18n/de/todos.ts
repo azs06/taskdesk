@@ -1,6 +1,9 @@
 // German for the todos area of the UI (see web/i18n/de.ts). Keys are the English source strings.
 // To-dos, the To-dos page, the Inbox, Later, a Bot's work list and the date pickers. Keys another area has already are left out.
 export const DE_TODOS: Record<string, string> = {
+  "Manage tags": "Tags verwalten",
+  "New tag": "Neuer Tag",
+  "This tag already exists.": "Diesen Tag gibt es schon.",
   "15 min": "15 Min.",
   "1 hour": "1 Stunde",
   "3 hours": "3 Stunden",
@@ -664,4 +667,14 @@ export const DE_TODOS: Record<string, string> = {
   "Jira, Asana, Trello, ClickUp, Notion": "Jira, Asana, Trello, ClickUp, Notion",
   "Show in the sidebar": "In der Seitenleiste zeigen",
   "The To-dos row in the sidebar, on this device. Hidden, G T still opens the page": "Die To-dos-Zeile in der Seitenleiste, auf diesem Gerät. Ausgeblendet öffnet G T die Seite trotzdem",
+  "Filter: only mine or everyone · F": "Filter: nur meine oder alle · F",
+  "Whose to-dos": "Wessen To-dos",
+  "Add and edit to-dos": "To-dos anlegen und bearbeiten",
+  "Whether AI agents may add, edit or tick your own to-dos. Your own setting, on all your devices": "Ob KI-Agenten deine eigenen To-dos anlegen, bearbeiten oder abhaken dürfen. Deine eigene Einstellung, auf allen deinen Geräten",
+  "Automatically": "Automatisch",
+  "AI agents add and edit to-dos you need to do on their own": "KI-Agenten legen To-dos, die du erledigen musst, selbstständig an und bearbeiten sie",
+  "Only when I ask": "Nur wenn ich es sage",
+  "AI agents add or edit your to-dos only when you tell them to or approve it": "KI-Agenten legen oder bearbeiten deine To-dos nur, wenn du es sagst oder zustimmst",
+  "Never": "Nie",
+  "AI agents can't add, edit or tick your to-dos": "KI-Agenten können deine To-dos nicht anlegen, bearbeiten oder abhaken",
 };

@@ -1,0 +1,6 @@
+/* Icons that replaced text glyphs used as icons (⚡ ✦ ✨ ✓ ✗ × ▾ → 🤖, docs/ui.md): the zap of a priority chat, the
+   sparkle of a blank Bot and the inbox's summaries, the check of a finished stack or a done step. */
+.prio-zap, .peek-prio, .srow-prio { display: inline-flex; align-items: center; color: var(--warn); }
+.hire-card-face > svg, .hire-bigface > svg { width: 20px; height: 20px; }
+.hire-blank-go, .stack-finished-mark { display: inline-flex; align-items: center; gap: 4px; }
+.bind-num > svg { width: 12px; height: 12px; }

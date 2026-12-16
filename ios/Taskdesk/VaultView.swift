@@ -68,7 +68,7 @@ struct VaultView: View {
                 SMSSections(requests: page.sms ?? [], reload: { await load(quiet: true) })
                 if vaults.page != nil { FillOtherAppsSection() }
             } else if error == nil {
-                Section { SkeletonRows(count: 4) }
+                Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
         }
         .navigationTitle(tr(SettingsTree.entry("passwords").key))
@@ -126,7 +126,7 @@ struct ConnectorGrantSections<Middle: View>: View {
 
     var body: some View {
         if let note {
-            Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+            Section { ResultLabel(text: note.text, ok: note.ok) }
         }
         let open = page.grants.filter { $0.state == "pending" }
         if !open.isEmpty {

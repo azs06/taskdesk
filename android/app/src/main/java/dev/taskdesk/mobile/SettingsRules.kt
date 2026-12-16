@@ -88,8 +88,9 @@ object SettingsRules {
         RowState.None -> null
     }
 
-    /** A Claude account's row state (GET /api/accounts). */
-    fun rowState(a: AccountUsage, now: Double = System.currentTimeMillis().toDouble()): RowState {
+    /** A Claude account's row state (GET /api/accounts). [inUse]: "In use" from the server (InUseState.claude); null
+     *  (an older server): the account's own `active`. */
+    fun rowState(a: AccountUsage, now: Double = System.currentTimeMillis().toDouble(), inUse: Boolean? = null): RowState {
         if (a.expired == true) return RowState.SignedOut(tr("Sign-in expired"))
         when (accountState(a, now)) {
             "rejected" -> return RowState.SignedOut(tr("Token rejected"))
@@ -99,11 +100,11 @@ object SettingsRules {
             "capped" -> return RowState.Capped(a.capped?.until)
         }
         if (a.hasToken == false) return RowState.SignedOut(tr("No token"))
-        if (a.active == true) return RowState.InUse
+        if (inUse ?: (a.active == true)) return RowState.InUse
         return if (a.mayUse == false) RowState.None else RowState.Ready
     }
 
-    /** An agent's account row state ([inUse]: the account new tasks take, [inUseId]). */
+    /** An agent's account row state ([inUse]: the account new tasks take, InUseState from the server). */
     fun rowState(a: ProviderUsage, inUse: Boolean, now: Double = System.currentTimeMillis().toDouble()): RowState = when {
         !a.ready -> RowState.SignedOut(if (Regex("^not signed in", RegexOption.IGNORE_CASE).containsMatchIn(a.status)) tr("Not signed in") else tr("Not ready"))
         limit(a, now) != null -> RowState.Limited(limit(a, now)?.resetsAt)

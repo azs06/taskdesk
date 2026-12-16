@@ -6,9 +6,8 @@
 // Cua Driver is installed only by this screen's Install (or the tour's Next on it), never by the yes before it (#1373).
 import { useCallback, useEffect, useState } from 'react';
 import { api, type CuaPermissions } from './api.ts';
-import { I } from './icons.tsx';
 import { useT } from './i18n.ts';
-import { Button } from './ui.tsx';
+import { Button, StatusMark } from './ui.tsx';
 
 type Kind = 'accessibility' | 'inputMonitoring' | 'microphone';
 type Own = Record<Kind, boolean | null>;
@@ -107,7 +106,7 @@ export function AllowMac({ only }: { only?: 'computer' } = {}) {
     <ul className="tour-checks">
       {rows.map((r) => (
         <li key={r.key} className={`tour-check ${r.on ? 'ok' : r.on === null ? 'warn' : 'bad'}`}>
-          <span className="tour-check-mark">{r.on ? <I.check /> : r.on === null ? '·' : '!'}</span>
+          <span className="tour-check-mark"><StatusMark state={r.on ? 'ok' : r.on === null ? 'idle' : 'error'} size={20} /></span>
           <span className="tour-check-text">
             <b>{r.label}</b>
             <span>{r.why}</span>

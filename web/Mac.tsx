@@ -4,7 +4,7 @@
 // "Run on my computer without asking" here (or with "Always run on my computer" on a card).
 import { ariaKeys } from "./keys.ts";
 import { Button, IconButton } from "./ui/parts.tsx";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { record } from "./undo.ts";
 import { api, type ChromeBridgeStatus, type Command, type ChatEvent, type MacGuardState, type MacPage, type SiteLoginsPage, type UseMac } from "./api.ts";
 import { ago } from "./md.tsx";
@@ -12,7 +12,7 @@ import { I } from "./icons.tsx";
 import { CloseButton, Surface, keyAway } from './surface.tsx';
 import { RowMenu, rowMenuOpen } from './RowMenu.tsx';
 import { clientOs, computerLabel, computerName } from "./device.ts";
-import { approvalWays } from "./approvalways.ts";
+import { approvalWays, approvalKey } from "./approvalways.ts";
 import { inOverlay, isTyping } from './typing.ts';
 import { Badge, Dot, Notice, Segmented, Select, Skeleton, Switch, Kbd, Shimmer } from "./ui.tsx";
 import { getLang, t, useT, useTN } from './i18n.ts';
@@ -21,7 +21,7 @@ import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { Label } from "./components/ui/label.tsx";
-import { SetGroup } from "./Settings.tsx";
+import { SetGroup, SetRow } from "./Settings.tsx";
 import { LiveAccesses } from "./LiveAccess.tsx";
 
 type Ev<K extends ChatEvent["kind"]> = Extract<ChatEvent, { kind: K }>;
@@ -33,10 +33,11 @@ export const SITE_LOGINS_EVENT = "taskdesk:site-logins";
 const inElectron = navigator.userAgent.includes("Electron");
 
 /** The person's website logins (requests, the Mac's key), refreshed on SITE_LOGINS_EVENT. */
-export function useSiteLogins(): [SiteLoginsPage | null, () => void] {
+export function useSiteLogins(enabled = true): [SiteLoginsPage | null, () => void] {
   const [p, setP] = useState<SiteLoginsPage | null>(null);
   const load = useCallback(() => void api.siteLogins().then(setP).catch(() => {}), []);
   useEffect(() => {
+    if (!enabled) return;
     load();
     window.addEventListener(SITE_LOGINS_EVENT, load);
     // The computer connected, left or switched its guard: whether it can approve (`onMac`) changed with it. Without
@@ -46,23 +47,53 @@ export function useSiteLogins(): [SiteLoginsPage | null, () => void] {
       window.removeEventListener(SITE_LOGINS_EVENT, load);
       window.removeEventListener(MAC_EVENT, load);
     };
-  }, [load]);
+  }, [load, enabled]);
   return [p, load];
+}
+
+export function useApprovalPrompts(enabled: boolean) {
+  const [page] = useSiteLogins(enabled);
+  const [later, setLater] = useState<Set<string>>(() => new Set());
+  const visible = useMemo(() => page?.available
+    ? [...page.requests, ...(page.phoneOnly ?? [])].filter((r) => !later.has(approvalKey(r)))
+    : [], [page, later]);
+  const putOff = useCallback((id: string) => {
+    const request = visible.find((r) => r.id === id);
+    if (request) setLater((prev) => new Set(prev).add(approvalKey(request)));
+  }, [visible]);
+  useEffect(() => {
+    if (!page?.available) return;
+    const active = new Set([...page.requests, ...(page.phoneOnly ?? [])].map(approvalKey));
+    setLater((prev) => [...prev].every((key) => active.has(key)) ? prev : new Set([...prev].filter((key) => active.has(key))));
+  }, [page]);
+  useEffect(() => {
+    if (!visible.length) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "KeyL" || !e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.repeat || e.defaultPrevented || keyAway() || isTyping(e)) return;
+      e.preventDefault();
+      putOff(visible[0].id);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [visible, putOff]);
+  return useMemo(() => ({ page, visible, putOff }), [page, visible, putOff]);
 }
 
 /** The app's card for open approvals (website logins, cards, 1Password changes, protected accounts, SMS codes). Each
  *  has a button that opens the approval itself: "Approve with Touch ID" shows the computer's own dialog (when it can
  *  approve it; Windows Hello on Windows), "Open on phone" sends the phone a push that opens its Face ID approval. The web app itself cannot
  *  approve (only the two devices can open the tokens). */
-export function SiteLoginRequests({ taskId }: { taskId?: string } = {}) {
+export function SiteLoginRequests({ taskId, prompts }: { taskId?: string; prompts?: ReturnType<typeof useApprovalPrompts> }) {
   const tr = useT();
-  const [page] = useSiteLogins();
+  const [chatPage] = useSiteLogins(!prompts);
+  const page = prompts ? prompts.page : chatPage;
   const [note, setNote] = useState<{ id: string; ok: boolean; text: string } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   // The button whose call runs ("<id>:phone", "<id>:mac", "<id>:deny"): it shimmers until the answer comes.
   const [working, setWorking] = useState<string | null>(null);
   // In a task's chat (taskId): only that task's approvals, as a card right above the reply box.
-  const p = page?.available && taskId ? { ...page, requests: page.requests.filter((r) => r.taskId === taskId), phoneOnly: (page.phoneOnly ?? []).filter((r) => r.taskId === taskId) } : page;
+  const include = (r: { taskId: string; id: string }) => taskId ? r.taskId === taskId : !!prompts?.visible.some((v) => v.id === r.id);
+  const p = page?.available ? { ...page, requests: page.requests.filter(include), phoneOnly: (page.phoneOnly ?? []).filter(include) } : page;
   if (!p?.available || (!p.requests.length && !p.phoneOnly?.length)) return null;
   const run = (id: string, fn: () => Promise<{ ok: boolean }>, ok: string, bad: string, what = "") => {
     setWorking(`${id}:${what}`);
@@ -71,6 +102,11 @@ export function SiteLoginRequests({ taskId }: { taskId?: string } = {}) {
       .catch((e) => setNote({ id, ok: false, text: (e as Error).message }))
       .finally(() => setWorking(null));
   };
+  const laterButton = (id: string) => prompts && (
+    <Button size="sm" disabled={!!working} tip={tr("Hide here and keep the request in its chat") + (prompts.visible[0]?.id === id ? " · ⌥L" : "")} onClick={() => prompts.putOff(id)}>
+      <I.clock /> {tr("Later")}
+    </Button>
+  );
   const phoneButton = (id: string) => (
     <Button size="sm" busy={working === `${id}:phone`} tip={tr("Send your phone a notification that opens this approval (fingerprint or face)")} onClick={() => run(id, () => api.siteLoginsAskPhone(id), tr("Sent to your phone: tap the notification, then Approve (fingerprint or face)."), tr("Your phone did not get it: open Taskdesk on the phone (Settings › Passwords and keys)."), "phone")}>
       <I.phone /> {tr("Open on phone")}
@@ -110,6 +146,7 @@ export function SiteLoginRequests({ taskId }: { taskId?: string } = {}) {
             )}
             {/* In the desktop app, the computer's own dialog is the way: no phone button next to it (approvalways.ts). */}
             {ways(r.onMac).phone && phoneButton(r.id)}
+            {laterButton(r.id)}
           </span>
           {r.macError ? <Notice tone="danger" inline>{r.macError}</Notice> : status(r.id)}
         </div>
@@ -121,7 +158,7 @@ export function SiteLoginRequests({ taskId }: { taskId?: string } = {}) {
             {detail(r.id, `${r.taskTitle} · ${r.what} · ${r.reason}`)}
           </span>
           <span className="hint">{tr(r.kind === "sms" ? "Only your phone can approve this: the code arrives there." : r.kind === "connector" ? "Only your phone can approve this: the connector asks you there." : "Only your phone can approve this: the sign-in lives there.")}</span>
-          <span className="login-request-actions">{phoneButton(r.id)}</span>
+          <span className="login-request-actions">{phoneButton(r.id)}{laterButton(r.id)}</span>
           {status(r.id)}
         </div>
       ))}
@@ -533,7 +570,7 @@ export function MacCmd({
         {notRun && !run && !shown && <NotRun />}
         {run && (
           <span className={`cmd-state ${ok ? "ok" : "failed"}`} data-tip={tr("Last run on the computer: exit code {code}", { code: run.exitCode ?? tr("none") })}>
-            {ok ? <I.check /> : "✗"} {tr("exit {code}", { code: run.exitCode ?? "–" })}
+            {ok ? <I.check /> : <I.close />} {tr("exit {code}", { code: run.exitCode ?? "–" })}
           </span>
         )}
       </div>
@@ -613,35 +650,35 @@ function MacGuard({ guard, online }: { guard: MacGuardState | null; online: bool
     : `${guard.on ? tr(guard.paired ? "Nothing runs on the computer for the server without your approval: unlock on the computer or on your paired phone" : "Nothing runs on the computer for the server without your approval: unlock on the computer") : tr("The server runs commands, chats and tools on the computer without asking you")} · ${tr(guard.paired ? "Phone approvals on" : "Phone approvals off: phone app › Settings › Your computer › Link with your computer")}${guard.unpairQueued ? ` ${tr("(stopping, waits for the computer)")}` : ""}`;
   const can = !!guard && online && guard.setOnMac;
   return (
-    <div className="mrow" data-tip={tip}>
-      <div className="mrow-main">
-        <span className={`team-state ${guard?.on ? "ok" : guard ? "bad" : "wait"}`} />
-        <span className="set-label">{tr("Approve commands first")}</span>
-        <Badge tone={guard?.on ? "ok" : "neutral"}>{!guard ? tr("Computer offline") : `${tr(guard.on ? "On" : "Off")}${guard.live === false ? ` · ${tr("offline")}` : ""}`}</Badge>
-        {can && (
-          <Button size="sm" variant={guard.on ? "ghost" : "primary"} busy={busy === "on" || busy === "off"} disabled={!!busy && busy !== "on" && busy !== "off"} onClick={() => void go(guard.on ? "off" : "on")} tip={tr("Your computer asks you to unlock (fingerprint, face or password); only then it changes")}>
-            {tr(guard.on ? "Turn off" : "Turn on")}
-          </Button>
-        )}
-        <RowMenu label={tr("Approve commands first")} items={can && guard.paired ? [{ label: tr("Forget the phone"), run: () => void go("forget") }] : []} />
+    <>
+      <div className="mrow" data-tip={tip}>
+        <div className="mrow-main">
+          <span className={`team-state ${guard?.on ? "ok" : guard ? "bad" : "wait"}`} />
+          <span className="set-label">{tr("Approve commands first")}</span>
+          <Badge tone={guard?.on ? "ok" : "neutral"}>{!guard ? tr("Computer offline") : `${tr(guard.on ? "On" : "Off")}${guard.live === false ? ` · ${tr("offline")}` : ""}`}</Badge>
+          {can && (
+            <Button size="sm" variant={guard.on ? "ghost" : "primary"} busy={busy === "on" || busy === "off"} disabled={!!busy && busy !== "on" && busy !== "off"} onClick={() => void go(guard.on ? "off" : "on")} tip={tr("Your computer asks you to unlock (fingerprint, face or password); only then it changes")}>
+              {tr(guard.on ? "Turn off" : "Turn on")}
+            </Button>
+          )}
+          <RowMenu label={tr("Approve commands first")} items={can && guard.paired ? [{ label: tr("Forget the phone"), run: () => void go("forget") }] : []} />
+        </div>
+        {busy && busy !== "window" && <div className="mrow-note">{tr("Confirm on your computer (fingerprint, face or password)…")}</div>}
+        {error && <div className="mrow-note bad">{error}</div>}
+        {guard && online && !guard.setOnMac && <div className="mrow-note">{tr("Update Taskdesk on your computer to switch the guard there.")}</div>}
       </div>
       {guard?.on && can && guard.setWindow && (
-        <div className="mrow-main">
-          <span className="set-label">{tr("One approval on the computer lasts")}</span>
+        <SetRow label={tr("One approval on the computer lasts")} tip={tr("The Touch ID sheet on your computer says this time, so you see what you approve")}>
           <Select
             value={String(guard.window ?? 120)}
             ariaLabel={tr("One approval on the computer lasts")}
-            tip={tr("The Touch ID sheet on your computer says this time, so you see what you approve")}
             disabled={!!busy}
             onChange={(v) => void setWindow(Number(v))}
             options={GUARD_WINDOWS.map((m) => ({ value: String(m), label: windowLabel(m, tr) }))}
           />
-        </div>
+        </SetRow>
       )}
-      {busy && busy !== "window" && <div className="mrow-note">{tr("Confirm on your computer (fingerprint, face or password)…")}</div>}
-      {error && <div className="mrow-note bad">{error}</div>}
-      {guard && online && !guard.setOnMac && <div className="mrow-note">{tr("Update Taskdesk on your computer to switch the guard there.")}</div>}
-    </div>
+    </>
   );
 }
 

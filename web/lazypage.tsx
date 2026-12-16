@@ -2,23 +2,16 @@
 // load with their first opening instead of with the app: the start bundle was over 3 MB. Each keeps its own Suspense,
 // so a call site stays a plain <Page .../>. An update that removed an older chunk reloads the page (main.tsx).
 import { Suspense, lazy, type ComponentType, type JSX, type ReactNode } from "react";
-import { Skeleton, SkeletonRows } from "./components/ui/skeleton.tsx";
-import { t } from "./i18n.ts";
+import { HireBotSkeleton, ModelsPageSkeleton, SettingsPageSkeleton, UsageSkeleton } from "./skeletons.tsx";
+
+export type PageSkeletonKind = "settings" | "models" | "usage" | "hire";
 
 /** Shimmering page skeleton shown while a lazy-loaded page chunk downloads (docs/ui.md, "Loading and motion"). */
-export function PageSkeleton({ label }: { label?: string } = {}) {
-  const text = label ?? t("Loading…");
-  return (
-    <div className="lazy-page" role="status" aria-busy="true" aria-label={text}>
-      <Skeleton className="lazy-page-title" />
-      <div className="mgroup">
-        <SkeletonRows rows={3} label={text} className="set-skel" />
-      </div>
-      <div className="mgroup">
-        <SkeletonRows rows={2} label={text} className="set-skel" />
-      </div>
-    </div>
-  );
+export function PageSkeleton({ label, kind = "settings" }: { label?: string; kind?: PageSkeletonKind } = {}) {
+  if (kind === "models") return <ModelsPageSkeleton label={label} />;
+  if (kind === "usage") return <UsageSkeleton label={label} />;
+  if (kind === "hire") return <HireBotSkeleton label={label} />;
+  return <SettingsPageSkeleton label={label} />;
 }
 
 export type LazyPage<P extends object> = ((props: P) => JSX.Element) & { preload: () => void };

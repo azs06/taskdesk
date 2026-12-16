@@ -52,7 +52,7 @@ export function register(router: Router) {
         const self = selfDeviceId(devices, callerAddress(req, url));
         // Matched by the raw network name, shown as "<name>'s <model>" (devicename.ts); the computer that is a place
         // counts first, so its row and the place read the same.
-        const rows = devices.map((d) => ({ ...d, place: placeOfDevice(ctx.person, d.name) }));
+        const rows = devices.map((d) => ({ ...d, place: placeOfDevice(ctx.person, d.name, d.id) }));
         const names = deviceLabels(rows.map((d) => ({ name: d.name, kind: d.kind, first: !!d.place })), personName(ctx.person), getSettings().language);
         return json(res, 200, { on: !!cfg, control: cfg?.control ?? null, devices: rows.map((d, i) => ({ ...d, name: names[i], ...(d.id === self ? { self: true } : {}) })) });
       }

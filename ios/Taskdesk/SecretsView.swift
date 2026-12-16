@@ -202,7 +202,7 @@ struct SecretsView: View {
                     }
                 }
             } else if error == nil {
-                Section { SkeletonRows(count: 3) }
+                Section { SkeletonRows(count: 3, leading: .icon, trailing: .value) }
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }
         }

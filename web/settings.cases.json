@@ -1,5 +1,6 @@
 {
   "about": "One Settings for every Taskdesk app. The desktop/web Settings is the basis: the same groups, sections, order and labels on web, iPhone and Android. Each app keeps its own list in code (web/settingstree.ts, ios/Taskdesk/SettingsTree.swift, android/.../SettingsTree.kt) and a test in each app checks it against this file, so a change here fails every app until all of them follow. `parent` makes a section a page inside another one: it keeps its id, label and page here, but is not a row of the list; its parent's page has a row that opens it (Keys inside Passwords and keys). `on` lists the apps that show a section or row; one that is left out says why in `why` (`later`: not built there yet, see `.claude/rules/settings-parity.md`). Runtime conditions (shared server, admin, a feature switch, the demo) are not part of this file: an app may hide an entry at runtime, never move or rename it. Labels are the English source texts (tr keys).",
+  "accountSelection": { "label": "Use for new chats", "badge": "In use", "on": ["web", "ios", "android"] },
   "groups": ["Preferences", "AI agents", "Connections", "Taskdesk"],
   "profile": { "id": "profile", "label": "Profile settings", "sub": "", "on": ["web", "ios", "android"] },
   "sections": [
@@ -39,6 +40,9 @@
         { "label": "Show Bots" },
         { "label": "Only my chats" }
       ] },
+      { "title": "In the chat", "rows": [
+        { "label": "Steps in the chat" }
+      ] },
       { "title": "Needs you", "rows": [
         { "label": "Sort by urgency" },
         { "label": "Open the next chat after a decision", "on": ["web", "ios", "android"] },
@@ -53,6 +57,7 @@
     ],
     "todos": [
       { "title": "View", "rows": [{ "label": "Show in the sidebar" }, { "label": "To-do style" }, { "label": "Show done ones" }] },
+      { "title": "AI agents", "rows": [{ "label": "Add and edit to-dos" }] },
       { "title": "Groups", "rows": [] },
       { "title": "Bring in to-dos", "rows": [{ "label": "Import to-dos" }] }
     ],
@@ -91,13 +96,13 @@
     "app": [
       { "title": "", "rows": [
         { "label": "Language", "on": ["web", "ios", "android"] },
+        { "label": "Appearance", "on": ["web", "ios", "android"] },
         { "label": "Developer tools" },
         { "label": "Agents may use the clipboard", "on": ["web", "ios", "android"] }
       ] },
       { "title": "Sidebar", "rows": [
         { "label": "Later" },
-        { "label": "Scheduled" },
-        { "label": "Bots" }
+        { "label": "Scheduled" }
       ] },
       { "title": "Links", "rows": [
         { "label": "Open links in", "on": ["web", "ios", "android"] }
@@ -110,7 +115,7 @@
         { "label": "Welcome tour" },
         { "label": "Privacy policy", "on": ["web", "ios", "android"] }
       ] },
-      { "title": "Advanced", "on": ["web"], "why": "the Inbox is on the computer only", "rows": [
+      { "title": "Advanced", "rows": [
         { "label": "Inbox" },
         { "label": "Undo send" }
       ] }
@@ -191,6 +196,7 @@
     "browser": [
       { "title": "", "rows": [
         { "label": "Live view" },
+        { "label": "Home IP" },
         { "label": "Network exit per site" },
         { "label": "Sign out after each chat" }
       ] },

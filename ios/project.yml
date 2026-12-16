@@ -39,6 +39,8 @@ targets:
       # view, made by scripts/phonesetup-bundle.mjs. A resource, never compiled (Xcode would put a .js into Compile Sources).
       - path: Taskdesk/phonesetup.bundle.js
         buildPhase: resources
+      - path: ../web/mobile-pick.js
+        buildPhase: resources
       # The demo's sample tasks (Demo.swift), the same file the web, the desktop app and Android read.
       - path: ../web/demo.json
         buildPhase: resources
@@ -212,6 +214,8 @@ targets:
       - TaskdeskTests
       - path: ../web/view.cases.json  # the same cases as web/view.test.ts
         buildPhase: resources
+      - path: ../web/search.cases.json  # the one search rule (SearchMatch.swift), the same cases as web/search.test.ts
+        buildPhase: resources
       - path: ../web/demo.json  # DemoTests: the demo shows exactly these sample tasks
         buildPhase: resources
       - path: ../web/connection.cases.json  # the request rule, the same cases as Android's ConnectionRulesTest
@@ -222,10 +226,25 @@ targets:
         buildPhase: resources
       - path: ../web/picker.cases.json  # elements picked in the preview, the same cases as web/picker.test.ts
         buildPhase: resources
-      - path: ../web/plan.cases.json  # the step list's cases (web/plan.test.ts)
-      - path: ../web/toolgroup.cases.json  # the chat's step groups, the same cases as web/toolgroup.test.ts
+      - path: ../shared/feed/workline.cases.json  # the working line and the step list, the same cases as shared/feed/workline.test.ts
         buildPhase: resources
-      - path: ../web/toolargs.cases.json  # the lines of an opened step, the same cases as web/toolitem.test.ts
+      - path: ../shared/feed/toolgroup.cases.json  # the chat's step groups, the same cases as shared/feed/toolgroup.test.ts
+        buildPhase: resources
+      - path: ../web/linkcard.cases.json  # the card of a page or a visual, the same cases as web/linkcard.test.ts
+        buildPhase: resources
+      - path: ../shared/items/toolargs.cases.json  # the lines of an opened step, the same cases as shared/items/toolitem.test.ts
+        buildPhase: resources
+      - path: ../shared/feed/turnfold.cases.json  # the fold of finished turns, the same cases as shared/feed/turnfold.test.ts
+        buildPhase: resources
+      - path: ../shared/items/noteitem.cases.json  # Taskdesk's own lines in the chat, the same cases as shared/items/noteitem.test.ts
+        buildPhase: resources
+      - path: ../shared/items/originsummary.cases.json  # the Automation row's summary, the same cases as shared/items/originsummary.test.ts
+        buildPhase: resources
+      - path: ../shared/items/stepnote.cases.json  # orchestrator notes, commands and compactions, the same cases as shared/items/stepnote.test.ts
+      - path: ../shared/items/activityitem.cases.json  # activity rows, the same cases as shared/items/activityitem.test.ts
+      - path: ../shared/items/stepsub.cases.json  # a subagent's progress on its step, the same cases as shared/items/stepsub.test.ts
+        buildPhase: resources
+      - path: ../shared/contracts/chatitem.cases.json  # the chat items as the server sends them (Gen/ChatItem.swift), the same cases as shared/contracts/contracts.test.ts
         buildPhase: resources
       - path: ../web/quote.cases.json  # reply quotes, the same cases as web/quote.test.ts
         buildPhase: resources

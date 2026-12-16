@@ -97,6 +97,12 @@ describe('webhooks store & security', () => {
     assert.throws(() => webhooks.createWebhook('alice', { name: 'One too many' }), /At most/);
   });
 
+  test('rejects duplicate webhook name for the same person but allows it for another person', () => {
+    webhooks.createWebhook('alice', { name: 'GitHub CI' });
+    assert.throws(() => webhooks.createWebhook('alice', { name: 'github ci' }), /already there/);
+    assert.equal(webhooks.createWebhook('bob', { name: 'github ci' }).webhook.name, 'github ci');
+  });
+
   test('per-token sliding-window rate limiter', () => {
     const t0 = 10_000;
     for (let i = 0; i < webhooks.WEBHOOK_RATE_LIMIT; i++) {

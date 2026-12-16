@@ -11,6 +11,18 @@ Android (`android/…/Theme.kt`) apps use the same tokens and button kinds. Wher
 1. **Buttons.** `<Button>` / `<IconButton>` (web/ui.tsx), never a raw `<button>` with its own look. One primary
    (dark) button per area. Row actions are outline buttons, minor ones ghost, destructive ones `danger`. No action is
    plain text. Heights: 36 px (default) or 32 px (`sm`); icon buttons 30 px.
+   Use small icon-only buttons for recurring actions in rows, cards and toolbars, including run now, pause,
+   resume, stop and settings. Give each control a localized accessible name and a tooltip describing what it
+   does in its current state. Distinguish the scope of similar actions, such as pausing checks and pausing
+   optimization. Keep keyboard focus visible and the touch target easy to hit. Spell out commitments and
+   destructive consequences in the confirmation step. Keep command names searchable in the command palette.
+1a. **One height per row.** Controls with a visible box (buttons, fields, a search box, a segmented control, a
+   filter or Display button) that stand next to each other share one height: a page header or toolbar uses `sm`
+   (32 px) for all of them, the primary button included; a form row or dialog footer uses the default (36 px) for
+   all. Ghost icon buttons (no box) may sit next to either. A field next to a button takes the button's height
+   (`--control-h` / `--control-h-sm`), never a height of its own. The phone apps use the platform's toolbar items,
+   which the system sizes alike; no hand-sized capsule between them. Checked by the design audit (`mixed-height`,
+   scripts/design-audit.mjs) on every page and window size.
 2. **Every control is a shadcn part.** Fields `Input`/`Textarea`, dropdowns `Select`, checkboxes `Checkbox`, one pick
    of a list `RadioGroup` or `Segmented`, on/off `Switch`, toggles `Chip`, action menus `DropdownMenu`, right-click
    menus `ContextMenu`, small floating panels `Popover`, modals `Dialog`, folding parts `Collapsible`. Radix gives
@@ -44,15 +56,21 @@ Android (`android/…/Theme.kt`) apps use the same tokens and button kinds. Wher
      "Searching…" / "Starting…" text, a spinner, a pulse of its own or bouncing dots. A failed load ends the shimmer
      and shows the error; nothing shimmers forever.
    - One look per platform, the same parts under the same names (each drawn in its platform's own way): web
-     `Skeleton`, `SkeletonRows`, `PageSkeleton`, `Shimmer`, `<Button busy>` (`web/ui.tsx`); iPhone `Skeleton`,
-     `SkeletonRows`, `ShimmerMark`, `ShimmerText`, `.shimmer()`, `.busy()` (`ios/Taskdesk/Loading.swift`); Android
-     `Skeleton`, `SkeletonRows`, `ShimmerMark`, `ShimmerText`, `Modifier.shimmer()`, `Modifier.busy()`
-     (`android/…/ui/Loading.kt`); the desktop app's own pages a shimmering text (`.shim` in `electron/connect.cjs`,
-     `install.cjs`, `cloudpage.cjs`); the page before the web app runs a shimmering outline of the app
-     (`web/index.html`).
-   - Use `Skeleton` / `SkeletonRows` / `PageSkeleton` while content or a lazy-loaded page loads (the shape of what
-     comes), `Shimmer` for a line or badge that waits ("Checking the code…"), and `<Button busy>` while a click is
-     answered (its label shimmers, its size stays). A running step's label shimmers (tool rows, the working line).
+     `Skeleton`, `SkeletonRows`, `SetRowsSkeleton`, `PageSkeleton`, `Shimmer`, `<Button busy>` (`web/ui.tsx`) plus
+     layout-coupled screen skeletons (`web/skeletons.tsx`, `web/css/skeletons.css`); iPhone `Skeleton`,
+     `SkeletonRows` (with `leading`/`trailing`), `SkeletonBarChart`, `.skeletonPlaceholder()`, `ShimmerMark`,
+     `ShimmerText`, `.shimmer()`, `.busy()` (`ios/Taskdesk/Loading.swift`); Android `Skeleton`, `SkeletonRows` (with
+     `SkeletonLeading`/`SkeletonTrailing`/`divided`), `SkeletonBarChart`, `ShimmerMark`, `ShimmerText`,
+     `Modifier.shimmer()`, `Modifier.busy()` (`android/…/ui/Loading.kt`); the desktop app's own pages a shimmering
+     text (`.shim` in `electron/connect.cjs`, `install.cjs`, `cloudpage.cjs`); the page before the web app runs a
+     shimmering outline of the app (`web/index.html`).
+   - Use layout-coupled screen skeletons (`web/skeletons.tsx` and the co-located phone equivalents registered in
+     `design/skeletons.json`, checked by `web/skeletons.test.ts`) so every loading screen reuses the real layout
+     containers/rows and stays in sync on future adjustments; `SetRowsSkeleton` / `SkeletonRows` for Settings groups
+     and generic lists (title always wider than meta), `Shimmer` for a line or badge that waits ("Checking the code…"),
+     and `<Button busy>` while a click is answered (its label shimmers, its size stays). The working line shimmers
+     while the agent writes; a running tool row keeps its known label calm with a live dot and shimmers `Running…`
+     only inside its opened detail while waiting for output.
    - Coming in: `td-enter` (fade and a 4 px rise) for what appears (toasts, banners, cards, new rows); `td-pop` (fade
      and scale from 95 %) for what opens over the page, the same as the shadcn overlays. Going: a short fade.
    - Hover and press change colour only. `prefers-reduced-motion` stops all of it. Determinate progress stays a
@@ -86,10 +104,12 @@ font sizes, radii, z-index values, fixed inline styles, inline `<svg>` outside `
 hand-written class of a part that has a component (`part-class`, `badge` → `<Badge>`, `notice` and `field-error` → `<Notice>`, `dot` → `<Dot>`, `progress` → `<Progress>`, `empty` → `<Empty>`, `seg` → `<Segmented>`, `chip-btn` → `<Chip>`, `menu` → `<Menu>`), a hand-made `role="menu"` popover (`menu-raw`), a native field, dropdown, `<details>` or hand-made scrim outside the
 parts (`control-raw`), a `Select` inside a `<label>` (`select-in-label`), a toggle hover that makes an off toggle look
 on (`toggle-hover`), SwiftUI's `.borderedProminent` on the iPhone (`prominent-raw`: its label is always white, white on
-the near-white ink in dark mode; use `InkButtonStyle`), `all: unset`
+the near-white ink in dark mode; use `InkButtonStyle`), styled/filled buttons inside phone navigation toolbars
+(`toolbar-button`: iOS 26 already wraps every `ToolbarItem` in Liquid Glass chrome so `.buttonStyle(…)` draws a button
+inside a pill; Android `TopAppBar` `actions` use `TextButton`/`IconButton`, not `Button`), `all: unset`
 (`css-unset`), a selector given a rule a second time outside `@media` (`selector-dup`; `.a, .b { … }` lists are fine),
 and every rule in `web/styles.css` (`styles-rule`: that file only shrinks, new CSS goes into `web/css/`). Today's findings are in `design/lint-baseline.json`; the counts may only go
-down: after a fix run `node scripts/design-lint.mjs --update`. `--list` prints every finding. A value that must
+down (checked against both `design/lint-baseline.json` and the git base commit, so feature PRs do not need to edit `design/lint-baseline.json` when counts drop — only run `node scripts/design-lint.mjs --update` when intentionally resyncing the snapshot or adding a rule). `--list` prints every finding. A value that must
 stay gets `design-lint: allow <reason>` on its line. Rules and tests: `scripts/design-lint.mjs`.
 
 ## Design audit

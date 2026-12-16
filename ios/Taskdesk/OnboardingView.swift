@@ -207,7 +207,7 @@ struct OnboardingView: View {
                     modelReady ? tr("That is the one thing Taskdesk needs. Then an agent sets up the rest with you: your apps and the phone.")
                         : tr("Your agents think with an AI subscription you already have. Sign in once; Taskdesk uses it for every chat."))
             if modelReady {
-                Label(tr("Ready"), systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.live)
+                Label(tr("Ready"), systemImage: "checkmark.circle").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.live)
                 SetupPrimaryButton(title: tr("Continue"), busy: busy) { Task { await modelDone() } }
             } else {
                 ForEach(Self.choices) { c in
@@ -234,7 +234,7 @@ struct OnboardingView: View {
             heading(ghSignedIn ? tr("GitHub is connected") : tr("Connect GitHub"),
                     tr("Agents report bugs as issues for you, and code only in the repositories you pick. You can do it later too: it stays on the setup checklist."))
             if ghSignedIn {
-                Label(tr("Signed in to GitHub."), systemImage: "checkmark.circle.fill").foregroundStyle(Palette.live)
+                Label(tr("Signed in to GitHub."), systemImage: "checkmark.circle").foregroundStyle(Palette.live)
                 if let s = installUrl, let u = URL(string: s), u.scheme == "https" {
                     Button(tr("Pick repositories")) { UIApplication.shared.open(u) }.font(.subheadline.weight(.semibold))
                 }
@@ -253,7 +253,7 @@ struct OnboardingView: View {
                         }
                     }
                     .font(.subheadline.weight(.semibold))
-                    ShimmerText(tr("Waiting for GitHub…"), font: .footnote)
+                    Text(tr("Finish signing in on GitHub. Taskdesk continues automatically.")).font(.footnote).foregroundStyle(Palette.inkMuted)
                 } else if gh != nil {
                     ShimmerText(tr("Starting…"), font: .footnote)
                 } else {

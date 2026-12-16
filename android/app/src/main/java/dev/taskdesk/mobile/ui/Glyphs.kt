@@ -35,6 +35,7 @@ object Glyphs {
             .addPath(addPathNodes(d), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Butt).build()
     }
 
+    val InboxTab = icon("Inbox", "M4,4V20H20V4ZM6,6V13H9L11,15H13L15,13H18V6ZM6,15V18H18V15H16L14,17H10L8,15Z")
     val Minus = icon("Minus", "M19,13H5v-2h14v2z")
     /** An arrow in a circle (arrow_circle_right, outlined): a handover offered to me in the task list. */
     val Handover = icon("Handover", "M2,12c0,5.52 4.48,10 10,10s10,-4.48 10,-10S17.52,2 12,2S2,6.48 2,12zM20,12c0,4.42 -3.58,8 -8,8s-8,-3.58 -8,-8s3.58,-8 8,-8S20,7.58 20,12zM12,8l-1.41,1.41L12.17,11H8v2h4.17l-1.59,1.59L12,16l4,-4L12,8z")
@@ -75,6 +76,8 @@ object Glyphs {
     /** Outlined circle with a check and an alert circle (check_circle_outline, error_outline): Done and Error marks of a task row. */
     val CheckCircle = icon("CheckCircle", "M16.59,7.58L10,14.17l-3.59,-3.58L5,12l5,5 8,-8zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z")
     val ErrorCircle = icon("ErrorCircle", "M11,15h2v2h-2zM11,7h2v6h-2zM11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8z")
+    /** A compaction of the session (two arrows toward each other). */
+    val Compact = icon("Compact", "M7.41,18.59L8.83,20 12,16.83 15.17,20l1.41,-1.41L12,14l-4.59,4.59zM16.59,5.41L15.17,4 12,7.17 8.83,4 7.41,5.41 12,10l4.59,-4.59z")
     val Repeat = icon("Repeat", "M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4z")
     val SmartToy = icon("SmartToy", "M20,9V7c0,-1.1 -0.9,-2 -2,-2h-3c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5H6C4.9,5 4,5.9 4,7v2c-1.66,0 -3,1.34 -3,3s1.34,3 3,3v4c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2v-4c1.66,0 3,-1.34 3,-3S21.66,9 20,9zM7.5,11.5c0,-0.83 0.67,-1.5 1.5,-1.5s1.5,0.67 1.5,1.5S9.83,13 9,13 7.5,12.33 7.5,11.5zM16,17H8v-2h8V17zM15,13c-0.83,0 -1.5,-0.67 -1.5,-1.5S14.17,10 15,10s1.5,0.67 1.5,1.5S15.83,13 15,13z")
     val Key = icon("Key", "M12.65,10C11.83,7.67 9.61,6 7,6c-3.31,0 -6,2.69 -6,6s2.69,6 6,6c2.61,0 4.83,-1.67 5.65,-4H17v4h4v-4h2v-4H12.65zM7,14c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z")
@@ -90,7 +93,7 @@ object Glyphs {
     val Circle = icon("Circle", RING)
     val CircleDashed = dashedRing()
     val CircleHalf = icon("CircleHalf", RING, "M12,7L12,17A5,5 0 0,0 12,7z")
-    val CircleThreeQuarter = icon("CircleThreeQuarter", RING, "M12,7A5,5 0 1,1 7,12H12z")
+    val Review = icon("Review", RING, "M5,12Q12,2 19,12Q12,22 5,12ZM7,12Q12,18 17,12Q12,6 7,12ZM10.5,12a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0")
     val CancelCircle = icon("CancelCircle", "M14.59,8L12,10.59 9.41,8 8,9.41 10.59,12 8,14.59 9.41,16 12,13.41 14.59,16 16,14.59 13.41,12 16,9.41 14.59,8z", RING)
     /** Outlined "i" in a circle (info_outline): a note callout. */
     val Info = icon("Info", "M11,7h2v2h-2zM11,11h2v6h-2z", RING)

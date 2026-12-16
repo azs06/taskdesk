@@ -120,8 +120,19 @@ export function subscriptionsShown(person: string | null, providers: Provider[] 
   return orderSubscriptions(shownProviders(providers), s.fallback.order.map(baseIdOf));
 }
 
+/** The account the person picked by hand ("Use for new chats") while it still exists and has what it needs to start. */
+export function preferredProvider(person: string | null, providers: Provider[] = listProviders()): Provider | null {
+  const pref = getSettings(person).preferredAccount;
+  if (!pref) return null;
+  const id = pref.agent === 'claude' ? 'claude' : pref.account;
+  const p = providers.find((x) => x.id === id);
+  return p && looksReady(p, person) ? p : null;
+}
+
 /** The first subscription that looks ready (no network call), for Automatic's start; null when the person has none. */
 export function firstSubscription(person: string | null, providers: Provider[] = listProviders()): Provider | null {
+  const pref = preferredProvider(person, providers);
+  if (pref && (subscriptionOf(pref, person) || autoSwitchOf(pref, person))) return pref;
   return subscriptionsFor(person, providers).find((p) => looksReady(p, person)) ?? null;
 }
 
@@ -136,13 +147,15 @@ export function autoStart(person: string | null, providers: Provider[] = listPro
 }
 
 /**
- * The provider a new task starts on when none was picked: the one the person made default (⇧A), else their first ready
- * subscription (their order), else the first other provider that has what it needs. No vendor comes first by itself.
- * The first provider when nothing fits (the task then says what is missing).
+ * The provider a new task starts on when none was picked: the one the person made default (⇧A), else their manual
+ * account pick ("Use for new chats"), else their first ready subscription (their order), else the first other provider
+ * that has what it needs. No vendor comes first by itself. The first provider when nothing fits (the task then says what is missing).
  */
 export function defaultProvider(person: string | null, providers: Provider[] = listProviders()): { provider: string; model?: string } {
   const use = getSettings(person).use;
   if (use && providers.some((p) => p.id === use.provider)) return use;
+  const pref = preferredProvider(person, providers);
+  if (pref) return { provider: pref.id };
   const sub = firstSubscription(person, providers);
   if (sub) return { provider: sub.id };
   const other = providers.find((p) => looksReady(p, person));

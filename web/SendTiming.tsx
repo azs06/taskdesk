@@ -7,7 +7,7 @@ import { ariaKeys } from "./keys.ts";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "./api.ts";
-import { Button, IconButton, Kbd, Menu, Segmented } from "./ui.tsx";
+import { Badge, Button, IconButton, Kbd, Menu, Segmented } from "./ui.tsx";
 import { I } from "./icons.tsx";
 import { t, useT, whenAt } from "./i18n.ts";
 import { history, record, recordCant, undoable, type UndoStep } from "./undo.ts";
@@ -521,7 +521,7 @@ export function ScheduledView({ sources, threads, onOpen, flash, badge }: { sour
               {badge(s)}
               <span className="ib-who">{to || (s ? channelName(s.channel) : "")}</span>
               <span className="ib-line">
-                {it.state === "failed" ? <span className="ib-tag urg">{tr("Not sent")}</span> : <span className="ib-tag draft">{tr("Scheduled")}</span>}
+                {it.state === "failed" ? <Badge size="sm" tone="bad" className="ib-tag">{tr("Not sent")}</Badge> : <Badge size="sm" tone="outline" className="ib-tag">{tr("Scheduled")}</Badge>}
                 <span className="ib-subj">{subject}</span>
                 <span className="ib-pv">— {it.state === "failed" ? it.error : (it.body.text ?? "").replace(/\s+/g, " ").slice(0, 160)}</span>
               </span>

@@ -166,3 +166,14 @@ test('userIds: mentions in attachment pretexts and titles count too', () => {
   const m = { user: 'U111', attachments: [{ pretext: 'cc <@U999>', title: 'see <@U888>', text: 'body <@U777>' }] }
   assert.deepEqual([...v.userIds(m)].sort(), ['U111', 'U777', 'U888', 'U999'])
 })
+
+test('an attachment with only a fallback: its mentions and emoji are looked up, as the view shows that text', () => {
+  const m = { attachments: [{ fallback: 'Please ask <@U777> :shipit:' }] }
+  assert.deepEqual([...v.userIds(m)], ['U777'])
+  assert.deepEqual([...v.emojiNames(m)], ['shipit'])
+  assert.equal(v.viewMessage(m, 'U1', '', 'C1').attachments[0].text, 'Please ask <@U777> :shipit:')
+  // With a text, the fallback is not shown, so it adds nothing
+  const both = { attachments: [{ text: 'Done', fallback: 'Done by <@U888> :tada:' }] }
+  assert.deepEqual([...v.userIds(both)], [])
+  assert.deepEqual([...v.emojiNames(both)], [])
+})

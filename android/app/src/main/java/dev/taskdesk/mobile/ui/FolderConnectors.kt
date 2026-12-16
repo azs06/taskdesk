@@ -78,7 +78,7 @@ internal fun FolderConnectorsPage(api: Api, offline: Boolean, onBack: () -> Unit
         note?.let { n -> item { NoteRow(n) } }
         error?.let { e -> item { Text(e, color = p.danger, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp)) } }
         if (data == null) {
-            if (error == null) item { SkeletonRows(3) }
+            if (error == null) item { SkeletonRows(3, leading = SkeletonLeading.ICON, trailing = SkeletonTrailing.CHEVRON) }
             return@Page
         }
         rules.forEachIndexed { i, r ->

@@ -1,7 +1,12 @@
 package dev.taskdesk.mobile.ui
 
 import dev.taskdesk.mobile.tr
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +31,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +76,20 @@ object ChatMenu {
     data class Tile(val label: String, val value: String, val warn: Boolean = false)
 
     fun tiles(b: BotStats, now: Long = System.currentTimeMillis()): List<Tile> {
+        if (b.channel == "inbox") {
+            val ib = b.ib
+            val state = when {
+                ib?.on == false -> "Off"
+                b.working -> "Working now"
+                else -> "On"
+            }
+            return listOf(
+                Tile("Inbox manager", state, warn = b.stuck != null), // i18n-ignore
+                Tile("Looked at", "${ib?.looked ?: 0}"), // i18n-ignore
+                Tile("Drafts ready", "${ib?.drafts ?: 0}"), // i18n-ignore
+                Tile("AI use", money(b.aiCost ?: 0.0)), // i18n-ignore
+            )
+        }
         val outcome = b.bot.metric?.text?.takeIf { it.isNotBlank() } ?: Bots.state(b)
         val shipped = if (b.shipped == 1) "1 PR" else "${b.shipped} PRs"
         val budget = if (b.budget > 0) b.budget else b.bot.budget
@@ -92,6 +112,11 @@ object ChatMenu {
 
 /** A tile's value in the app's language (ChatMenu.tiles stays English: its tests run on it). */
 private fun shownTile(t: ChatMenu.Tile, b: BotStats): String = when (t.label) {
+    "Inbox manager" -> when { // i18n-ignore
+        b.ib?.on == false -> tr("Off")
+        b.working -> tr("Working now")
+        else -> tr("On")
+    }
     "Outcome" -> b.bot.metric?.text?.takeIf { it.isNotBlank() } ?: botState(b) // i18n-ignore
     "Shipped" -> if (b.shipped == 1) tr("{n} PR", "n" to 1) else tr("{n} PRs", "n" to b.shipped) // i18n-ignore
     "Next" -> when { // i18n-ignore
@@ -147,18 +172,37 @@ fun BotTiles(b: BotStats, onOpen: () -> Unit) {
     }
 }
 
-/** Under a queued message (the agent has not read it yet): Send now (stop the turn and send it) and Cancel. */
+/** Under a queued message (the agent has not read it yet): Send now (stop the turn and send it), Edit (back into the
+ *  reply box), and Cancel. Only shows a status line when the chat is idle or the engine cannot read mid-turn. */
 @Composable
-fun QueuedBar(sendingNow: Boolean, enabled: Boolean, onSendNow: () -> Unit, onCancel: () -> Unit) {
+fun QueuedBar(
+    sendingNow: Boolean,
+    liveQueue: Boolean = true,
+    busy: Boolean = true,
+    enabled: Boolean,
+    onSendNow: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onCancel: () -> Unit,
+) {
     val p = LocalPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            tr("Queued"), style = MaterialTheme.typography.labelSmall, color = p.inkMuted,
-            modifier = Modifier.background(p.surfaceStrong, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-        if (sendingNow) ShimmerText(tr("Sending now…"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelSmall)
-        else {
+    AnimatedVisibility(
+        visible = !sendingNow,
+        exit = fadeOut(tween(180)) + shrinkVertically(tween(180)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!busy || !liveQueue) {
+                Text(
+                    tr(if (!busy) "Waiting for the next turn." else "Starts when this turn ends."),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.inkMuted,
+                )
+            }
             TextButton(onClick = onSendNow, enabled = enabled) { Text(tr("Send now"), style = MaterialTheme.typography.labelMedium) }
+            if (onEdit != null) TextButton(
+                onClick = onEdit,
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = tr("Edit: back into the reply box, out of the queue") },
+            ) { Text(tr("Edit"), style = MaterialTheme.typography.labelMedium) }
             TextButton(onClick = onCancel, enabled = enabled) { Text(tr("Cancel"), style = MaterialTheme.typography.labelMedium) }
         }
     }
@@ -235,19 +279,41 @@ fun RemindAtDialog(onPick: (Long) -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/** Formats a turn's elapsed time (e.g. "12s", "1m 4s", "1h 2m"). */
+fun formatTurnElapsed(ms: Long): String {
+    val s = (ms / 1000L).coerceAtLeast(0L)
+    if (s < 60L) return "${s}s"
+    val m = s / 60L
+    val r = s % 60L
+    if (m < 60L) return if (r > 0L) "${m}m ${r}s" else "${m}m"
+    val h = m / 60L
+    val rm = m % 60L
+    return if (rm > 0L) "${h}h ${rm}m" else "${h}h"
+}
+
 /** The Working line at the end of the chat (web/Chat.tsx `.working`, iPhone `workingLine`): three live dots, what the
- *  agent does right now (Task.now) and Stop. It shows from the moment a reply leaves this phone until the turn ends, so
- *  the person sees the agent took the message and thinks. A task waiting for room shows its reason and Start now. */
+ *  agent does right now (Task.now), elapsed turn time, and Stop. */
 @Composable
 fun WorkingLine(
     task: dev.taskdesk.mobile.api.TaskItem,
     enabled: Boolean,
     onStop: () -> Unit,
     onStartNow: () -> Unit,
+    thinking: Boolean = false,
 ) {
     val p = LocalPalette.current
     val wait = task.placeWait?.takeIf { !task.busy }
     val now = task.now?.takeIf { task.busy && it.text.isNotBlank() }
+    val startedAt = task.turnStartedAt
+    var tickMs by remember(startedAt, task.busy) { mutableStateOf(System.currentTimeMillis()) }
+    if (task.busy && startedAt != null) {
+        LaunchedEffect(startedAt, task.busy) {
+            while (true) {
+                kotlinx.coroutines.delay(1000)
+                tickMs = System.currentTimeMillis()
+            }
+        }
+    }
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
@@ -256,19 +322,31 @@ fun WorkingLine(
         WorkWave(Modifier.height(16.dp))
         val step = now?.step
         val of = now?.of
-        Text(
-            when {
-                wait != null -> if (wait.reason.isBlank()) tr("Waiting for room") else tr("Waiting for room: {reason}", "reason" to wait.reason)
-                now != null && step != null && of != null && of > 0 -> now.text + " · " + tr("step {step} of {of}", "step" to step, "of" to of)
-                now != null -> now.text
-                else -> tr("Working…")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = p.inkMuted,
-            maxLines = if (wait != null) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        if (task.busy && thinking) {
+            ShimmerText(tr("Thinking"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text(
+                when {
+                    wait != null -> if (wait.reason.isBlank()) tr("Waiting for room") else tr("Waiting for room: {reason}", "reason" to wait.reason)
+                    now != null && step != null && of != null && of > 0 -> now.shown() + " · " + tr("step {step} of {of}", "step" to step, "of" to of)
+                    now != null -> now.shown()
+                    else -> tr("Working…")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = p.inkMuted,
+                maxLines = if (wait != null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (task.busy && startedAt != null) {
+            Text(
+                formatTurnElapsed((tickMs - startedAt.toLong()).coerceAtLeast(0L)),
+                style = MaterialTheme.typography.labelSmall,
+                color = p.inkFaint,
+                maxLines = 1,
+            )
+        }
         if (wait != null) TextButton(onClick = onStartNow, enabled = enabled) { Text(tr("Start now"), style = MaterialTheme.typography.labelMedium) }
         else if (task.busy) TextButton(onClick = onStop, enabled = enabled) { Text(tr("Stop"), style = MaterialTheme.typography.labelMedium) }
     }

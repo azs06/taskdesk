@@ -6,6 +6,7 @@
 
 import type { Task } from './store.ts';
 import { HEAVY } from '../web/tasksync.ts';
+import { matches as searchMatches } from '../web/search.ts';
 
 export { HEAVY };
 
@@ -54,17 +55,9 @@ export const MAX_PAGE = 200;
 
 export type ArchivePage<T> = { tasks: T[]; /** The cursor of the next page, null at the end. */ next: string | null; /** How many tasks the archive holds (matching `q`). */ total?: number };
 
-/** The words of a search, lower case. */
-const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
-
-/** Every word somewhere in the task's title, prompt, brief, folder or id. */
+/** Every term somewhere in the task's title, prompt, brief, folder or id (case and accents do not count). */
 export function matches(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd'> & { brief?: string }, q: string): boolean {
-  return matchesWords(t, words(q));
-}
-
-function matchesWords(t: Pick<Task, 'id' | 'title' | 'prompt' | 'cwd'> & { brief?: string }, terms: string[]): boolean {
-  const hay = `${t.title ?? ''} ${t.prompt ?? ''} ${t.brief ?? ''} ${t.cwd ?? ''} ${t.id}`.toLowerCase();
-  return terms.every((w) => hay.includes(w));
+  return searchMatches([t.title, t.prompt, t.brief, t.cwd, t.id], q);
 }
 
 /**
@@ -79,11 +72,11 @@ export function archivePage<T extends Pick<Task, 'id' | 'title' | 'prompt' | 'cw
   const asked = Math.floor(Number(opts.limit));
   const limit = Math.min(MAX_PAGE, asked > 0 ? asked : PAGE);
   const cur = parseCursor(opts.before);
-  const terms = words(opts.q ?? '');
+  const q = opts.q ?? '';
   let total = 0;
   const after: T[] = [];
   for (const t of list) {
-    if (t.status !== 'archived' || (terms.length && !matchesWords(t, terms))) continue;
+    if (t.status !== 'archived' || !matches(t, q)) continue;
     // The total includes earlier pages, but only the remaining rows need sorting.
     total++;
     if (!cur || archivedTime(t) < cur.time || (archivedTime(t) === cur.time && t.id < cur.id)) after.push(t);

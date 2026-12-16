@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taskdesk.dev/contracts/chatitem.schema.json",
+  "title": "ChatItem",
+  "description": "One row of a task's chat as the server serves it: the event's `item`, next to the event's older fields. One type per kind of row, told apart by `type`. The server sets every field (labels as keys + vars, icons, status); the apps only draw it. An app skips an item whose `type` it does not know. Generated into TypeScript, Swift and Kotlin by scripts/gen-contracts.ts; change it here only.",
+  "$defs": {
+    "ItemStatus": {
+      "description": "Where the row's work stands. `interrupted`: its turn ended (a stop, a restart, an error) before it finished.",
+      "enum": ["pending", "running", "completed", "failed", "cancelled", "interrupted"]
+    },
+    "Phase": {
+      "description": "What an agent text is: words on the way (`commentary`) or the answer that ends its turn (`final_answer`).",
+      "enum": ["commentary", "final_answer"]
+    },
+    "OriginKind": {
+      "description": "Who made a message to the agent: the person, an automation (a scheduled run, a gate, the Inbox), another task's agent, the orchestrator, or Taskdesk itself.",
+      "enum": ["person", "automation", "agent", "orchestrator", "taskdesk"]
+    },
+    "Tone": {
+      "description": "How a notice may be shown: `warn` and `danger` stay in sight, `info` and `retry` are quiet.",
+      "enum": ["info", "retry", "warn", "danger"]
+    },
+    "ActionKey": {
+      "description": "The one button a notice may carry: send the message again, switch the account, sign in to the provider again, move the task, prioritize a waiting chat.",
+      "enum": ["retry", "switchAccount", "signIn", "move", "prioritize"]
+    },
+    "RanBy": {
+      "description": "Who ran a command: the agent, the person from a card (here or on their computer), or Taskdesk (a slash command it answers itself).",
+      "enum": ["agent", "person", "mac", "taskdesk"]
+    },
+    "FileChangeKind": { "enum": ["edit", "create", "delete"] },
+    "RequestKind": {
+      "description": "The card: a question (`ask`), a done report (`done`), a decision stack (`stack`).",
+      "enum": ["ask", "done", "stack"]
+    },
+    "RequestStatus": { "enum": ["pending", "answered", "closed"] },
+    "CompactTrigger": { "enum": ["manual", "auto"] },
+    "Part": {
+      "description": "A label as a key and its values, each app translates it (`{name}` in the key is filled from `vars`, a nested part from `subs`).",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "vars": { "type": "object", "additionalProperties": { "type": "string" } },
+        "subs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Part" } }
+      },
+      "required": ["key"]
+    },
+    "Source": {
+      "description": "The integration a step used (an MCP server), its name as people know it.",
+      "type": "object",
+      "properties": { "name": { "type": "string" } },
+      "required": ["name"]
+    },
+    "Origin": {
+      "type": "object",
+      "properties": {
+        "kind": { "$ref": "#/$defs/OriginKind" },
+        "person": { "type": "string", "description": "kind person: who typed it (shared servers)." },
+        "jobId": { "type": "string", "description": "kind automation: the scheduled job that sent it." },
+        "taskId": { "type": "string", "description": "kind agent: the task whose agent sent it." }
+      },
+      "required": ["kind"]
+    },
+    "Action": {
+      "type": "object",
+      "properties": {
+        "key": { "$ref": "#/$defs/ActionKey" },
+        "arg": { "type": "string", "description": "What the action works on (the message to send again, the account, the place)." }
+      },
+      "required": ["key"]
+    },
+    "TaskRef": {
+      "type": "object",
+      "properties": { "id": { "type": "string" }, "title": { "type": "string" } },
+      "required": ["id", "title"]
+    },
+    "ItemBase": {
+      "description": "The fields every item has.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The event's id: stable, also across updates of the row." },
+        "type": { "type": "string" },
+        "at": { "type": "number", "description": "When the event was made (ms since 1970)." },
+        "status": { "$ref": "#/$defs/ItemStatus" },
+        "labelKey": { "type": "string", "description": "The row's one line as a key (English with {name} places); the apps translate it." },
+        "vars": { "type": "object", "additionalProperties": { "type": "string" } },
+        "subs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Part" } },
+        "label": { "type": "string", "description": "The line in English, for an app that has no translation of labelKey." },
+        "icon": { "type": "string", "description": "An icon name from the server's fixed set; an app draws a plain dot for a name it does not know." },
+        "act": { "type": "string", "description": "A step's kind for grouping (command, read, edit, search, web, browser, computer, agent, skill, plan, think, tool, orchestrator), or an activity's act." },
+        "source": { "$ref": "#/$defs/Source" },
+        "startedAt": { "type": "number" },
+        "endedAt": { "type": "number" },
+        "keep": { "type": "boolean", "description": "Stays visible when its finished turn folds (set by the server)." }
+      },
+      "required": ["id", "type", "at", "status"]
+    },
+    "UserMessage": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "user_message" },
+        "text": { "type": "string" },
+        "origin": { "$ref": "#/$defs/Origin" },
+        "queued": { "type": "boolean", "description": "Sent while the agent works and not read yet." }
+      },
+      "required": ["text"]
+    },
+    "AssistantMessage": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "assistant_message" },
+        "text": { "type": "string" },
+        "phase": { "$ref": "#/$defs/Phase" }
+      },
+      "required": ["text"]
+    },
+    "Reasoning": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "reasoning" },
+        "text": { "type": "string", "description": "The thought as written; only for the opened view." },
+        "durationMs": { "type": "number" }
+      }
+    },
+    "Command": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "command" },
+        "command": { "type": "string" },
+        "ranBy": { "$ref": "#/$defs/RanBy" },
+        "exitCode": { "type": ["integer", "null"], "description": "null or missing: not known (still running, or the engine does not say)." },
+        "output": { "type": "string", "description": "The start of the output (cut, see outputCut)." },
+        "outputCut": { "type": "boolean" },
+        "secret": { "type": "boolean", "description": "The person typed a secret: no output." },
+        "person": { "type": "string", "description": "ranBy mac/person: who approved or ran it." }
+      },
+      "required": ["command", "ranBy"]
+    },
+    "FileChange": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "file_change" },
+        "path": { "type": "string" },
+        "change": { "$ref": "#/$defs/FileChangeKind" },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" },
+        "oldText": { "type": "string", "description": "The replaced text of an edit (cut at a few KB)." },
+        "newText": { "type": "string", "description": "The new text of an edit or a created file (cut at a few KB)." }
+      },
+      "required": ["path"]
+    },
+    "Search": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "search" },
+        "tool": { "type": "string" },
+        "query": { "type": "string" },
+        "path": { "type": "string" }
+      }
+    },
+    "Web": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "web" },
+        "tool": { "type": "string" },
+        "url": { "type": "string" },
+        "query": { "type": "string" }
+      }
+    },
+    "Browser": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "browser" },
+        "tool": { "type": "string" },
+        "url": { "type": "string" }
+      },
+      "required": ["tool"]
+    },
+    "Computer": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "computer" },
+        "tool": { "type": "string" },
+        "app": { "type": "string" }
+      },
+      "required": ["tool"]
+    },
+    "DynamicTool": {
+      "description": "Any other tool: an integration's (MCP) tool, a file read, a skill, Taskdesk's own tools.",
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "dynamic_tool" },
+        "tool": { "type": "string" },
+        "server": { "type": "string", "description": "The integration's id (the MCP server), when it is one." },
+        "path": { "type": "string", "description": "A file the tool read." },
+        "output": { "type": "string" },
+        "outputCut": { "type": "boolean" }
+      },
+      "required": ["tool"]
+    },
+    "Subagent": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "subagent" },
+        "description": { "type": "string" },
+        "toolUses": { "type": "integer" },
+        "tokens": { "type": "integer" },
+        "result": { "type": "string" }
+      }
+    },
+    "TodoList": {
+      "description": "The agent's step list bookkeeping (the list itself is Task.plan); never a row of its own.",
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "todo_list" },
+        "tool": { "type": "string" },
+        "quiet": { "type": "boolean" }
+      },
+      "required": ["tool"]
+    },
+    "Request": {
+      "description": "A card: its full content stays in the event's older fields for now.",
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "request" },
+        "requestKind": { "$ref": "#/$defs/RequestKind" },
+        "requestStatus": { "$ref": "#/$defs/RequestStatus" },
+        "title": { "type": "string", "description": "The question, the done summary or the stack's title." },
+        "closedReason": { "type": "string" }
+      },
+      "required": ["requestKind", "requestStatus", "title"]
+    },
+    "Notice": {
+      "description": "Taskdesk's own line: a status line, a message it sent the agent in the person's place, an orchestrator note.",
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "notice" },
+        "tone": { "$ref": "#/$defs/Tone" },
+        "text": { "type": "string", "description": "The text as Taskdesk wrote it (English); the line to show is labelKey." },
+        "detail": { "type": "string", "description": "More for the opened view (an orchestrator's reason)." },
+        "action": { "$ref": "#/$defs/Action" }
+      },
+      "required": ["tone", "text"]
+    },
+    "Error": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "error" },
+        "text": { "type": "string" },
+        "failure": { "type": "string", "description": "What failed, as a short code (limit, auth, network, …), when known." },
+        "retry": { "type": "boolean", "description": "Taskdesk tries again by itself." }
+      },
+      "required": ["text"]
+    },
+    "Compaction": {
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "compaction" },
+        "trigger": { "$ref": "#/$defs/CompactTrigger" },
+        "before": { "type": "integer" },
+        "after": { "type": "integer" },
+        "summary": { "type": "string" },
+        "sizeKey": { "type": "string" },
+        "sizeVars": { "type": "object", "additionalProperties": { "type": "string" } }
+      },
+      "required": ["trigger", "before"]
+    },
+    "Activity": {
+      "description": "Something done to the task without a chat message (a rename, a reminder, a page the agent opened).",
+      "allOf": [{ "$ref": "#/$defs/ItemBase" }],
+      "properties": {
+        "type": { "const": "activity" },
+        "text": { "type": "string" },
+        "ref": { "$ref": "#/$defs/TaskRef" },
+        "who": { "type": "string" },
+        "whoKey": { "type": "string" },
+        "whoVars": { "type": "object", "additionalProperties": { "type": "string" } },
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "where": { "type": "string" }
+      },
+      "required": ["text"]
+    },
+    "ChatItem": {
+      "oneOf": [
+        { "$ref": "#/$defs/UserMessage" },
+        { "$ref": "#/$defs/AssistantMessage" },
+        { "$ref": "#/$defs/Reasoning" },
+        { "$ref": "#/$defs/Command" },
+        { "$ref": "#/$defs/FileChange" },
+        { "$ref": "#/$defs/Search" },
+        { "$ref": "#/$defs/Web" },
+        { "$ref": "#/$defs/Browser" },
+        { "$ref": "#/$defs/Computer" },
+        { "$ref": "#/$defs/DynamicTool" },
+        { "$ref": "#/$defs/Subagent" },
+        { "$ref": "#/$defs/TodoList" },
+        { "$ref": "#/$defs/Request" },
+        { "$ref": "#/$defs/Notice" },
+        { "$ref": "#/$defs/Error" },
+        { "$ref": "#/$defs/Compaction" },
+        { "$ref": "#/$defs/Activity" }
+      ],
+      "discriminator": { "propertyName": "type" }
+    }
+  },
+  "$ref": "#/$defs/ChatItem"
+}

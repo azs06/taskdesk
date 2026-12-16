@@ -18,15 +18,16 @@ keeps working the same for people and agents, but the bot no longer merges itsel
 core checks are green, no conflict, and (fork) its review is done. Only then the bot hands it to GitHub's queue
 (`enqueuePullRequest`; `queue:hotfix` jumps ahead). GitHub builds the combined state (trunk + the PRs ahead + the PR),
 runs the core checks on it (`merge_group` runs of `ci.yml` and `private-scan.yml`) and merges. So there is no branch
-update, no overlap rule and no unchecked-commit limit: a PR on the waiting list starts no build, and what lands was
-tested as it lands. A PR GitHub takes out of its queue (the combined state failed or conflicts) is taken out here too
+update, no overlap rule, no trunk-health hold and no unchecked-commit limit: a PR on the waiting list starts no build,
+what lands was tested as it lands, and the push run on `master` skips the core checks that `merge_group` already passed
+on that exact commit (only post-merge macOS checks run there). A PR GitHub takes out of its queue (the combined state failed or conflicts) is taken out here too
 (`queue:blocked` with the reason). A PR that changes `.github/workflows/` cannot be handed over by a login without the `workflow` scope (GitHub refuses it); the bot says so once on the PR and waits, and a person or agent whose login has the scope runs `node scripts/merge-queue/merge-queue.mjs enqueue <pr>`. `MERGE_QUEUE_NATIVE=on|off` forces the mode. The rest below describes the bot's own
 merging (rules without the queue rule).
 
 ## What the bot does (every 30 s)
 
 - **Order**: `queue:hotfix` first, then by the time the label was added.
-- **Checks that decide**: the required checks, `CI passed` (ci.yml's aggregate of the type check, tests, build, server mode and secret scan) and `Private data scan`. All must be there and green on the PR's head commit. Everything else (iOS, Android, the design audit, the desktop builds, mesh, native) never blocks. A pull request runs only the tests its change can affect (`scripts/affected-tests.mjs`, from the import graph); the merge queue and master run every test on the combined state. `CI passed` (ci.yml) collects every job of ci.yml in one check, so a new job needs no branch protection edit.
+- **Checks that decide**: the required checks, `CI passed` (ci.yml's aggregate of the type check, tests, build, server mode and secret scan) and `Private data scan`. All must be there and green on the PR's head commit. Everything else (iOS, Android, the design audit, the desktop builds, mesh, native, Mac Cua Driver) never blocks. A pull request runs only the tests its change can affect (`scripts/affected-tests.mjs`, from the import graph, in both the default and server-mode jobs); the merge queue runs every test on the combined state. `CI passed` (ci.yml) collects every blocking job of ci.yml in one check, so a new blocking job needs no branch protection edit.
 - **Merge as is when it is safe**: checks green and GitHub sees no conflict. When the PR is behind `master`, it is merged without an update as long as `master` changed none of the files it changes (`CHANGELOG.md` excepted: each PR adds its own lines there). It is a squash merge with `--match-head-commit`, so a push in between is never merged unseen. At most 5 merges per pass, within the remaining capacity for unchecked commits.
 - **Update first when files overlap**: the bot merges `master` into the branch in its own clone and pushes (a normal push, so CI runs again), and a later pass merges it. A conflict only in `CHANGELOG.md` is resolved by keeping both sides.
 - **Refused by the branch rules**: when GitHub refuses the merge by its base branch policy (a long-behind branch can miss a check that became required), the queue merges `master` into the branch once per commit for fresh checks.

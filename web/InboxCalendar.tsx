@@ -6,7 +6,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api.ts";
 import { I } from "./icons.tsx";
-import { Button, CloseX, IconButton, Shimmer, SkeletonRows } from "./ui.tsx";
+import { Button, CloseX, IconButton, Shimmer } from "./ui.tsx";
+import { InboxCalendarSkeleton } from "./skeletons.tsx";
 import { avatarHue } from "./inbox-rules.ts";
 import { dayOf, dayRange, nowIndex, relativeDay, shiftDay as shift, type Agenda, type CalEvent, type JoinKind } from "./inboxcalendar.ts";
 import { getLang, langLocale, useT } from "./i18n.ts";
@@ -103,7 +104,7 @@ export function CalendarPane({ day, setDay, now, full, onClose, onChannels }: { 
 
   const body = () => {
     if (error) return <p className="ib-cal-note ib-sync-err">{error}</p>;
-    if (!data) return <SkeletonRows rows={4} className="ib-cal-note" label={tr("Loading…")} />;
+    if (!data) return <InboxCalendarSkeleton rows={4} label={tr("Loading…")} />;
     if (!data.accounts.length)
       return (
         <div className="ib-cal-empty">

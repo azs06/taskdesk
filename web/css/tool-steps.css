@@ -1,6 +1,8 @@
 /* The agent's steps (web/ToolSteps.tsx): icon + label; opened, key/value arguments, the command, the output. */
 .tstep-ico { display: inline-flex; flex: none; width: 14px; height: 14px; color: var(--ink-faint); }
 .tstep-ico svg { width: 14px; height: 14px; }
+.tstep .trow-sum { flex: 0 1 auto; }
+.tgroup.live .tgroup-line { color: var(--ink-muted); }
 .tstep.err .tstep-ico { color: var(--danger); }
 .tstep-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 .tstep-name { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -10,3 +12,15 @@
 .tstep-kv dd { margin: 0; color: var(--ink-muted); white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto; }
 .trow-detail pre.tstep-cmd::before { content: "$ "; color: var(--ink-faint); }
 .tstep-running { font-size: var(--fs-xs); color: var(--ink-faint); margin: 2px 0 6px; }
+/* A subagent's progress after its step's label (web/stepsub.ts), and its result summary in the opened step. */
+.tstep-meta { flex: none; font-size: var(--fs-xs); color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tstep-sub { margin: 4px 0 6px; }
+.tstep-sub .tstep-name { font-family: inherit; }
+.tstep-sub p { margin: 2px 0 0; color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The agent's thinking, opened (web/toolitem.ts THINKING_TOOL): its text as written, muted, scrolling when long. */
+.tstep-think { margin: 4px 0 6px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+/* "N files changed" line at the end of a finished turn that edited files; opens the Changes tab on click. */
+.turn-files-line { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 0; border: 0; background: none; color: var(--ink-faint); font-size: var(--fs-sm); cursor: pointer; }
+.turn-files-line:hover:not(:disabled) { color: var(--ink-muted); }
+.turn-files-line:disabled { cursor: default; }
+.turn-files-line svg { width: 13px; height: 13px; flex: none; }

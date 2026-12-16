@@ -111,7 +111,7 @@ export const SHARED_SHELL = ['electron/agentsready.cjs', 'electron/connmint.cjs'
 
 /**
  * Whether a tracked file of the repository goes into the app's service (path relative to the repository, `/`).
- * The service needs server/, the web modules it imports (web/*.ts and their .json, the dictionaries in web/i18n/), the kit, its scripts (restart,
+ * The service needs server/, the web modules it imports (web/*.ts and their .json, the dictionaries in web/i18n/), shared/, the kit, its scripts (restart,
  * helpers), deploy/ and docs/ (agents read them), the Chrome extension, the skills and the icon WhatsApp shows. Never
  * tests, the phone apps, the desktop shell (electron/ is the app itself, except SHARED_SHELL) or the relays.
  */
@@ -123,6 +123,7 @@ export function includeFile(rel) {
   if (rel === 'ios/Taskdesk/Assets.xcassets/AppIcon.appiconset/icon.png') return true;
   if (/^web\/[^/]+\.(ts|json)$/.test(rel)) return true;
   if (/^web\/i18n\/.+\.ts$/.test(rel)) return true; // server/push.ts imports web/i18n/server.ts
+  if (/^shared\/.+\.(ts|json)$/.test(rel)) return true; // the chat's item model and feed rules (shared/items, shared/feed)
   if (/^kit\/test\//.test(rel)) return false;
   return /^(server|kit|scripts|deploy|docs|chrome-extension|skills)\//.test(rel);
 }

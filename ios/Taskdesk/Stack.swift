@@ -302,12 +302,20 @@ struct StackDockCard: View {
         if let items = c.items, !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, it in
-                    Button {
-                        if leftOut.contains(i) { leftOut.removeAll { $0 == i } } else { leftOut.append(i) }
-                    } label: {
-                        Label(it.label, systemImage: leftOut.contains(i) ? "square" : "checkmark.square.fill").font(.callout)
+                    HStack {
+                        Button {
+                            if leftOut.contains(i) { leftOut.removeAll { $0 == i } } else { leftOut.append(i) }
+                        } label: {
+                            Label { Text(it.label) } icon: { Checkbox(on: !leftOut.contains(i), style: .callout) }.font(.callout)
+                        }
+                        .disabled(!waits).foregroundStyle(Palette.ink)
+                        if let raw = it.url, let url = URL(string: raw), ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil {
+                            Spacer()
+                            Link(destination: url) {
+                                Image(systemName: "arrow.up.right.square").frame(width: 44, height: 44)
+                            }.accessibilityLabel(tr("Open") + " " + it.label)
+                        }
                     }
-                    .disabled(!waits).foregroundStyle(Palette.ink)
                 }
             }
         }
@@ -347,15 +355,18 @@ struct StackDockCard: View {
         }
         if noteOpen { instructions(c, waits: waits) }
         HStack(alignment: .center, spacing: 8) {
-            FlowLayout(spacing: 12) {
+            // Small chips, each its own shape (ChipButtonStyle; on while open): four plain words in a row read as one line.
+            FlowLayout(spacing: 6) {
                 Button(plain ? tr("Hide plain words") : tr("Plain words")) { withAnimation(Motion.tap) { plain.toggle() } }
+                    .buttonStyle(ChipButtonStyle(on: plain, size: .sm))
                 // Custom Instructions (web Stack.tsx): closing empties the field, so no hidden text goes with a pick.
                 Button(tr("Custom Instructions")) { withAnimation(Motion.tap) { if noteOpen { note = "" }; noteOpen.toggle() } }
+                    .buttonStyle(ChipButtonStyle(on: noteOpen, size: .sm))
                 if waits {
-                    Button(tr("Skip")) { skip() }
+                    Button(tr("Skip")) { skip() }.buttonStyle(ChipButtonStyle(size: .sm))
                 }
                 if canUndo {
-                    Button(tr("Undo")) { undoLast() }
+                    Button(tr("Undo")) { undoLast() }.buttonStyle(ChipButtonStyle(size: .sm))
                 }
             }
             Spacer(minLength: 0)
@@ -395,6 +406,10 @@ struct StackDockCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(c.explain == nil ? tr("The agent wrote no plain words for this card.") : tr("In plain words")).font(.caption.weight(.semibold)).foregroundStyle(Palette.inkMuted)
             if let e = c.explain { Markdown(text: e).font(.callout) }
+            if c.qa?.contains(where: { $0.option == nil && $0.q == "Explain this card before I decide." }) != true {
+                Button(tr("Ask the agent to explain more")) { askNow(c, "", nil) }
+                    .disabled(Stacks.asking(c))
+            }
             if let r = c.risks, !r.isEmpty {
                 Text(tr("Risks")).font(.caption.weight(.semibold)).foregroundStyle(Palette.inkMuted).padding(.top, 4)
                 ForEach(r, id: \.self) { Text("• " + $0).font(.callout) }

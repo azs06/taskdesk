@@ -15,6 +15,8 @@ enum AccountMenu {
     enum Item: Hashable {
         case moveUp(disabled: Bool)
         case moveDown(disabled: Bool)
+        /// "Use for new chats": the account new tasks take (web/inuse.ts).
+        case useForNew
         case check
         case signInAgain
         case bringConnectors
@@ -38,7 +40,7 @@ enum AccountMenu {
 
     /// The menu of one account. `pos`: its place among the usable accounts (`usable` of them), nil when not among them;
     /// `all`: every account of the page (an account of mine with the connectors hides "Bring my claude.ai connectors").
-    static func items(_ a: AccountUsage, pos: Int?, usable: Int, all: [AccountUsage], viewer v: Viewer) -> [Item] {
+    static func items(_ a: AccountUsage, pos: Int?, usable: Int, all: [AccountUsage], viewer v: Viewer, inUse: Bool? = nil) -> [Item] {
         let manage = canManage(a, v)
         let connectors = a.connectors == true
         var out: [Item] = []
@@ -46,6 +48,8 @@ enum AccountMenu {
             out.append(.moveUp(disabled: pos == 0))
             out.append(.moveDown(disabled: pos == usable - 1))
         }
+        // Every usable account but the one in use, like the web (nil: not known, no entry).
+        if pos != nil, inUse == false, a.capped == nil, a.hasToken != false, a.mayUse != false, a.expired != true, a.limitedUntil == nil, a.problem == nil { out.append(.useForNew) }
         if v.multiplayer, manage, a.problem != nil { out.append(.check) }
         // A full login (claude.ai connectors) is signed in again only by its owner.
         if v.multiplayer, manage, a.expired == true || a.hasToken == false, !connectors || a.owner == v.me { out.append(.signInAgain) }
@@ -65,6 +69,7 @@ enum AccountMenu {
         switch item {
         case .moveUp: return tr("Move up")
         case .moveDown: return tr("Move down")
+        case .useForNew: return tr("Use for new chats")
         case .check: return tr("Check again")
         case .signInAgain: return tr("Sign in again")
         case .bringConnectors: return tr("Bring my claude.ai connectors")
@@ -252,7 +257,8 @@ enum AccountRowState: Equatable {
     }
 
     /// A Claude account (GET /api/accounts).
-    static func of(_ a: AccountUsage) -> AccountRowState {
+    /// `inUse`: "In use" from the server (ProvidersPage.claudeInUse); nil (an older server): the account's own `active`.
+    static func of(_ a: AccountUsage, inUse: Bool? = nil) -> AccountRowState {
         if a.expired == true { return .signedOut(tr("Sign-in expired")) }
         switch a.effectiveState {
         case "rejected": return .signedOut(tr("Token rejected"))
@@ -263,11 +269,11 @@ enum AccountRowState: Equatable {
         default: break
         }
         if a.hasToken == false { return .signedOut(tr("No token")) }
-        if a.active == true { return .inUse }
+        if inUse ?? (a.active == true) { return .inUse }
         return a.mayUse == false ? .none : .ready
     }
 
-    /// An agent's account row (`inUse`: the account new tasks take, ProviderUsage.inUseId).
+    /// An agent's account row (`inUse`: the account new tasks take, ProvidersPage.inUse from the server).
     static func of(_ p: ProviderUsage, inUse: Bool, now: Double = Date().timeIntervalSince1970 * 1000) -> AccountRowState {
         if !p.ready {
             return .signedOut(p.status.range(of: "^not signed in", options: [.regularExpression, .caseInsensitive]) != nil ? tr("Not signed in") : tr("Not ready")) // i18n-ignore: a pattern

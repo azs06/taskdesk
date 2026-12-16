@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { uploadMayGo } from './routes/media.ts';
 import { readSafe } from './safefile.ts';
 import { DATA_DIR, addEvent, getEvents, getTask, type ChatEvent, type Task } from './store.ts';
+import { isThinking } from '../web/toolitem.ts';
 import { getSettings, saveSettings } from './settings.ts';
 import { isMultiplayer, listPeople } from './people.ts';
 import { isServer } from './mode.ts';
@@ -243,6 +244,7 @@ export function trailOf(events: ChatEvent[], max = 40, masked?: (s: string) => s
     const at = new Date(ev.at).toISOString().slice(11, 19);
     if (ev.kind === 'user') lines.push(`${at} message (${ev.by ?? 'person'}${ev.mode ? `, ${ev.mode}` : ''})`);
     else if (ev.kind === 'assistant') lines.push(`${at} agent text (${ev.text.length} chars)`);
+    else if (ev.kind === 'tool' && isThinking(ev)) continue; // the agent's thinking stays out of reports
     else if (ev.kind === 'tool') lines.push(`${at} tool ${ev.name}${ev.isError ? ` FAILED: ${cut(ev.summary ?? '', 300)}` : ''}`);
     else if (ev.kind === 'error') lines.push(`${at} ERROR ${cut(ev.text, 1500)}`);
     else if (ev.kind === 'status') lines.push(`${at} status ${cut(ev.text, 300)}`);

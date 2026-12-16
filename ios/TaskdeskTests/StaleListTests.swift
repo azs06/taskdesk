@@ -22,11 +22,12 @@ final class StaleListTests: XCTestCase {
         XCTAssertNil(Store.staleSince(listAt: nil, waiting: true, now: now))
     }
 
-    func testShadowRowsOnlyWhileAnOldListWaitsForANewOne() {
-        XCTAssertTrue(Store.shadowing(updating: true, waitedLong: false, offline: false, stale: true))
-        XCTAssertFalse(Store.shadowing(updating: true, waitedLong: false, offline: false, stale: false), "a current list shows at once")
-        XCTAssertFalse(Store.shadowing(updating: true, waitedLong: true, offline: false, stale: true), "after a while the old list shows with its time")
-        XCTAssertFalse(Store.shadowing(updating: true, waitedLong: false, offline: true, stale: true), "offline: the old list, view only")
-        XCTAssertFalse(Store.shadowing(updating: false, waitedLong: false, offline: false, stale: true))
+    func testSavedListStaysVisibleDuringRefresh() {
+        let saved = now.addingTimeInterval(-8 * 3600)
+        XCTAssertEqual(Store.staleSince(listAt: saved, waiting: true, now: now), saved)
+        XCTAssertFalse(Store.shadowing(updating: true, fetched: true, offline: false))
+        XCTAssertTrue(Store.shadowing(updating: true, fetched: false, offline: false), "wait for the list and Mine filter")
+        XCTAssertFalse(Store.shadowing(updating: true, fetched: true, offline: true))
+        XCTAssertFalse(Store.shadowing(updating: false, fetched: false, offline: false))
     }
 }

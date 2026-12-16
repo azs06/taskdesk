@@ -230,7 +230,7 @@ export function PeoplePage({ flash }: { flash: (text: string) => void }) {
             </Button>
           </div>
         )}
-        {data === null && <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />}
+        {data === null && <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="circle" trailing="badge" />}
         {data?.people.map((p) => {
           const self = p.id === data.me;
           return (

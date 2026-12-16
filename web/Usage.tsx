@@ -4,7 +4,8 @@ import { keyAway } from "./surface.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type UsageBreakdown, type UsagePlanList, type UsageProvider, type UsageSummary, type UsageVendor } from "./api.ts";
 import { SetGroup, SetTitle } from "./Settings.tsx";
-import { Progress, Select, Segmented, Badge, Button, IconButton, InfoTip, SkeletonRows } from "./ui.tsx";
+import { Progress, Select, Segmented, Badge, Button, IconButton, InfoTip } from "./ui.tsx";
+import { UsageSkeleton } from "./skeletons.tsx";
 import { Logo } from "./Logo.tsx";
 import { Avatar } from "./Team.tsx";
 import { personColor, personName } from "./team.ts";
@@ -368,7 +369,7 @@ export function UsagePage({ onOpenTask, onLimits }: { onOpenTask?: (id: string) 
       {error && (
         <p className="muted" role="status">{error} <Button size="sm" variant="ghost" onClick={() => setReload((n) => n + 1)}>{tr("Retry")}</Button></p>
       )}
-      {loading && <SkeletonRows rows={4} label={tr("Loading…")} />}
+      {loading && <UsageSkeleton label={tr("Loading…")} />}
       {!loading && s && split && (
         <>
           <SetGroup

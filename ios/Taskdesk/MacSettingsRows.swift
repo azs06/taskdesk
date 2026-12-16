@@ -250,8 +250,7 @@ struct ImportComputerView: View {
         let r = results?.first { $0.id == p.id }
         HStack(alignment: .top, spacing: 10) {
             if tickable(p) {
-                Image(systemName: ticks.contains(p.id) ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(ticks.contains(p.id) ? Color.accentColor : Color.secondary)
+                Checkbox(on: ticks.contains(p.id))
             } else {
                 Image(systemName: "minus.circle").foregroundStyle(.tertiary)
             }

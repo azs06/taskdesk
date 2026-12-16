@@ -14,6 +14,7 @@ export type SpecSection = SpecEntry & { id: string; label: string; group: string
 export type SpecRow = { label: string; on?: Platform[]; why?: string };
 export type SpecGroup = { title: string; rows: SpecRow[]; on?: Platform[]; why?: string };
 export type SettingsSpec = {
+  accountSelection: SpecEntry & { label: string; badge: string };
   groups: string[];
   profile: SpecEntry & { id: string; label: string; sub: string };
   sections: SpecSection[];

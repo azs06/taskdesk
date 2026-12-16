@@ -90,7 +90,28 @@ fun LoadScreen(api: Api, server: Boolean, onBack: () -> Unit) {
         error?.let { e -> item { Text(e, color = p.danger, modifier = Modifier.padding(16.dp)) } }
         val r = h
         if (r == null) {
-            if (error == null) item { SkeletonRows(3) }
+            if (error == null) {
+                item {
+                    Panel {
+                        Skeleton(width = 124.dp, height = 14.dp)
+                        Skeleton(height = 12.dp)
+                        Skeleton(width = 210.dp, height = 12.dp)
+                    }
+                }
+                item { Spacer8() }
+                item { SkeletonRows(5, meta = false, trailing = SkeletonTrailing.VALUE, divided = true) }
+                item { Head(tr("CPU and memory")) }
+                item {
+                    Panel {
+                        Skeleton(height = 132.dp, radius = 8.dp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Skeleton(width = 36.dp, height = 10.dp)
+                            Skeleton(width = 36.dp, height = 10.dp)
+                            Skeleton(width = 36.dp, height = 10.dp)
+                        }
+                    }
+                }
+            }
             return@Page
         }
         val machine = if (onComputer) tr("your computer") else if (server) tr("this server") else tr("this computer")

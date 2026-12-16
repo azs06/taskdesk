@@ -887,10 +887,10 @@ export function ServerBrowser({
     >
       <div className="bp-bar">
         <IconButton onClick={() => send({ t: 'back' })} tip={tr('Back · ⌘[')} label={tr('Back')}>
-          ←
+          <I.back />
         </IconButton>
         <IconButton className="hide-narrow bp-fwd" onClick={() => send({ t: 'forward' })} tip={tr('Forward · ⌘]')} label={tr('Forward')}>
-          →
+          <I.forward />
         </IconButton>
         <IconButton onClick={() => send({ t: 'reload' })} tip={tr('Reload')} label={tr('Reload')}>
           ↻
@@ -1290,7 +1290,7 @@ export function ServerBrowser({
                     <b>{p.n}</b>
                     <span className="bp-pin-note">{p.note || tr('(no note)')}</span>
                     <IconButton size="sm" label={tr('Pin {n} is fixed', { n: p.n })} tip={tr('Fixed: remove this pin')} onClick={() => send({ t: 'unpin', id: p.id })}>
-                      ✓
+                      <I.check />
                     </IconButton>
                   </span>
                 ))}

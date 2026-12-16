@@ -156,7 +156,7 @@ struct SMSSections: View {
         if !open.isEmpty {
             Section {
                 ForEach(open) { r in row(r) }
-                if let note { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                if let note { ResultLabel(text: note.text, ok: note.ok) }
             } header: { Text(tr("Asks for an SMS code")) } footer: {
                 Text(tr("The code goes to Taskdesk only for this request, once, and is typed into the agent's tab; the agent never sees it."))
             }

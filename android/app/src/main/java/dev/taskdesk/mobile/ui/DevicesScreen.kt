@@ -144,7 +144,7 @@ fun DevicesScreen(
         }
         networkInvite(net)
         if (places == null || mesh == null) {
-            if (error == null) item { SkeletonRows(4) }
+            if (error == null) item { SkeletonRows(4, leading = SkeletonLeading.DOT, trailing = SkeletonTrailing.BADGE) }
         } else {
             item { EnvMapView(devices, selected, ::select, Modifier.padding(horizontal = 16.dp), onExpand = { fullMap = true }) }
             picked?.let { device ->

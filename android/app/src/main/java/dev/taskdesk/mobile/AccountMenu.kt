@@ -15,7 +15,7 @@ object AccountMenu {
     /** claude.ai's usage page: extra usage and, when the plan has them, free limit resets (no API has either). */
     const val CLAUDE_USAGE_URL = "https://claude.ai/settings/usage"
 
-    enum class Item { MOVE_UP, MOVE_DOWN, CHECK_AGAIN, SIGN_IN_AGAIN, BRING_CONNECTORS, USAGE_CAP, SHARING, MORE_USAGE, REMOVE }
+    enum class Item { MOVE_UP, MOVE_DOWN, USE_FOR_NEW, CHECK_AGAIN, SIGN_IN_AGAIN, BRING_CONNECTORS, USAGE_CAP, SHARING, MORE_USAGE, REMOVE }
 
     /** Who looks: a shared server (`multiplayer`), my person id and whether I am an admin. */
     data class Viewer(val multiplayer: Boolean, val me: String?, val admin: Boolean)
@@ -27,11 +27,13 @@ object AccountMenu {
     fun canManage(a: AccountUsage, v: Viewer): Boolean = !v.multiplayer || v.admin || (v.me != null && a.owner == v.me)
 
     /** The menu's items in the web's order. `usable`: the accounts shown (SettingsRules.shownAccounts); `all`: every account. */
-    fun items(a: AccountUsage, v: Viewer, usable: List<AccountUsage>, all: List<AccountUsage> = usable): List<Item> {
+    fun items(a: AccountUsage, v: Viewer, usable: List<AccountUsage>, all: List<AccountUsage> = usable, inUse: Boolean? = null): List<Item> {
         val manage = canManage(a, v)
         val pos = usable.indexOfFirst { idOf(it) == idOf(a) }
         val out = mutableListOf<Item>()
         if (v.multiplayer && pos >= 0 && usable.size > 1) { out += Item.MOVE_UP; out += Item.MOVE_DOWN }
+        // "Use for new chats" on every usable account but the one in use, like the web (null: not known, no entry).
+        if (pos >= 0 && inUse == false && a.capped == null && a.hasToken != false && a.mayUse != false && a.expired != true && a.limitedUntil == null && a.problem == null) out += Item.USE_FOR_NEW
         if (v.multiplayer && manage && a.problem != null) out += Item.CHECK_AGAIN
         // A full login (claude.ai connectors) is signed in again only by its owner.
         if (v.multiplayer && manage && (a.expired == true || a.hasToken == false) && (a.connectors != true || a.owner == v.me)) out += Item.SIGN_IN_AGAIN

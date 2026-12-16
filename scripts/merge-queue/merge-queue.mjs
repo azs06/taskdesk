@@ -462,38 +462,41 @@ async function pass(state, { dryRun = false } = {}) {
     pr.labels = pr.labels.filter((l) => l !== L.blocked);
   }
 
-  // Trunk health: the newest push run of CI on the trunk whose core jobs decided. Red holds normal merges (hotfixes
-  // still go, so the fix can land). A red run is re-run once, when it has finished (a flaky runner should not stop
-  // everyone; GitHub re-runs only finished runs).
+  // Trunk health (non-native mode only; in native mode GitHub's merge queue runs the core checks on the combined state
+  // before advancing the trunk, so push runs on the trunk never hold enqueuing): the newest push run of CI on the trunk
+  // whose core jobs decided. Red holds normal merges (hotfixes still go, so the fix can land). A red run is re-run once,
+  // when it has finished (a flaky runner should not stop everyone; GitHub re-runs only finished runs).
   const native = nativeMode();
   if (native) status.notes.push("GitHub's merge queue builds and merges: the bot hands PRs over once their own checks are green");
   let ci;
   let capacity;
   let healthUnavailable = false;
-  try {
-    ci = trunkHealth();
-    if (ci.state === 'green' && !native) {
-      capacity = trunkCapacity(ci.sha);
-      status.notes.push(`${capacity.ahead}/${MAX_UNCHECKED_TRUNK_COMMITS} commits after the last green core check: ${ci.url}`);
-    }
-  } catch (err) {
-    healthUnavailable = true;
-    status.hold = `could not verify ${TRUNK} CI: ${err.message.split('\n')[0].slice(0, 220)}`;
-  }
-  if (ci?.state === 'red' && ci.attempt === 1 && !state.reran.includes(ci.id) && !dryRun) {
-    if (ci.done) {
-      if (gh(['run', 'rerun', String(ci.id), '--failed', '-R', REPO], { allowFail: true }) !== null) {
-        state.reran = [...state.reran.slice(-50), ci.id];
-        status.notes.push(`${TRUNK} CI failed (${ci.failed.join(', ')}), re-running it once: ${ci.url}`);
+  if (!native) {
+    try {
+      ci = trunkHealth();
+      if (ci.state === 'green') {
+        capacity = trunkCapacity(ci.sha);
+        status.notes.push(`${capacity.ahead}/${MAX_UNCHECKED_TRUNK_COMMITS} commits after the last green core check: ${ci.url}`);
       }
-    } else status.notes.push(`${TRUNK} CI failed (${ci.failed.join(', ')}); re-run once when the run has finished: ${ci.url}`);
+    } catch (err) {
+      healthUnavailable = true;
+      status.hold = `could not verify ${TRUNK} CI: ${err.message.split('\n')[0].slice(0, 220)}`;
+    }
+    if (ci?.state === 'red' && ci.attempt === 1 && !state.reran.includes(ci.id) && !dryRun) {
+      if (ci.done) {
+        if (gh(['run', 'rerun', String(ci.id), '--failed', '-R', REPO], { allowFail: true }) !== null) {
+          state.reran = [...state.reran.slice(-50), ci.id];
+          status.notes.push(`${TRUNK} CI failed (${ci.failed.join(', ')}), re-running it once: ${ci.url}`);
+        }
+      } else status.notes.push(`${TRUNK} CI failed (${ci.failed.join(', ')}); re-run once when the run has finished: ${ci.url}`);
+    }
+    if (ci?.state === 'red') status.hold = `${TRUNK} CI is red (${ci.failed.join(', ')}): ${ci.url}`;
+    if (ci?.state === 'rerunning') status.hold = `${TRUNK} CI is being re-run: ${ci.url}`;
+    if (ci?.state === 'unknown') {
+      status.hold = `no current ${TRUNK} CI result in ${ci.checked} checked runs${ci.lookupLimit ? ' (lookup limit reached)' : ''}`;
+    }
+    if (capacity?.available === 0) status.hold = `waiting for ${TRUNK} core checks (unchecked commit limit reached)`;
   }
-  if (ci?.state === 'red') status.hold = `${TRUNK} CI is red (${ci.failed.join(', ')}): ${ci.url}`;
-  if (ci?.state === 'rerunning') status.hold = `${TRUNK} CI is being re-run: ${ci.url}`;
-  if (ci?.state === 'unknown') {
-    status.hold = `no current ${TRUNK} CI result in ${ci.checked} checked runs${ci.lookupLimit ? ' (lookup limit reached)' : ''}`;
-  }
-  if (capacity?.available === 0) status.hold = `waiting for ${TRUNK} core checks (unchecked commit limit reached)`;
   const paused = ctl.startsWith('pause');
   if (paused) status.hold = `paused by hand (repo variable MERGE_QUEUE: "${ctl}")`;
   else if (ctl === 'force' && status.hold && !healthUnavailable && !capacity) {

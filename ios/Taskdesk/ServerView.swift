@@ -34,14 +34,14 @@ struct ServerUpdatesSections: View {
     var body: some View {
         Group {
             if let note {
-                Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                Section { ResultLabel(text: note.text, ok: note.ok) }
             }
             if let t = track, t.mismatch { trackSection(t) }
             if let p = progress { progressSection(p) }
             if Host.isServer, let u = update {
                 updates(u)
             } else if Host.isServer, !loaded, store.pairing?.isDemo != true {
-                Section { SkeletonRows(count: 2) }
+                Section { SkeletonRows(count: 2, trailing: .value) }
             } else if let c = care {
                 let up = CareRules.updateLine(c.update)
                 Section {
@@ -408,7 +408,7 @@ struct ServerUpdatesSections: View {
     /// to this app's channel (an admin; the desktop app follows the server); or move this app: store, beta or the team's test.
     @ViewBuilder private func trackSection(_ t: TrackReport) -> some View {
         Section {
-            Label(t.warning ?? tr("This app is not on the server's channel."), systemImage: "exclamationmark.triangle.fill")
+            Label(t.warning ?? tr("This app is not on the server's channel."), systemImage: "exclamationmark.triangle")
                 .foregroundStyle(Color.orange).font(.subheadline)
             ForEach(Array(t.actions.enumerated()), id: \.offset) { _, a in
                 if a.kind == "switch", let c = a.channel {

@@ -24,7 +24,7 @@ import { keyAway, Embedded, Surface } from "./surface.tsx";
 import { useConfirm } from "./ConfirmDialog.tsx";
 import { isTyping, inOverlay } from "./typing.ts";
 import { serverText, useT } from "./i18n.ts";
-import { Badge, Button, Card, CloseX, Dot, IconButton, Kbd, Notice, SkeletonRows } from "./ui.tsx";
+import { Badge, Button, Card, CloseX, Dot, IconButton, Kbd, Notice, Skeleton, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Label } from "./components/ui/label.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu.tsx";
@@ -197,7 +197,7 @@ export function EnvironmentsPage({ flash, servers, mesh, places: placesOn, serve
         {shown ? (
           <EnvMap devices={devices} sel={sel} onSel={setSel} onFull={() => setFull(true)} />
         ) : (
-          <SkeletonRows rows={3} label={tr("Checking the environments…")} className="set-skel" />
+          <SkeletonRows variant="settings" rows={3} label={tr("Checking the environments…")} leading="icon" trailing="value" />
         )}
         <Detail d={selected} actions={selected ? actionsFor(selected, ctx) : []} sub={selected ? subOf(selected, true) : null} onAct={act} />
       </div>
@@ -700,7 +700,7 @@ function EnvAdvanced({ flash, mesh, hubName }: { flash: Flash; mesh: boolean; hu
       <div className="mgroup-head env-ghead" data-tip={tr("Local ports shared only on this server's network. They do not work outside the network.")}>
         {tr("Shared links")}
       </div>
-      {sh.shares === null && <span className="skel-line w40" />}
+      {sh.shares === null && <Skeleton className="sk-inline-val" />}
       {sh.shares?.length === 0 && <div className="mrow set-row muted">{tr("No shared links open.")}</div>}
       {sh.shares?.map((s) => (
         <div key={s.id} className="env-row link" data-tip={s.link}>

@@ -183,7 +183,7 @@ fun CarePage(
             item { Head(tr(t.HEALTHY)) }
             if (c == null) item {
                 if (failed != null) Plain(failed!!)
-                else SkeletonRows(3)
+                else SkeletonRows(3, trailing = SkeletonTrailing.SWITCH)
             } else {
                 item {
                     SwitchRow(tr(t.NIGHTLY), null, c.nightly.on, !busy && !offline && c.nightly.available) { on ->
@@ -223,9 +223,9 @@ fun CarePage(
 
         // Advanced: folded, like the web's.
         item {
-            Row(Modifier.fillMaxWidth().clickable { advanced = !advanced }, verticalAlignment = Alignment.CenterVertically) {
-                Head(tr(t.ADVANCED))
-                Text(if (advanced) "▾" else "▸", color = p.inkFaint, modifier = Modifier.padding(start = 6.dp, top = 18.dp)) // i18n-ignore: a fold mark
+            Row(Modifier.fillMaxWidth().clickable { advanced = !advanced }.padding(start = 16.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(t.ADVANCED), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.inkFaint)
+                Disclosure(advanced, Modifier.padding(start = 6.dp))
             }
         }
         if (advanced) {

@@ -405,7 +405,7 @@ struct ApprovalFace {
                 }
             } else if let m = g.mint, m.reveal == true {
                 // Fixed device wording so the server cannot disguise a reveal ("Fills at once") as a normal approval.
-                f = ApprovalFace(symbol: "exclamationmark.triangle.fill", kind: tr("Connector sign-in"),
+                f = ApprovalFace(symbol: "exclamationmark.triangle", kind: tr("Connector sign-in"),
                                  headline: tr("Hand {name} back to the server?", ["name": m.name]),
                                  rows: [(tr("Effect"), tr("Every chat can then use it without asking."))],
                                  reason: tr("Its sign-in goes back to the server, readable by it."), danger: true)
@@ -628,7 +628,7 @@ struct ApprovalPrompt: View {
                             if n < f.rows.count - 1 { Divider() }
                         }
                     }
-                    if let w = f.warning { Label(w, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(f.danger ? Palette.danger : .orange) }
+                    if let w = f.warning { Label(w, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(f.danger ? Palette.danger : Palette.warn) }
                     if let c = f.cannot { Text(c).font(.footnote).foregroundStyle(Palette.danger) }
                     if case .sms = a { smsField }
                 }

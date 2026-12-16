@@ -1,7 +1,9 @@
 # Dev servers
 
 Taskdesk runs the dev servers a project names in `.taskdesk/launch.json` (and also reads `.claude/launch.json` as a fallback for existing repos). The local browser pane can then start or restart a
-page's server in one click, without an agent turn, and a server does not end when the agent's work ends.
+page's server in one click, without an agent turn. Use this launcher for previews that should stay open across agent
+turns, provider switches, or quota handoffs. A raw port share routes requests to an existing listener. The listener
+keeps its original process lifetime, so a background process in an agent's unit can disappear during a handoff.
 
 ## The file
 

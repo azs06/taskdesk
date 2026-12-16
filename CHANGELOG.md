@@ -4,6 +4,9 @@ What changed for the person who uses Taskdesk. Versions follow [semantic version
 
 ## Unreleased
 
+- One account is In use across every provider. Use for new chats holds until that account hits its limit or you pick a preferred model, then your saved order applies again. The pick does not change that order.
+- Chats, setup and steps now use the same status symbols across the desktop and phone apps. A muted check means done, a key means approval and a live wave means working.
+
 - Green and amber status text on the web is easier to read in light mode: Running now, Working now, done ticks in the setup checklist, welcome tour and setup steps, All decided, and a scheduled chat's priority time use the darker green and amber. Dark mode looks the same.
 
 - Buttons, switches and badges stay readable in dark mode: the phone app's Report it (via GitHub) button and its other main buttons no longer show white text on a white button, switches show their knob, and on the web and Android the banners, counts and done ticks on red, green and blue no longer use white text that vanished on the light dark-mode colors. The Inbox's Sending… countdown bar shows in light mode.

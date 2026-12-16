@@ -109,10 +109,12 @@ export function SessionMenu(p: SessionMenuProps) {
           <span>{p.pinned ? tr('Unpin') : tr('Pin')}</span>
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem disabled={!p.can.rename} onSelect={toRename}>
-        <I.pencil />
-        <span>{tr('Rename')}</span>
-      </DropdownMenuItem>
+      {!p.bot && (
+        <DropdownMenuItem disabled={!p.can.rename} onSelect={toRename}>
+          <I.pencil />
+          <span>{tr('Rename')}</span>
+        </DropdownMenuItem>
+      )}
       {p.onLater && (
         <DropdownMenuItem onSelect={p.onLater}>
           <I.clock />
@@ -121,8 +123,8 @@ export function SessionMenu(p: SessionMenuProps) {
       )}
       {p.onBotEdit && (
         <DropdownMenuItem onSelect={p.onBotEdit}>
-          <I.gear />
-          <span>{tr('Edit settings')}</span>
+          <I.pencil />
+          <span>{tr('Edit')}</span>
         </DropdownMenuItem>
       )}
       {p.botProjects && (

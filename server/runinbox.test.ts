@@ -12,7 +12,7 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-runinbox-'));
 process.env.TASKDESK_DATA = dir;
 process.env.HOME = dir;
-const { Inbox } = await import('./runner.ts');
+const { Inbox, lostRestored } = await import('./runner.ts');
 
 /** What the SDK does with the inbox: it takes the next message (and may hold it before it writes it). */
 async function take(inbox: InstanceType<typeof Inbox>): Promise<string> {
@@ -57,4 +57,41 @@ test('a detach where Claude Code never answered initialize gives every message b
   const back = inbox.takeNotGiven(() => false);
   assert.deepEqual(back.map((p) => p.text), ['first prompt', 'a', 'b', 'c', 'd']);
   assert.equal(inbox.unread.size, 0);
+});
+
+// A real case: a restart lost an Inbox round while the SDK held it; the reattach restored it as unread, so the idle
+// session never closed. The next day the person's message hit a usage limit inside that session, and the chat showed
+// Working for 79 minutes with nothing in it.
+test('an idle session whose message from before a restart never came ends, and the message starts the next turn', async () => {
+  const inbox = new Inbox();
+  inbox.restore('lost', { text: 'inbox round', evIds: ['e0'] });
+  const run = { inbox, idle: true, live: new Set<string>() };
+  assert.equal(inbox.hasRestored(), true);
+  assert.equal(lostRestored(run), 1);
+  assert.equal(inbox.unread.size, 0, 'nothing keeps the session open any more');
+  assert.equal(inbox.closed, true);
+  assert.deepEqual(inbox.left().map((p) => p.text), ['inbox round'], 'it waits for the next turn, not lost');
+  assert.equal(lostRestored(run), 0, 'only once');
+});
+
+test('a restored message Claude Code acknowledged, or a session still at work, is left alone', async () => {
+  const inbox = new Inbox();
+  inbox.restore('read', { text: 'a', evIds: ['e1'] });
+  inbox.ack('read', { parentUuid: null, sessionId: null });
+  assert.equal(inbox.hasRestored(), false);
+  assert.equal(lostRestored({ inbox, idle: true, live: new Set() }), 0);
+  const busy = new Inbox();
+  busy.restore('waits', { text: 'b', evIds: ['e2'] });
+  assert.equal(lostRestored({ inbox: busy, idle: false, live: new Set() }), 0, 'mid-turn Claude Code may still read it');
+  assert.equal(busy.unread.size, 1);
+});
+
+test('with background work still running, a lost message goes into the open session at once', async () => {
+  const inbox = new Inbox();
+  inbox.restore('lost', { text: 'round', evIds: ['e3'] });
+  assert.equal(lostRestored({ inbox, idle: true, live: new Set(['sub1']) }), 1);
+  assert.equal(inbox.closed, false);
+  assert.equal(inbox.unread.size, 1, 'pushed again, under a new uuid');
+  assert.equal(inbox.unread.has('lost'), false);
+  assert.equal(await take(inbox) !== 'lost', true);
 });

@@ -1,39 +1,58 @@
 import XCTest
 @testable import Taskdesk
 
-/// The step list: every case of web/plan.cases.json, the same cases web/plan.test.ts and Android's PlanRulesTest run.
+/// The working line and the step list: every case of shared/feed/workline.cases.json, the same cases shared/feed/workline.test.ts and
+/// Android's PlanRulesTest run.
 final class PlanTests: XCTestCase {
-    struct Cases: Decodable { var cases: [Case] }
-    struct Case: Decodable {
+    struct Cases: Decodable { var now: [NowCase]; var plan: [PlanCase] }
+    struct NowCase: Decodable { var name: String; var now: TaskItem.NowLine; var en: String; var de: String }
+    struct PlanCase: Decodable {
         var name: String
-        var events: [PlanEvent]
-        var plan: [Item]?
+        var plan: [PlanItem]?
         var show: Bool
         var head: Head?
-        struct Item: Decodable { var id: String; var content: String; var status: String; var text: String }
+        var text: [String]
         struct Head: Decodable { var done: Int; var of: Int; var index: Int }
     }
 
-    func testCases() throws {
-        let url = try XCTUnwrap(Bundle(for: PlanTests.self).url(forResource: "plan.cases", withExtension: "json"))
-        let cases = try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url)).cases
-        XCTAssertGreaterThanOrEqual(cases.count, 10)
-        for c in cases {
-            let plan = Plan.of(c.events)
-            XCTAssertEqual(plan?.map { "\($0.id)|\($0.content)|\($0.status.rawValue)|\($0.text)" },
-                           c.plan?.map { "\($0.id)|\($0.content)|\($0.status)|\($0.text)" }, c.name)
-            XCTAssertEqual(Plan.shows(plan), c.show, c.name)
-            let h = plan.map(Plan.head)
-            XCTAssertEqual(h.map { "\($0.done)/\($0.of)/\($0.index)" }, c.head.map { "\($0.done)/\($0.of)/\($0.index)" }, c.name)
+    private func cases() throws -> Cases {
+        let url = try XCTUnwrap(Bundle(for: PlanTests.self).url(forResource: "workline.cases", withExtension: "json"))
+        return try JSONDecoder().decode(Cases.self, from: Data(contentsOf: url))
+    }
+
+    private func fill(_ key: String, _ vars: [String: Any]) -> String {
+        vars.reduce(key) { $0.replacingOccurrences(of: "{\($1.key)}", with: "\($1.value)") }
+    }
+
+    func testWorkingLine() throws {
+        let c = try cases()
+        XCTAssertGreaterThanOrEqual(c.now.count, 10)
+        let german = L10n.loadGerman(bundle: Bundle(for: L10n.self))
+        for x in c.now {
+            XCTAssertEqual(x.now.shown { self.fill($0, $1) }, x.en, x.name)
+            XCTAssertEqual(x.now.shown { translate(.de, $0, $1, german: german) }, x.de, x.name)
         }
     }
 
-    /// Chat events as the phone decodes them: a step-list tool's `args` and `result` come through.
-    func testChatEventsDecode() throws {
-        let json = #"[{"id":"a","at":1,"kind":"tool","name":"TaskCreate","summary":"","args":"{\"subject\":\"A\"}","result":"Task #1 created"},{"id":"b","at":2,"kind":"tool","name":"TaskCreate","summary":"","args":"{\"subject\":\"B\",\"activeForm\":\"Doing B\"}","result":"Task #2 created"},{"id":"c","at":3,"kind":"tool","name":"TaskUpdate","summary":"","args":"{\"taskId\":\"2\",\"status\":\"in_progress\"}"}]"#
-        let events = try JSONDecoder().decode([ChatEvent].self, from: Data(json.utf8))
-        let plan = try XCTUnwrap(Plan.of(events))
-        XCTAssertEqual(plan.map(\.text), ["Doing B", "A"]) // work order: the step taken up first
-        XCTAssertEqual(Plan.head(plan).index, 0)
+    func testStepList() throws {
+        let c = try cases()
+        XCTAssertGreaterThanOrEqual(c.plan.count, 5)
+        for x in c.plan {
+            XCTAssertEqual(Plan.shows(x.plan), x.show, x.name)
+            let h = x.plan.flatMap { $0.isEmpty ? nil : Plan.head($0) }
+            XCTAssertEqual(h.map { "\($0.done)/\($0.of)/\($0.index)" }, x.head.map { "\($0.done)/\($0.of)/\($0.index)" }, x.name)
+            XCTAssertEqual(x.plan?.map(\.text) ?? [], x.text, x.name)
+        }
+    }
+
+    /// A task as the phone decodes it: the step list and the working line's key come through; an unknown status reads
+    /// as open and does not break the task.
+    func testTaskDecodes() throws {
+        let json = #"{"plan":[{"id":"1","content":"A","status":"completed"},{"id":"2","content":"B","activeForm":"Doing B","status":"in_progress"},{"id":"3","content":"C","status":"blocked"}],"now":{"text":"Running pnpm test","key":"Running {command}","vars":{"command":"pnpm test"}}}"#
+        struct Wrap: Decodable { var plan: [PlanItem]?; var now: TaskItem.NowLine? }
+        let w = try JSONDecoder().decode(Wrap.self, from: Data(json.utf8))
+        XCTAssertEqual(w.plan?.map(\.text), ["A", "Doing B", "C"])
+        XCTAssertEqual(w.plan?.last?.status, .pending)
+        XCTAssertEqual(w.now?.key, "Running {command}")
     }
 }

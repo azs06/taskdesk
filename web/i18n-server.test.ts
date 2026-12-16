@@ -40,7 +40,7 @@ test('English passes through unchanged, unknown text too', () => {
 
 test('German: exact texts, templates and translated parts', () => {
   assert.equal(serverTextIn('de', 'Archived'), 'Archiviert');
-  assert.equal(serverTextIn('de', 'Editing web/App.tsx'), 'Bearbeitet web/App.tsx');
+  assert.equal(serverTextIn('de', 'Orchestrator failed: no answer'), 'Orchestrator fehlgeschlagen: no answer');
   assert.equal(serverTextIn('de', 'Moved to server-1'), 'Verschoben nach server-1');
   assert.equal(serverTextIn('de', 'Moved to server-1: your computer went offline'), 'Verschoben nach server-1: dein Computer ist offline gegangen');
   assert.equal(serverTextIn('de', 'Moved to server-1: Alice is closing the computer'), 'Verschoben nach server-1: Alice klappt den Computer zu');

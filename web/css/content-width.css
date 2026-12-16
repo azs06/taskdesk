@@ -1,3 +1,14 @@
 /* Pages share two content widths (:root in styles.css): --w-read for text, --w-page for lists, cards and tables. */
 /* The title bar and the group chips line up with the centered list (not while the detail pane takes the right side). */
 .issues-pg.centered:not(.with-detail) .is-top, .issues-pg.centered:not(.with-detail) .is-filters { padding-left: max(18px, calc((100% - var(--w-page)) / 2)); padding-right: max(18px, calc((100% - var(--w-page)) / 2)); }
+/* The Inbox (web/InboxPage.tsx) like To-dos: the bar, the beta note, the search and channel chips, the list and the
+   keys line share one centered band of --w-page (--ib-gut: on .ib-page in styles.css, .ib-colmain in
+   inbox-calendar.css; the list's own padding in inbox-split.css). The list column centers in its own width, so with the calendar open
+   (--ib-cal, its 300 px on the right) the bar's left and right edges still line up with the list below it. */
+.ib-page.with-cal { --ib-cal: 300px; }
+.ib-page > .ib-head, .ib-page > .ib-keys { padding-left: var(--ib-gut); padding-right: calc(var(--ib-gut) + var(--ib-cal)); }
+.ib-page > .ib-beta-note { margin-left: var(--ib-gut); margin-right: calc(var(--ib-gut) + var(--ib-cal)); }
+.ib-colmain > .ib-search, .ib-colmain > .ib-filter { padding-left: var(--ib-gut); padding-right: var(--ib-gut); }
+.ib-colmain > .ib-search-hint { margin-left: var(--ib-gut); margin-right: var(--ib-gut); }
+.ib-colmain > .ib-channels { padding-left: var(--ib-gut); padding-right: var(--ib-gut); }
+@media (max-width: 560px) { .ib-page, .ib-colmain { --ib-gut: 12px; } }

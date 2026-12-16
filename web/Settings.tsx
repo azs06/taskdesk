@@ -15,8 +15,8 @@ import { ensureWebPush, stopWebPush, webPushPossible } from "./webpush.ts";
 import { NOTIFY_KINDS, withKind } from "./notifykinds.ts";
 import { I } from "./icons.tsx";
 import { Embedded, keyAway } from "./surface.tsx";
-import { catalogEntries, findRow, hitWhere, markParts, searchSettings, settingsRows, type SearchCtx } from "./settingssearch.ts";
-import { Badge, Button, InfoTip, Segmented, Switch, Kbd, shortNote } from "./ui.tsx";
+import { catalogEntries, findRow, hitWhere, searchSettings, settingsRows, type SearchCtx } from "./settingssearch.ts";
+import { Badge, Button, InfoTip, Segmented, Switch, Kbd, shortNote, SearchField, SearchEmpty, Highlight } from "./ui.tsx";
 import { IconButton } from "./ui/parts.tsx";
 import { isTyping } from "./typing.ts";
 import { Input } from "./components/ui/input.tsx";
@@ -422,44 +422,23 @@ export function Settings({
       </div>
       <div className="settings-body">
         <nav className="settings-nav" ref={navRef} aria-label={tr("Sections")}>
-          {/* A click anywhere on the box puts the cursor in its field (it is no <label>: the clear button sits in it). */}
-          <div className={`settings-search ${q ? "on" : ""}`} data-tip={tr("Search all settings · / or ⌘F")} onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), searchRef.current?.focus())}>
-            <I.search />
-            <Input
-              bare
-              ref={searchRef}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={searchKey}
-              placeholder={tr("Search settings")}
-              spellCheck={false}
-              aria-label={tr("Search settings")}
-              aria-keyshortcuts={ariaKeys("/")}
-              role="combobox"
-              aria-expanded={!!q.trim()}
-              aria-controls="settings-hits"
-              aria-activedescendant={hits[active] ? `settings-hit-${active}` : undefined}
-            />
-            {q ? (
-              <IconButton
-                size="sm"
-                className="close-x search-clear"
-                label={tr("Clear search")}
-                tip={tr("Clear · esc")}
-                onClick={() => {
-                  setQ("");
-                  searchRef.current?.focus();
-                }}
-              >
-                <I.close />
-              </IconButton>
-            ) : (
-              <Kbd hint>/</Kbd>
-            )}
-          </div>
+          <SearchField
+            className="settings-search"
+            size="sm"
+            ref={searchRef}
+            value={q}
+            onChange={setQ}
+            onKeyDown={searchKey}
+            placeholder={tr("Search settings")}
+            shortcut="/"
+            role="combobox"
+            aria-expanded={!!q.trim()}
+            aria-controls="settings-hits"
+            aria-activedescendant={hits[active] ? `settings-hit-${active}` : undefined}
+          />
           {q.trim() ? (
             <div className="settings-hits" id="settings-hits" role="listbox" aria-label={tr("Settings found")}>
-              {hits.length === 0 && <div className="settings-none">{tr("Nothing found for “{q}”.", { q: q.trim() })}</div>}
+              {hits.length === 0 && <SearchEmpty query={q} things={tr("settings")} onClear={() => (setQ(""), searchRef.current?.focus())} />}
               {hits.map((h, i) => (
                 // An option of the combobox's list (aria-activedescendant): ↑ ↓ and Enter in the field pick it, so no tab stop.
                 <div
@@ -476,7 +455,7 @@ export function Settings({
                   onClick={() => open(i)}
                 >
                   <span className="settings-hit-label">
-                    {markParts(tr(h.label), q).map(([t, m], j) => (m ? <mark key={j}>{t}</mark> : <span key={j}>{t}</span>))}
+                    <Highlight text={tr(h.label)} query={q} />
                   </span>
                   <span className="settings-hit-where">{hitWhere(h, (x) => tr(x))}</span>
                 </div>
@@ -884,6 +863,14 @@ export async function squarePicture(file: File, size = 256): Promise<string> {
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/png");
 }
 
+/** The line under "Profile picture": where the picture shown comes from (the phones show the same, `pictureSource` in
+ *  ios/Taskdesk/SettingsRows.swift and android/…/ui/SettingsRows.kt). */
+function pictureSource(pic: ProfilePicture, tr: ReturnType<typeof useT>): string {
+  if (pic.mode === "upload") return tr("Your own picture");
+  if (pic.mode === "sso") return pic.from ? tr("From {provider}", { provider: pic.from }) : tr("From your sign-in account");
+  return tr("Your initial");
+}
+
 /** Shared server: the person's profile picture (server/avatars.ts): the sign-in account's picture, one of their own,
  *  or the initial. Everyone sees it next to the person's tasks and messages. */
 export function ProfilePictureField({ onSaved }: { onSaved: (m: string) => void }) {
@@ -914,7 +901,7 @@ export function ProfilePictureField({ onSaved }: { onSaved: (m: string) => void 
     }
   };
   return (
-    <SetRow label={tr("Profile picture")} tip={tr("Everyone on this server sees it next to your chats and messages. Without a picture they see your initial.")}>
+    <SetRow label={tr("Profile picture")} status={pic ? pictureSource(pic, tr) : undefined} tip={tr("Everyone on this server sees it next to your chats and messages. Without a picture they see your initial.")}>
       <span className="pp-now">
         <Avatar person={myId()} size={28} />
       </span>
@@ -923,8 +910,14 @@ export function ProfilePictureField({ onSaved }: { onSaved: (m: string) => void 
         {tr("Upload…")}
       </Button>
       {pic?.sso && pic.mode !== "sso" && (
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void save({ mode: "sso" }, tr("Using the picture of your sign-in account"))} tip={tr("The picture of the account you sign in with (Google or GitHub)")}>
-          {tr("Use account picture")}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void save({ mode: "sso" }, pic.from ? tr("Using your {provider} picture", { provider: pic.from }) : tr("Using the picture of your sign-in account"))}
+          tip={pic.from ? tr("The picture of your {provider} account, the one you sign in to this server with", { provider: pic.from }) : tr("The picture of the account you sign in to this server with")}
+        >
+          {pic.from ? tr("Use your {provider} picture", { provider: pic.from }) : tr("Use sign-in picture")}
         </Button>
       )}
     </SetRow>

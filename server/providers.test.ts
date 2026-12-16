@@ -331,3 +331,26 @@ test('firstWorking: a viewer with no grant is checked; a grant is not hidden by 
   assert.equal(allFail.result.ok, false);
   assert.deepEqual(allFail.hits, []);
 });
+
+test('fallbackUsage preserves recent non-expired windows when live usage is empty', async () => {
+  const { fallbackUsage, USAGE_FALLBACK_MS, mapLimit } = await import('./providers.ts');
+  const now = 1_700_000_000_000;
+  const fresh = { group: 'Gemini', window: '5h' as const, pct: 35, resetsAt: now + 3_600_000 };
+  const expired = { group: 'Gemini', window: 'week' as const, pct: 100, resetsAt: now - 1_000 };
+  assert.deepEqual(fallbackUsage([], { at: now - 30_000, usage: [fresh, expired] }, now), [fresh]);
+  assert.deepEqual(fallbackUsage([], { at: now - USAGE_FALLBACK_MS - 1, usage: [fresh] }, now), []);
+  const live = [{ group: 'Gemini', window: '5h' as const, pct: 40, resetsAt: now + 3_600_000 }];
+  assert.deepEqual(fallbackUsage(live, { at: now - 10_000, usage: [fresh] }, now), live);
+
+  let active = 0;
+  let peak = 0;
+  const out = await mapLimit([1, 2, 3, 4, 5, 6], 2, async (n) => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise<void>((r) => queueMicrotask(r));
+    active--;
+    return n * 10;
+  });
+  assert.deepEqual(out, [10, 20, 30, 40, 50, 60]);
+  assert.ok(peak <= 2);
+});

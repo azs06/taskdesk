@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lintText, compare, definedProps, listFiles, slowSelector } from './design-lint.mjs'
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { lintText, compare, definedProps, listFiles, slowSelector, effectiveBaseline, isLintedPath, countAll, countAllAtRef } from './design-lint.mjs'
 
 const rules = (file, text, defined) => lintText(file, text, defined).map(x => x.rule)
 
@@ -61,6 +65,49 @@ test('iPhone: no .borderedProminent (white label on the near-white ink tint in d
   assert.deepEqual(rules('ios/Taskdesk/X.swift', '/// instead of `.borderedProminent`'), [], 'comments')
 })
 
+test('Phone apps: no custom/filled button styles inside navigation toolbars (toolbar-button)', () => {
+  const badSwift = [
+    '.toolbar {',
+    '  ToolbarItem(placement: .primaryAction) {',
+    '    Button("Add") {}',
+    '      .buttonStyle(InkButtonStyle(small: true))',
+    '  }',
+    '}',
+  ].join('\n')
+  const goodSwift = [
+    '.toolbar {',
+    '  ToolbarItem(placement: .primaryAction) { Button("Add") {} }',
+    '}',
+    'Button("Add") {}.buttonStyle(InkButtonStyle())',
+  ].join('\n')
+  const badBuilder = [
+    '@ToolbarContentBuilder private var bar: some ToolbarContent {',
+    '  ToolbarItem(placement: .topBarTrailing) { Button("Add") {}.buttonStyle(.bordered) }',
+    '}',
+  ].join('\n')
+  assert.deepEqual(rules('ios/Taskdesk/X.swift', badSwift), ['toolbar-button'])
+  assert.deepEqual(rules('ios/Taskdesk/X.swift', goodSwift), [])
+  assert.deepEqual(rules('ios/Taskdesk/X.swift', badBuilder), ['toolbar-button'])
+
+  const badKt = [
+    'ColumnPage("Team", onBack, actions = {',
+    '  Button(onClick = {}) { Text("Add person") }',
+    '}) {',
+    '  Button(onClick = {}) { Text("Body button") }',
+    '}',
+  ].join('\n')
+  const goodKt = [
+    'ColumnPage("Team", onBack, actions = {',
+    '  TextButton(onClick = {}) { Text("Add person") }',
+    '  IconButton(onClick = {}) { Icon(Icons.Filled.Add, "Add") }',
+    '}) {',
+    '  Button(onClick = {}) { Text("Body button") }',
+    '}',
+  ].join('\n')
+  assert.deepEqual(rules('android/app/X.kt', badKt), ['toolbar-button'])
+  assert.deepEqual(rules('android/app/X.kt', goodKt), [])
+})
+
 test('Phone apps: colors only in the theme files', () => {
   assert.deepEqual(rules('ios/Taskdesk/Todos.swift', 'let c = Color(hex: 0xff0000)'), ['color-raw'])
   assert.deepEqual(rules('ios/Taskdesk/Theme.swift', 'let c = Color(hex: 0xff0000)'), [])
@@ -73,10 +120,61 @@ test('Unknown tokens: var() of a property nobody defines', () => {
   assert.deepEqual(rules('web/x.css', '.a { color: var(--ink); --k: 1; }\n.b { color: var(--muted, #f00); }\n.c { color: var(--k); }', defined), ['token-unknown', 'color-raw'])
 })
 
-test('Ratchet: up is drift, down asks for a baseline update', () => {
+test('Ratchet: up is drift, down is allowed without touching the baseline file, and effectiveBaseline enforces min(baseline, base)', () => {
   const { up, down } = compare({ a: { r: 3 }, b: { r: 1 } }, { a: { r: 2 }, c: { r: 4 } })
   assert.deepEqual(up.map(u => `${u.file}:${u.was}>${u.now}`).sort(), ['a:2>3', 'b:0>1'])
   assert.deepEqual(down.map(d => `${d.file}:${d.was}>${d.now}`), ['c:4>0'])
+
+  // Stale baseline says 10, base commit already dropped to 6: cap is 6, so 7 is caught as drift while 5 passes.
+  const cap = effectiveBaseline(
+    { 'web/styles.css': { 'styles-rule': 10 }, 'web/Old.tsx': { 'button-raw': 2 } },
+    { 'web/styles.css': { 'styles-rule': 6 } },
+  )
+  assert.deepEqual(cap, { 'web/styles.css': { 'styles-rule': 6 } })
+  assert.equal(compare({ 'web/styles.css': { 'styles-rule': 7 } }, cap).up.length, 1)
+  assert.equal(compare({ 'web/styles.css': { 'styles-rule': 5 } }, cap).up.length, 0)
+  // Recreating a deleted file (missing in base, stale in baseline) with findings is caught as drift.
+  assert.equal(compare({ 'web/Old.tsx': { 'button-raw': 1 } }, cap).up.length, 1)
+  // Without base counts, falls back to the baseline file as-is.
+  assert.deepEqual(effectiveBaseline({ a: { r: 2 } }, null), { a: { r: 2 } })
+})
+
+test('isLintedPath and countAllAtRef(HEAD) match listFiles() and countAll()', () => {
+  const files = listFiles()
+  for (const f of files) assert.equal(isLintedPath(f), true, f)
+  assert.equal(isLintedPath('web/App.test.tsx'), false)
+  assert.equal(isLintedPath('web/dist/app.css'), false)
+  assert.equal(isLintedPath('web/index.html'), true)
+  const disk = countAll().counts
+  const atHead = countAllAtRef('HEAD').counts
+  // Only check when working tree has no unstaged edits to linted files (always true in CI).
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'web', 'ios', 'android', 'electron'], { encoding: 'utf8' }).trim()
+  if (!dirty) assert.deepEqual(compare(disk, atHead), { up: [], down: [] })
+})
+
+test('CLI: countAllAtRef catches drift against a git base commit even when baseline is stale', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-design-lint-'))
+  try {
+    const git = (...args) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' })
+    git('init', '-b', 'master')
+    git('config', 'user.email', 'test@example.com')
+    git('config', 'user.name', 'Test')
+    fs.mkdirSync(path.join(dir, 'web'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'design'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'web/styles.css'), ':root { --ink: #111; }\n.a { color: var(--ink); }\n.b { color: var(--ink); }\n')
+    fs.writeFileSync(path.join(dir, 'design/lint-baseline.json'), JSON.stringify({ 'web/styles.css': { 'styles-rule': 5 } }, null, 2) + '\n')
+    git('add', '.')
+    git('commit', '-m', 'base')
+    const baseCounts = countAllAtRef('HEAD', dir).counts
+    assert.deepEqual(baseCounts, { 'web/styles.css': { 'styles-rule': 2 } })
+    // Adding a 3rd rule is still below stale baseline (5) but exceeds base (2) → caught!
+    fs.writeFileSync(path.join(dir, 'web/styles.css'), ':root { --ink: #111; }\n.a { color: var(--ink); }\n.b { color: var(--ink); }\n.c { color: var(--ink); }\n')
+    const nowCounts = countAll(dir).counts
+    const cap = effectiveBaseline({ 'web/styles.css': { 'styles-rule': 5 } }, baseCounts)
+    assert.equal(compare(nowCounts, cap).up.length, 1)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('Reads web, iOS and Android files', () => {
@@ -101,8 +199,9 @@ test('TSX: a <button> with a class of its own is button-raw (also over several l
     'const f = <div className="mrow field-error">{error}</div>',
     'const g = <p className="notice danger">x</p>',
     'const h = <p className="field-errors-list">x</p>',
+    'const j = <div className="side-row sel">x</div>',
   ].join('\n')
-  assert.deepEqual(rules('web/x.tsx', tsx), ['button-raw', 'button-raw', 'btn-class', 'part-class', 'part-class', 'part-class'])
+  assert.deepEqual(rules('web/x.tsx', tsx), ['button-raw', 'button-raw', 'btn-class', 'part-class', 'part-class', 'part-class', 'part-class'])
   assert.deepEqual(rules('web/ui/parts.tsx', tsx), [])
 })
 

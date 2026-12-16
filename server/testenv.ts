@@ -9,3 +9,6 @@ import os from 'node:os';
 import path from 'node:path';
 
 if (!process.env.TASKDESK_DATA) process.env.TASKDESK_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'td-test-data-'));
+// Codex turns run on the app-server by default (server/codexturn.ts). The tests' fake Codex CLIs speak exec's JSONL only,
+// so they keep the SDK's exec; codexturn.test.ts tests the app-server with a fake of its own.
+process.env.TASKDESK_CODEX_TRANSPORT ??= 'sdk';

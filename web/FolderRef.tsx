@@ -100,7 +100,7 @@ export function FolderRefPicker({ base, onPick, onClose }: { base: string; onPic
           }}
         />
         <div className="pick-list" ref={listRef} style={place ? { maxHeight: place.max } : undefined}>
-          {subs === null && <SkeletonRows rows={4} meta={false} label={tr("Loading folders…")} />}
+          {subs === null && <SkeletonRows rows={4} meta={false} leading="icon" label={tr("Loading folders…")} />}
           {subs !== null && rows.length === 0 && <Empty>{q ? tr("No folder matches.") : tr("No folders here.")}</Empty>}
           {rows.map((r, i) => {
             const head = r.section !== lastSection ? r.section : null;

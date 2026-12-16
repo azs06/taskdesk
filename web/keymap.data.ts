@@ -211,6 +211,7 @@ export const KEYMAP: KeyAction[] = [
   { id: 'reply.voice-cancel', group: 'Reply', label: 'Cancel the transcription of a voice message', keys: ['⌃⌥X'], feature: 'voice' },
 
   // ---------- Cards ----------
+  { id: 'cards.approval-later', group: 'Cards', label: 'Review approval later', keys: ['⌥L'] },
   { id: 'cards.pick', group: 'Cards', label: 'Pick an option, next step or command', keys: [], fixed: '1 – 9' },
   { id: 'cards.accept', group: 'Cards', label: 'Take the recommended option or next step (the ticked ones, if any)', keys: [], fixed: '⌘↵' },
   { id: 'cards.tick', group: 'Cards', label: 'Tick several, then send them', keys: [], fixed: '⇧1 – ⇧9, then ⇧↵' },

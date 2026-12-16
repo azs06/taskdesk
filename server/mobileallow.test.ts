@@ -55,6 +55,7 @@ test('the phone may set its own Working chip and language', () => {
   assert.equal(ok('POST', '/api/settings/lean'), false, 'Lean mode is gone: it is the only mode');
   assert.equal(ok('POST', '/api/settings/working-chip'), true);
   assert.equal(ok('GET', '/api/settings/working-chip'), false);
+  assert.equal(ok('POST', '/api/settings/chat-steps'), true, 'Steps in the chat from the phones');
   assert.equal(ok('POST', '/api/settings/language'), true);
   assert.equal(ok('POST', '/api/settings/name'), true);
   assert.equal(ok('POST', '/api/settings/names-in-app-language'), true);
@@ -106,15 +107,24 @@ test('the phone reports its time zone through the dedicated write route', () => 
   assert.equal(ok('POST', '/api/settings/time-zone/other'), false);
 });
 
-test('the phone reads the Bots list, nothing more of the Bots API', () => {
+test('the phone reads the Bots list and templates, and prepares a hiring brief', () => {
   assert.equal(ok('GET', '/api/bots'), true);
   assert.equal(ok('POST', '/api/bots'), false);
   assert.equal(ok('GET', '/api/bots/x'), false);
+  assert.equal(ok('GET', '/api/bots/templates'), true);
+  assert.equal(ok('POST', '/api/bots/templates'), false);
+  assert.equal(ok('POST', '/api/bots/brief'), true);
+  assert.equal(ok('GET', '/api/bots/brief'), false);
+  assert.equal(ok('POST', '/api/bots/brief/x'), false);
 });
 
 test('the phone manages a Bot: settings, End Bot, rename, its routines', () => {
-  for (const a of ['bot', 'rename', 'pause-job', 'resume-job', 'run-job']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), true, a);
-  for (const a of ['unschedule', 'delete', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
+  for (const a of ['bot', 'rename', 'pause-job', 'resume-job', 'run-job', 'schedule-title', 'unschedule', 'work']) {
+    assert.equal(ok('POST', `/api/tasks/t1/${a}`), true, a);
+    assert.equal(ok('GET', `/api/tasks/t1/${a}`), false, a);
+    assert.equal(ok('POST', `/api/tasks/t1/${a}/x`), false, a);
+  }
+  for (const a of ['name-job', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
 });
 
 test('the phone starts a task that waits for room and says the computer closes', () => {
@@ -186,7 +196,18 @@ test('the phone reads the models and sets the model of a task, nothing more', ()
   assert.equal(ok('POST', '/api/tasks/t1/model'), true);
   assert.equal(ok('POST', '/api/tasks/t1/traits'), true);
   assert.equal(ok('GET', '/api/tasks/t1/traits'), false);
-  assert.equal(ok('POST', '/api/tasks/t1/context'), false);
+  assert.equal(ok('POST', '/api/tasks/t1/context'), true);
+});
+
+test('phone history, side chats, commands and handover are exact per-chat POST actions', () => {
+  for (const action of ['delete', 'rewind-preview', 'rewind', 'fork', 'side', 'context', 'slash', 'handover']) {
+    const path = '/api/tasks/t1/' + action;
+    assert.equal(ok('POST', path), true, action);
+    for (const method of ['GET', 'DELETE', 'PUT']) assert.equal(ok(method, path), false, method + ' ' + action);
+    assert.equal(ok('POST', path + '/other'), false);
+    assert.equal(ok('POST', '/api/tasks/' + action), false);
+    assert.equal(ok('POST', '/api/other/t1/' + action), false);
+  }
 });
 
 test('the phone may read the Usage page and pick a Claude account\'s plan (the route checks who may)', () => {
@@ -206,7 +227,7 @@ test('the phone may compact a task (the iPhone\'s Compact session)', () => {
   assert.equal(ok('POST', '/api/tasks/abc12345/compact'), true);
 });
 
-test('the phone reads, adds and changes issues, manages groups and imports (Settings › To-dos); labels and delete stay on the web', () => {
+test('the phone reads, adds and changes issues, manages groups and imports (Settings › To-dos), edits tags, deletes and restores', () => {
   assert.equal(ok('GET', '/api/issues'), true);
   assert.equal(ok('POST', '/api/issues'), true);
   assert.equal(ok('GET', '/api/issues/TAS-2'), true);
@@ -215,6 +236,10 @@ test('the phone reads, adds and changes issues, manages groups and imports (Sett
     ['POST', '/api/issues/groups'],
     ['POST', '/api/issues/groups/g1'],
     ['DELETE', '/api/issues/groups/g1'],
+    ['DELETE', '/api/issues/TAS-2'],
+    ['POST', '/api/issues/labels'],
+    ['DELETE', '/api/issues/labels/bug'],
+    ['POST', '/api/issues/restore'],
     ['GET', '/api/issues/import'],
     ['GET', '/api/issues/import/linear'],
     ['POST', '/api/issues/import/linear'],
@@ -223,13 +248,15 @@ test('the phone reads, adds and changes issues, manages groups and imports (Sett
     ['POST', '/api/issues/import/csv'],
   ]) assert.equal(ok(m, p), true, `${m} ${p}`);
   for (const [m, p] of [
-    ['DELETE', '/api/issues/TAS-2'],
     ['GET', '/api/issues/groups'],
     ['GET', '/api/issues/import/csv'],
     ['POST', '/api/issues/import/jira'],
-    ['POST', '/api/issues/labels'],
-    ['DELETE', '/api/issues/labels/bug'],
-    ['POST', '/api/issues/restore'],
+    ['GET', '/api/issues/restore'],
+    ['DELETE', '/api/issues/restore'],
+    ['DELETE', '/api/issues/labels'],
+    ['POST', '/api/issues/labels/bug'],
+    ['DELETE', '/api/issues/labels/bug/extra'],
+    ['DELETE', '/api/issues/TAS-2/extra'],
     ['GET', '/api/issues/TAS-2/extra'],
   ]) assert.equal(ok(m, p), false, `${m} ${p}`);
 });
@@ -435,6 +462,8 @@ test('Settings › Webhooks, Agent browser and Team on the phone', () => {
     ['POST', '/api/browser/routes'],
     ['GET', '/api/browser/sensitive'],
     ['POST', '/api/browser/sensitive'],
+    ['GET', '/api/browser/home-ip'],
+    ['POST', '/api/browser/home-ip'],
     ['GET', '/api/people-admin'],
     ['POST', '/api/people-admin'],
     ['POST', '/api/people-admin/x'],
@@ -447,6 +476,7 @@ test('Settings › Webhooks, Agent browser and Team on the phone', () => {
     ['DELETE', '/api/webhooks'],
     ['PATCH', '/api/webhooks/w1/x'],
     ['DELETE', '/api/browser/routes'],
+    ['DELETE', '/api/browser/home-ip'],
     ['POST', '/api/browser/default/import'],
     ['POST', '/api/browser/routes/x'],
     ['DELETE', '/api/people-admin'],
@@ -544,4 +574,31 @@ test('Settings parity: Settings › GitHub on the phone reads and changes the Gi
     ['POST', '/api/github/app/x'],
     ['POST', '/api/github/logout/x'],
   ] as const) assert.equal(ok(m, p), false, `${m} ${p}`);
+});
+
+test('Inbox on a phone uses only the person’s actions and the keyed outbox', () => {
+  const cases: Record<string, string[]> = {
+    GET: ['', '/search', '/connectors', '/calendar', '/threads/a', '/threads/a/mail', '/threads/a/labels', '/threads/a/slack', '/outbox'],
+    POST: ['/open', '/auto', '/rules', '/sync', '/sources', '/sources/a', '/sources/a/study', '/threads/a',
+      '/threads/a/research', '/threads/a/session', '/threads/a/gmail', '/threads/a/slack', '/outbox', '/outbox/settings', '/outbox/send-123/cancel'],
+    DELETE: ['/sources/a'],
+  };
+  const denied = ['/threads', '/threads/a/send', '/threads/a/sent', '/compose', '/sources/a/style',
+    '/threads/a/session/extra', '/threads/a%2Fb', '/outbox/send-123/restore', '/unknown'];
+  for (const suffix of [...Object.values(cases).flat(), ...denied]) {
+    for (const method of [...Object.keys(cases), 'PUT', 'PATCH']) {
+      assert.equal(ok(method, '/api/inbox' + suffix), cases[method]?.includes(suffix) ?? false, method + ' ' + suffix);
+    }
+  }
+});
+
+test('chat parity: Linear issues are read-only and task chat actions pass the phone allowlist', () => {
+  assert.equal(ok('GET', '/api/tasks/abc/linear'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/linear'), false);
+  assert.equal(ok('GET', '/api/tasks/abc/linear/extra'), false);
+  assert.equal(ok('POST', '/api/tasks/abc/route-mode'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/pin'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/model'), true);
+  assert.equal(ok('POST', '/api/tasks/abc/reply'), true);
+  assert.equal(ok('GET', '/api/providers'), true);
 });

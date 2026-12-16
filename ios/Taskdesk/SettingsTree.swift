@@ -78,12 +78,14 @@ enum SettingsTree {
     }
 
     /// Settings › Chats (`BehaviorView`): how the task list, Needs you and new tasks act. Bring in
-    /// sessions is the computer's (web only). The Inbox switch is Settings › App › Advanced (web only).
+    /// sessions is the computer's (web only). The Inbox switch is Settings › App › Advanced.
     enum Behavior {
         static let taskList = "Chat list" // i18n-ignore
         static let workingSeparately = "Show working chats separately" // i18n-ignore
         static let showBots = "Show Bots" // i18n-ignore
         static let onlyMine = "Only my chats" // i18n-ignore
+        static let inChat = "In the chat" // i18n-ignore
+        static let chatSteps = "Steps in the chat" // i18n-ignore
         static let needsYou = "Needs you" // i18n-ignore
         static let sortByUrgency = "Sort by urgency" // i18n-ignore
         static let nextTask = "Open the next chat after a decision" // i18n-ignore
@@ -94,6 +96,7 @@ enum SettingsTree {
         static let namesInAppLanguage = "Chat names in the app's language" // i18n-ignore
         static let groups = [
             Group(title: taskList, rows: [workingSeparately, showBots, onlyMine]),
+            Group(title: inChat, rows: [chatSteps]),
             Group(title: needsYou, rows: [sortByUrgency, nextTask, quietFyi]),
             Group(title: newTasks, rows: [defaultFolder, sameTask, namesInAppLanguage]),
         ]
@@ -107,12 +110,15 @@ enum SettingsTree {
         static let showInSidebar = "Show in the sidebar" // i18n-ignore
         static let todoStyle = "To-do style" // i18n-ignore
         static let showDone = "Show done ones" // i18n-ignore
+        static let aiAgents = "AI agents" // i18n-ignore
+        static let agentTodos = "Add and edit to-dos" // i18n-ignore
         static let groupsTitle = "Groups" // i18n-ignore
         static let bringIn = "Bring in to-dos" // i18n-ignore
         /// The row that opens Import to-dos (`TodoImportView`), a page inside To-dos on every app.
         static let importTodos = "Import to-dos" // i18n-ignore
         static let groups = [
             Group(title: view, rows: [showInSidebar, todoStyle, showDone]),
+            Group(title: aiAgents, rows: [agentTodos]),
             Group(title: groupsTitle, rows: []),
             Group(title: bringIn, rows: [importTodos]),
         ]
@@ -165,13 +171,13 @@ enum SettingsTree {
     /// Settings › App (`AppView`): the app itself: its language, Developer tools, visible sections, links, how this phone feels, help.
     enum App {
         static let language = "Language" // i18n-ignore
+        static let appearance = "Appearance" // i18n-ignore
         static let developer = "Developer tools" // i18n-ignore
         static let clipboard = "Agents may use the clipboard" // i18n-ignore
         static let sidebar = "Sidebar" // i18n-ignore
         static let later = "Later" // i18n-ignore
         static let scheduled = "Scheduled" // i18n-ignore
         static let todos = "To-dos" // i18n-ignore
-        static let bots = "Bots" // i18n-ignore
         static let links = "Links" // i18n-ignore
         static let openLinks = "Open links in" // i18n-ignore
         static let thisDevice = "This device" // i18n-ignore
@@ -179,13 +185,17 @@ enum SettingsTree {
         static let haptics = "Haptics" // i18n-ignore
         static let help = "Help" // i18n-ignore
         static let welcomeTour = "Welcome tour" // i18n-ignore
+        static let advanced = "Advanced" // i18n-ignore
+        static let inbox = "Inbox" // i18n-ignore
+        static let undoSend = "Undo send" // i18n-ignore
         static let privacy = "Privacy policy" // i18n-ignore
         static let groups = [
-            Group(title: "", rows: [language, developer, clipboard]),
-            Group(title: sidebar, rows: [later, scheduled, bots]),
+            Group(title: "", rows: [language, appearance, developer, clipboard]),
+            Group(title: sidebar, rows: [later, scheduled]),
             Group(title: links, rows: [openLinks]),
             Group(title: thisDevice, rows: [fullWidth, haptics]),
             Group(title: help, rows: [welcomeTour, privacy]),
+            Group(title: advanced, rows: [inbox, undoSend]),
         ]
     }
 
@@ -442,6 +452,7 @@ enum SettingsTree {
     /// Settings › Agent browser (`AgentBrowserView`).
     enum Browser {
         static let liveView = "Live view" // i18n-ignore
+        static let homeIp = "Home IP" // i18n-ignore
         static let exits = "Network exit per site" // i18n-ignore
         static let signOut = "Sign out after each chat" // i18n-ignore
         /// On the child pages Network exit per site and Sign out after each task (not in the spec).
@@ -452,7 +463,7 @@ enum SettingsTree {
         static let yourChrome = "Your Chrome" // i18n-ignore
         static let retryBrowser = "Retry failed browser steps on my computer" // i18n-ignore
         static let groups = [
-            Group(title: "", rows: [liveView, exits, signOut]),
+            Group(title: "", rows: [liveView, homeIp, exits, signOut]),
             Group(title: yourChrome, rows: [yourChrome, retryBrowser]),
         ]
     }

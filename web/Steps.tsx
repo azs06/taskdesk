@@ -1,11 +1,12 @@
 // The agent's step list (Claude Code's TaskCreate/TaskUpdate, rules in plan.ts), drawn like Claude Code desktop's own
-// list: one round mark per step (done: a filled circle with a check, at work: the sessions' green wave, open: a dashed circle),
+// list: one mark per step (done: a filled circle with a check, at work: the sessions' green wave, open: a dashed circle),
 // done and open steps in grey, the step at work in full colour. Our step at work shows the same green wave as a working task in the sessions list,
 // so one sees at a glance that the agent works. One line on top of the reply box while the agent works on an open step (a click or ⌃T shows them all), and the
 // whole list in the details panel. Both only from two steps on. Only a working task waves: a step in progress of an
-// idle task (waiting for the person, done, archived) is a still green dot.
+// idle task (waiting for the person, done, archived) shows the half-filled "in progress" mark.
 import { useEffect, useState } from 'react';
-import { I, RowMark } from './icons.tsx';
+import { I } from './icons.tsx';
+import { StatusMark } from './ui.tsx';
 import { useT } from './i18n.ts';
 import { useOwns } from './chatowner.ts';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './components/ui/collapsible.tsx';
@@ -13,13 +14,15 @@ import { planHead, stepText, type PlanItem } from './plan.ts';
 
 const OPEN_KEY = 'stepsOpen';
 
-/** The step's mark, like Claude Code desktop: done is a filled circle with a check, an open step a dashed circle. The
- *  step at work shows the green wave of a working task in the sessions list (the same RowMark, in step with the rows),
- *  a still green dot when the task is not working. */
+/** The step's mark: done is a filled circle with a check, an open step a dashed circle (StatusMark). The step at work
+ *  shows the green wave of a working task in the sessions list (in step with the rows), the half-filled "in progress"
+ *  mark when the task is not working. */
 function Mark({ p, live }: { p: PlanItem; live: boolean }) {
   return (
     <span className={`step-mark ${p.status}${live ? ' live' : ''}`} aria-hidden="true">
-      {p.status === 'completed' ? <I.checkCircle /> : p.status === 'in_progress' ? live ? <RowMark mark="working" /> : <span className="step-still" /> : <span className="step-open" />}
+      {p.status === 'completed'
+        ? <I.checkCircle />
+        : <StatusMark state={p.status === 'in_progress' ? (live ? 'working' : 'progress') : 'backlog'} />}
     </span>
   );
 }

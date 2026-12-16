@@ -17,6 +17,8 @@ struct SetupWizardView: View {
     // S1: "I already have a server" open.
     @State private var ownOpen = false
     // S2 and S6: the marked answer (kept in the flow's answers once the person goes on).
+    @State private var wherePick = "rent"
+    @State private var ownChoice = "install"
     @State private var host = ""
     @State private var other = ""
     // S3: the key field, sent once to the engine and emptied; never kept anywhere else.
@@ -189,6 +191,7 @@ struct SetupWizardView: View {
     @ViewBuilder private var screen: some View {
         switch flow.at {
         case .whereTo?: whereScreen
+        case .ownServer?: ownServerScreen
         case .host?: hostScreen
         case .hostKey?: keyScreen
         case .hostPlan?: planScreen
@@ -202,42 +205,36 @@ struct SetupWizardView: View {
         }
     }
 
-    /// S1: one clear recommendation; a server the person already has sits behind "I already have a server".
+    /// S1: choose between setting up a new server or using an existing server.
     private var whereScreen: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let pick = wherePick == "existing" ? "existing" : "rent"
+        return VStack(alignment: .leading, spacing: 16) {
             heading(tr("Your agents need a computer that never sleeps"),
-                    tr("Taskdesk rents a small server for you at a hosting company. It costs about $10 to $50 a month, depending on the company and size, and you pay them directly. Your agents keep working while your phone and computer are off."))
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "server.rack").foregroundStyle(Palette.ink)
-                    Text(tr("Set up a server for me")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-                    Text(tr("Recommended")).font(.caption2.weight(.semibold)).foregroundStyle(Palette.live)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .overlay(Capsule().strokeBorder(Palette.live.opacity(0.5)))
-                }
-                numbered([tr("You pick a hosting company."), tr("You copy a key from your account there and paste it here."), tr("Taskdesk creates the server and sets it up. You only watch.")])
+                    tr("Taskdesk runs on a small server that stays on while your computer sleeps, so your agents keep working and you can reach them from your phone."))
+            VStack(spacing: 10) {
+                SetupChoiceRow(selected: pick == "rent", title: tr("Set up a new server for me")) { wherePick = "rent" }
+                SetupChoiceRow(selected: pick == "existing", title: tr("I already have a server")) { wherePick = "existing" }
             }
-            .padding(14).frame(maxWidth: .infinity, alignment: .leading).raisedCard()
-            SetupPrimaryButton(title: tr("Set up a server for me")) { go(SetupFlow.Answers(where: "rent")) }
-            DisclosureGroup(isExpanded: $ownOpen) {
-                VStack(spacing: 10) {
-                    SetupChoiceRow(selected: false, title: tr("Taskdesk is not on it yet"), subtitle: tr("A server you rent with Ubuntu on it (a VPS). You run one command on it, Taskdesk does the rest.")) {
-                        go(SetupFlow.Answers(where: "own"))
-                    }
-                    SetupChoiceRow(selected: false, title: tr("Taskdesk is already on it"), subtitle: tr("You set it up before and have an invite link from it.")) {
-                        go(SetupFlow.Answers(where: "invite"))
-                    }
-                }
-                .padding(.top, 10)
-            } label: {
-                Text(tr("I already have a server")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
-            }
-            .tint(Palette.ink)
+            SetupPrimaryButton(title: tr("Continue")) { go(SetupFlow.Answers(where: pick)) }
             // Phone only (PHONE_WHY "where:demo"): a look at the app without a server.
             Button(tr("Try the demo")) { store.startDemo() }
                 .font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkMuted)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
+        }
+    }
+
+    /// S2b: existing server — install Taskdesk or connect to an existing installation.
+    private var ownServerScreen: some View {
+        let pick = ownChoice == "invite" ? "invite" : "install"
+        return VStack(alignment: .leading, spacing: 16) {
+            heading(tr("Is Taskdesk already on your server?"),
+                    tr("Choose whether you need to install Taskdesk on this server or connect to an existing installation."))
+            VStack(spacing: 10) {
+                SetupChoiceRow(selected: pick == "install", title: tr("Taskdesk is not on the server yet"), subtitle: tr("Install Taskdesk on an Ubuntu server you already rent. You run one command and Taskdesk does the rest."), badge: tr("Default")) { ownChoice = "install" }
+                SetupChoiceRow(selected: pick == "invite", title: tr("Taskdesk is already installed on my server"), subtitle: tr("You set it up before and have an invite link from it.")) { ownChoice = "invite" }
+            }
+            SetupPrimaryButton(title: tr("Continue")) { go(SetupFlow.Answers(ownServer: pick)) }
         }
     }
 
@@ -340,13 +337,12 @@ struct SetupWizardView: View {
                         SetupChoiceRow(selected: m.vpsId == v.id, title: v.hostname.isEmpty ? v.plan : v.hostname,
                                        subtitle: [v.plan, v.specShown, v.ip].filter { !$0.isEmpty }.joined(separator: " · ")) { engine.act("vps", ["id": v.id]) }
                     }
-                    HStack(spacing: 16) {
-                        Button(tr("Look again")) { engine.act("reload") }
+                    HStack(spacing: 8) {
+                        CapsuleButton(tr("Look again")) { engine.act("reload") }
                         if let u = URL(string: m.buyUrl), PhoneSetupRules.allowed(u) {
-                            Button(tr("Buy a VPS at {company}", ["company": name])) { UIApplication.shared.open(u) }
+                            CapsuleButton(tr("Buy a VPS at {company}", ["company": name])) { UIApplication.shared.open(u) }
                         }
                     }
-                    .font(.footnote.weight(.semibold))
                 } else {
                     if !m.regions.isEmpty {
                         Text(tr("Location")).font(.footnote.weight(.semibold)).foregroundStyle(Palette.inkMuted)
@@ -405,18 +401,17 @@ struct SetupWizardView: View {
                         Text(tr("It may have made a server. Taskdesk looks for that server before it makes a new one."))
                     }
                 }
-                HStack(spacing: 14) {
+                FlowLayout(spacing: 8) {
                     if let u = URL(string: p.consoleUrl), PhoneSetupRules.allowed(u) {
-                        Button(tr("Open {company}", ["company": p.providerName])) { UIApplication.shared.open(u) }
+                        CapsuleButton(tr("Open {company}", ["company": p.providerName])) { UIApplication.shared.open(u) }
                     }
                     if m.confirmForget {
-                        Button(tr("Yes, forget it"), role: .destructive) { engine.act("forget", ["sure": "1"]) }
-                        Button(tr("Keep it")) { engine.act("unforget") }
+                        CapsuleButton(tr("Yes, forget it"), danger: true) { engine.act("forget", ["sure": "1"]) }
+                        CapsuleButton(tr("Keep it")) { engine.act("unforget") }
                     } else {
-                        Button(tr("Forget it")) { engine.act("forget") }
+                        CapsuleButton(tr("Forget it")) { engine.act("forget") }
                     }
                 }
-                .font(.footnote.weight(.semibold))
             }
         }
     }
@@ -557,9 +552,10 @@ struct SetupWizardView: View {
             } else if let w {
                 WatchView(watch: w, copied: Binding(get: { copied == "help" }, set: { copied = $0 ? "help" : "" }))
             } else if let m, creatingNow || m.step == "done" {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    StatusMark(.working, size: .inline)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Renting the server at {company}", ["company": m.providerName])).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).shimmer()
+                        Text(tr("Renting the server at {company}", ["company": m.providerName])).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                         if !m.busy.isEmpty { Text(m.busyShown).font(.footnote).foregroundStyle(Palette.inkMuted) }
                     }
                 }
@@ -570,9 +566,10 @@ struct SetupWizardView: View {
                     Button(tr("Try again")) { jump(.hostPlan, commit: true) }.font(.subheadline.weight(.semibold))
                 }
             } else {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    StatusMark(.working, size: .inline)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("Waiting for your server")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink).shimmer()
+                        Text(tr("Waiting for your server")).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.ink)
                         Text(tr("It reports here a minute or two after it started.")).font(.footnote).foregroundStyle(Palette.inkMuted)
                     }
                 }
@@ -759,10 +756,10 @@ struct WatchView: View {
 
     @ViewBuilder private func icon(_ status: String) -> some View {
         switch status {
-        case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.live)
-        case "running": ShimmerMark()
-        case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.danger)
-        default: Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.inkFaint)
+        case "done": StatusMark(.done, size: .inline)
+        case "running": StatusMark(.working, size: .inline)
+        case "failed": StatusMark(.failed, size: .inline)
+        default: StatusMark(.todo, size: .inline)
         }
     }
 }

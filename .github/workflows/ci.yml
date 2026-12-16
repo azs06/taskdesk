@@ -16,13 +16,13 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Runners: GitHub's own (free for a public repository, also for forks). The job names are the required checks: keep
-# them as they are.
+# Runners: GitHub's own (free for a public repository, also for forks). `CI passed` is the single required check of
+# this file: every blocking job goes into its `needs` list below.
 jobs:
   # Which parts a push to master (or a PR) touches, for the macOS-only checks below (Swift helpers and Mac Cua Driver,
-  # on master only) and the Windows import check (also on PRs). The Windows and Linux desktop app builds and checks
-  # live in desktop-release.yml so master never builds the desktop app twice; PRs wait only for the core checks
-  # (typecheck/test/build, server mode, secret and private data).
+  # on master only), the Windows import check (also on PRs), and whether to shard the full test suite (merge_group,
+  # push, or PRs touching a global file that triggers every test). The Windows and Linux desktop app builds and checks
+  # live in desktop-release.yml so master never builds the desktop app twice; PRs wait only for the core checks.
   changes:
     name: Changed parts
     # A fork's PR runs on GitHub's runners (Depot takes no fork jobs: this job waited until it was cancelled).
@@ -31,15 +31,21 @@ jobs:
     permissions:
       contents: read
     outputs:
+      core: ${{ steps.files.outputs.core }}
       mac_cua: ${{ steps.files.outputs.mac_cua }}
       native: ${{ steps.files.outputs.native }}
       win_import: ${{ steps.files.outputs.win_import }}
+      check_shards: ${{ steps.files.outputs.check_shards }}
+      server_shards: ${{ steps.files.outputs.server_shards }}
     steps:
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.before }}
           AFTER: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.event_name == 'merge_group' && github.event.merge_group.head_sha || github.sha }}
+          # Matches GLOBAL in scripts/affected-tests.mjs: a PR touching any of these runs every test, so shard it too.
+          GLOBAL_FILES: '^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|tsconfig[^/]*\.json|server/testenv\.ts|scripts/(affected|mode)-tests\.mjs|\.github/workflows/ci\.yml)$'
           # The Mac Cua Driver check and what its tests read.
           MAC_CUA: '^(electron/(cuadriver|localservice)|scripts/mac-cua-check\.mjs$|package\.json$|\.nvmrc$|\.github/workflows/ci\.yml$)'
           # The Mac's Swift helpers and what their self tests read.
@@ -47,50 +53,82 @@ jobs:
           # Import from your computer on a Windows PC: the PowerShell scripts and what turns their answer into the kit's.
           WIN_IMPORT: '^(server/ps/|server/computerimport|server/winfile|kit/lib/(wincomputer|memstore|memory-io)\.|electron/computeragent\.cjs$|\.github/workflows/ci\.yml$)'
         run: |
+          # A merge-queue fast-forward onto master already passed `CI passed` on this exact commit SHA in merge_group:
+          # skip the redundant third run of the core jobs while still letting post-merge macOS jobs (`native`, `mac-cua`)
+          # run below. Direct pushes (e.g. release/* or an emergency bypass without merge_group) still run everything.
+          core=true
+          if [ "$EVENT" = push ] && [ -n "$AFTER" ]; then
+            prior="$(gh api "repos/$GITHUB_REPOSITORY/commits/$AFTER/check-runs?check_name=CI%20passed&per_page=20" --jq '[.check_runs[] | select(.status == "completed" and .conclusion == "success")] | length' 2>/dev/null || echo 0)"
+            if [ "${prior:-0}" -gt 0 ]; then
+              echo "CI passed already succeeded on $AFTER (merge_group): skipping redundant core jobs on push."
+              core=false
+            fi
+          fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          FULL_CHECK='["1/4","2/4","3/4","4/4"]'
+          FULL_SERVER='["1/3","2/3","3/3"]'
+          SINGLE='["1/1"]'
           if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! files="$(gh api "repos/$GITHUB_REPOSITORY/compare/${BEFORE}...${AFTER}" --jq '.files[] | .filename, (.previous_filename // empty)' 2>/dev/null)"; then
             echo "mac_cua=true" >> "$GITHUB_OUTPUT"
             echo "native=true" >> "$GITHUB_OUTPUT"
             echo "win_import=true" >> "$GITHUB_OUTPUT"
+            echo "check_shards=$FULL_CHECK" >> "$GITHUB_OUTPUT"
+            echo "server_shards=$FULL_SERVER" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$files"
-          # GitHub's compare endpoint lists at most 300 files: a bigger push runs both checks.
-          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$MAC_CUA"; then
+          file_count="$(printf '%s\n' "$files" | wc -l)"
+          # GitHub's compare endpoint lists at most 300 files: a bigger push runs every check and shards tests.
+          if [ "$file_count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$MAC_CUA"; then
             echo "mac_cua=true" >> "$GITHUB_OUTPUT"
           else
             echo "mac_cua=false" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$NATIVE"; then
+          if [ "$file_count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$NATIVE"; then
             echo "native=true" >> "$GITHUB_OUTPUT"
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$WIN_IMPORT"; then
+          if [ "$file_count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$WIN_IMPORT"; then
             echo "win_import=true" >> "$GITHUB_OUTPUT"
           else
             echo "win_import=false" >> "$GITHUB_OUTPUT"
           fi
+          # Full-suite runs (merge_group, push, or PRs touching global files / >=300 files) shard across runners;
+          # normal targeted PRs stay on 1 runner each so concurrent PRs never saturate the 20-runner free pool.
+          if [ "$EVENT" != pull_request ] || [ "$file_count" -ge 300 ] || printf '%s\n' "$files" | grep -qE "$GLOBAL_FILES"; then
+            echo "check_shards=$FULL_CHECK" >> "$GITHUB_OUTPUT"
+            echo "server_shards=$FULL_SERVER" >> "$GITHUB_OUTPUT"
+          else
+            echo "check_shards=$SINGLE" >> "$GITHUB_OUTPUT"
+            echo "server_shards=$SINGLE" >> "$GITHUB_OUTPUT"
+          fi
 
-  check:
-    name: Typecheck, test, build
-    # 8 CPUs: `node --test` runs the test files in parallel (one per CPU but one); on 2 CPUs it ran them one by one
-    # (about 4 min, now about 1).
-    runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04-8' || 'ubuntu-24.04' }}
-    # A hung step fails fast instead of holding the runner for GitHub's 6 hours.
-    timeout-minutes: 20
+  lint-build:
+    name: Checks, build, server smoke
+    needs: changes
+    if: github.event_name != 'push' || needs.changes.outputs.core == 'true'
+    runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # A pull request needs the base commit to see what it changes (affected tests below).
-          fetch-depth: 0
+          # PRs need commit history for parity.mjs (`git log base..HEAD` for Parity-check trailers); merge_group/push only need HEAD + base commit.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Fetch base commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=""; fi
+          if [ -n "$BASE" ]; then git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE" || true; fi
       - run: pnpm licenses:check
       - name: Check platform parity and review exceptions
         env:
@@ -100,61 +138,129 @@ jobs:
         run: |
           if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=""; fi
           node scripts/parity.mjs "$BASE"
-      - run: pnpm design:check
+      - name: Design check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=""; fi
+          node scripts/tokens.mjs --check
+          node scripts/design-lint.mjs ${BASE:+--base "$BASE"}
       - run: pnpm typecheck
-      # A pull request runs the tests its change can affect (scripts/affected-tests.mjs follows the imports and the
-      # files a test names; package.json, the lockfile, the test setup and this file select every test). The merge
-      # queue and master run every test on the combined state, so nothing reaches master without the whole suite.
-      - name: Tests
+      - name: Shell scripts
+        # Every tracked *.sh, plus the shell scripts without the extension (a sh/bash shebang: deploy/taskdesk-as,
+        # .githooks/pre-commit, …), so a new script is checked without editing this list. android/gradlew is generated.
+        # Pull requests check only the shell scripts they change; merge_group checks every shell script in the repo.
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE" || true
-            node scripts/affected-tests.mjs --run "$BASE"
+          mapfile -t all_sh < <(
+            {
+              git ls-files '*.sh'
+              git ls-files ':!*.sh' ':!android/gradlew' | while IFS= read -r f; do
+                [ -f "$f" ] && IFS= read -r line < "$f" && [[ $line =~ ^\#!.*(/|env\ )(ba|da)?sh($|\ ) ]] && echo "$f" || true
+              done
+            } | sort -u
+          )
+          if [ "${{ github.event_name }}" = pull_request ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && ! git diff --name-only "$BASE" HEAD | grep -qx '\.github/workflows/ci\.yml'; then
+            mapfile -t files < <(comm -12 <(printf '%s\n' "${all_sh[@]}") <(git diff --name-only --no-renames "$BASE" HEAD | sort -u))
           else
-            pnpm test
+            files=("${all_sh[@]}")
           fi
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No shell scripts changed on this PR."
+            exit 0
+          fi
+          for f in "${files[@]}"; do bash -n "$f"; done
+          shellcheck -S warning "${files[@]}"
       - run: pnpm build
+      - name: Start the service in server mode and check its guards
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            if ! git diff --name-only --no-renames "$BASE" HEAD | grep -qE '^(server|web|kit|deploy)/|^scripts/smoke-server\.sh$|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.nvmrc|tsconfig[^/]*\.json|\.github/workflows/ci\.yml)$'; then
+              echo "No server/web/kit/deploy files changed on this PR; merge_group runs smoke-server.sh before merge."
+              exit 0
+            fi
+          fi
+          ./scripts/smoke-server.sh
 
-  server:
-    name: Server mode (Linux)
-    # 8 CPUs: `node --test` runs the test files in parallel (one per CPU but one); on 2 CPUs it ran them one by one
-    # (about 4 min, now about 1).
+  check:
+    name: Tests (${{ matrix.shard }})
+    needs: changes
+    if: github.event_name != 'push' || needs.changes.outputs.core == 'true'
+    strategy:
+      matrix:
+        shard: ${{ fromJson(needs.changes.outputs.check_shards) }}
+    # 8 CPUs on Depot, 4 CPUs on GitHub free runners: full runs shard 4 ways with browser-aware LPT balancing.
     runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04-8' || 'ubuntu-24.04' }}
     # A hung step fails fast instead of holding the runner for GitHub's 6 hours.
-    timeout-minutes: 20
+    timeout-minutes: 15
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
-      TASKDESK_MODE: server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The "Typecheck, test, build" job above runs everything once in the default mode (types and the web build do not
-      # read the mode). This job runs only the tests that can differ in server mode: those whose imports reach
-      # server/mode.ts, that name the mode, or that start another process (scripts/mode-tests.mjs follows the imports).
-      - run: pnpm test:server-mode
-      # The start test below serves the built web UI.
-      - run: pnpm build
-      - name: Shell scripts
-        # Every tracked *.sh, plus the shell scripts without the extension (a sh/bash shebang: deploy/taskdesk-as,
-        # .githooks/pre-commit, …), so a new script is checked without editing this list. android/gradlew is generated.
+      # A pull request runs the tests its change can affect (scripts/affected-tests.mjs follows the imports and the
+      # files a test names; package.json, the lockfile, the test setup and this file select every test). The merge
+      # queue and master run every test on the combined state, sharded across runners so nothing reaches master without
+      # the whole suite.
+      - name: Tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          mapfile -t files < <(
-            git ls-files '*.sh'
-            git ls-files ':!*.sh' ':!android/gradlew' | while IFS= read -r f; do
-              [ -f "$f" ] && IFS= read -r line < "$f" && [[ $line =~ ^\#!.*(/|env\ )(ba|da)?sh($|\ ) ]] && echo "$f" || true
-            done
-          )
-          for f in "${files[@]}"; do bash -n "$f"; done
-          shellcheck -S warning "${files[@]}"
-      - name: Start the service in server mode and check its guards
-        run: ./scripts/smoke-server.sh
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE" || true
+            node scripts/affected-tests.mjs --run --shard="$SHARD" "$BASE"
+          else
+            node scripts/mode-tests.mjs --run --all --shard="$SHARD"
+          fi
+
+  server:
+    name: Server mode (${{ matrix.shard }})
+    needs: changes
+    if: github.event_name != 'push' || needs.changes.outputs.core == 'true'
+    strategy:
+      matrix:
+        shard: ${{ fromJson(needs.changes.outputs.server_shards) }}
+    # 8 CPUs on Depot, 4 CPUs on GitHub free runners: full server-mode runs shard 3 ways.
+    runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04-8' || 'ubuntu-24.04' }}
+    # A hung step fails fast instead of holding the runner for GitHub's 6 hours.
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      TASKDESK_MODE: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Runs only the tests whose runtime graph or spawned scripts can depend on TASKDESK_MODE (scripts/mode-tests.mjs),
+      # intersected with affected-tests on pull requests; the merge queue and direct trunk pushes run every server-mode test.
+      - name: Tests (server mode)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BASE" || true
+            node scripts/affected-tests.mjs --mode --run --shard="$SHARD" "$BASE"
+          else
+            node scripts/mode-tests.mjs --run --shard="$SHARD"
+          fi
 
   native:
     # "Swift helpers (macOS)": every native/*.swift compiles (the helpers the Mac app and install.sh build: fn key,
@@ -221,10 +327,10 @@ jobs:
   win-import:
     # "Import from a Windows PC": the import's PowerShell scripts (server/ps/) run for real, in Windows PowerShell 5.1
     # and PowerShell 7, started the way the desktop app starts a command there (server/computerimport-ps.test.ts).
-    # Only when those files change; GitHub's own Windows runner (free for a public repository). Not a required check.
+    # Only when those files change; GitHub's own Windows runner (free for a public repository).
     name: Import from a Windows PC
     needs: changes
-    if: needs.changes.outputs.win_import == 'true'
+    if: needs.changes.outputs.win_import == 'true' && (github.event_name != 'push' || needs.changes.outputs.core == 'true')
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
@@ -239,6 +345,8 @@ jobs:
 
   secrets:
     name: Secret scan
+    needs: changes
+    if: github.event_name != 'push' || needs.changes.outputs.core == 'true'
     runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04' || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -251,14 +359,14 @@ jobs:
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
           ./gitleaks git --redact --no-banner -v --log-opts=HEAD .
 
-  # The one required check of this file: it passes when every job above passed (or was skipped on purpose). A new job
-  # of ci.yml only needs to be listed in `needs`, never in the branch protection. The private data scan has its own
-  # workflow (private-scan.yml) and stays a required check of its own.
+  # The one required check of this file: it passes when every blocking job above passed (or was skipped on purpose).
+  # Post-merge macOS jobs (`native`, `mac-cua`) run on master only and stay out of `needs` so macOS runner queues never
+  # hold or turn `CI passed` red. The private data scan has its own workflow (private-scan.yml).
   passed:
     name: CI passed
     if: always()
-    needs: [changes, check, server, secrets, native, mac-cua, win-import]
-    runs-on: ubuntu-24.04
+    needs: [changes, lint-build, check, server, secrets, win-import]
+    runs-on: ${{ vars.RUNNERS != 'github' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'depot-ubuntu-24.04' || 'ubuntu-24.04' }}
     timeout-minutes: 2
     steps:
       - env:

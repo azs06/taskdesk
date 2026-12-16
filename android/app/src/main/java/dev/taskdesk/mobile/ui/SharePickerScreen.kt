@@ -1,5 +1,6 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,10 +59,12 @@ private fun SharePreview(share: Store.Shared) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (share.uris.isNotEmpty()) {
                 val one = share.uris.singleOrNull()
-                Text(
-                    if (one != null) "📎 " + FileNames.of(ctx, one) else "📎 " + tr("{count} files", "count" to share.uris.size.toString()),
-                    fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                IconLabel(icon = { Icon(Glyphs.Attach, null, Modifier.size(IconSize.inline)) }) {
+                    Text(
+                        if (one != null) FileNames.of(ctx, one) else tr("{count} files", "count" to share.uris.size.toString()),
+                        fontWeight = FontWeight.SemiBold, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (share.text.isNotBlank()) Text(share.text, style = MaterialTheme.typography.bodySmall, color = p.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

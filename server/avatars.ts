@@ -111,10 +111,20 @@ export function avatarFile(id: string): { type: string; data: Buffer } | null {
   }
 }
 
-/** What Settings shows: the person's pick, whether a sign-in picture is known, and the current address. */
+/** Which sign-in provider a sign-in picture's address belongs to, so Settings can say where it comes from
+ *  ("Use your GitHub picture"). Only the hosts of SSO_HOSTS are ever stored. Pure, for tests. */
+export function ssoProvider(raw: string | undefined): 'GitHub' | 'Google' | undefined {
+  if (!raw || !ssoUrlAllowed(raw)) return undefined;
+  const host = new URL(raw).hostname;
+  return host === 'avatars.githubusercontent.com' ? 'GitHub' : host.endsWith('.googleusercontent.com') ? 'Google' : undefined;
+}
+
+/** What Settings shows: the person's pick, whether a sign-in picture is known, where it comes from (`from`: GitHub or
+ *  Google) and the current address. */
 export function avatarState(id: string) {
   const e = readIndex()[id];
-  return { mode: (e?.mode ?? (e?.has === 'upload' ? 'upload' : e?.has === 'sso' ? 'sso' : 'initials')) as AvatarMode, sso: !!e?.sso, url: avatarUrl(id) };
+  const from = ssoProvider(e?.sso);
+  return { mode: (e?.mode ?? (e?.has === 'upload' ? 'upload' : e?.has === 'sso' ? 'sso' : 'initials')) as AvatarMode, sso: !!e?.sso, ...(from ? { from } : {}), url: avatarUrl(id) };
 }
 
 function store(id: string, data: Buffer, type: string, has: 'sso' | 'upload', patch: Partial<Entry> = {}) {

@@ -3,7 +3,7 @@
 // fields of the person's own ({company}, {time}, …) filled in at insert time: the cursor lands on the first, Tab moves
 // to the next. The rules here are pure and shared with the server (server/snippets.ts checks with `cleanSnippet`);
 // tested in snippets.test.ts. The picker and the page are web/Snippets.tsx.
-import { norm } from "./inboxsearch.ts";
+import { fold, score, terms } from "./search.ts";
 import { parseAddrs, formatAddr } from "./mailview.ts";
 
 export type Snippet = {
@@ -162,31 +162,30 @@ export function triggerAt(text: string, caret: number): { start: number; query: 
   return { start: caret - m[2].length - 1, query: m[2] };
 }
 
-/** How well a snippet fits what is typed (0: not at all): the name's start, a word's start, the name's letters in
- *  order (fuzzy, like "fu" for "follow-up"), then the text. Case and accents do not count. */
+/** How well a snippet fits (0: no match). Shared search ranks name matches first. A single-term
+ *  abbreviation in the name, like "fup" for "follow-up", still outranks a match only in the text. */
 export function scoreSnippet(s: Pick<Snippet, "name" | "body" | "subject">, q: string): number {
-  const query = norm(q).trim();
-  if (!query) return 1;
-  const name = norm(s.name);
-  if (name === query) return 100;
-  if (name.startsWith(query)) return 80;
-  if (name.split(/[\s_.,:;/-]+/).some((w) => w.startsWith(query))) return 60;
-  if (name.includes(query)) return 50;
-  // The letters in order, closer together counts more.
-  let at = -1;
-  let gaps = 0;
-  for (const ch of query) {
-    const i = name.indexOf(ch, at + 1);
-    if (i < 0) {
-      at = -2;
-      break;
+  const queryTerms = terms(q);
+  if (!queryTerms.length) return 1;
+  const nameScore = score(s.name, q);
+  if (nameScore !== null) return 100 - nameScore * 10;
+  const [query] = queryTerms;
+  if (queryTerms.length === 1 && query && !query.includes(" ")) {
+    const name = fold(s.name);
+    let at = -1;
+    let gaps = 0;
+    for (const ch of query) {
+      const i = name.indexOf(ch, at + 1);
+      if (i < 0) {
+        at = -1;
+        break;
+      }
+      if (at >= 0) gaps += i - at - 1;
+      at = i;
     }
-    if (at >= 0) gaps += i - at - 1;
-    at = i;
+    if (at >= 0) return Math.max(21, 40 - gaps);
   }
-  if (at >= 0) return Math.max(21, 40 - gaps);
-  if (norm(`${s.subject ?? ""}\n${s.body}`).includes(query)) return 10;
-  return 0;
+  return score([s.name, s.subject, s.body], q) === null ? 0 : 10;
 }
 
 /** The snippets that fit, best first (a tie: the name A-Z). */

@@ -9,6 +9,7 @@ import { viewOf } from "./view.ts";
 import { getLang, translate, useT } from "./i18n.ts";
 import { Button } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
+import { I } from "./icons.tsx";
 
 /** The priority tasks that need the person now, newest first, without the one open and the ones put away. */
 export function waiting(tasks: Task[], selected: string | null, away: Set<string>, now = Date.now()): Task[] {
@@ -92,7 +93,7 @@ export function Peek({ tasks, selected, now, onOpen, flash }: { tasks: Task[]; s
     <div className="peek" role="alert" aria-live="assertive" key={topKey ?? ""}>
       <div className="peek-card">
         <div className="peek-head">
-          <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>
+          <span className="peek-prio" aria-hidden="true"><I.zap /></span>
           <b>{top.title}</b>
           <span>{tr("· Priority")}</span>
           {list.length > 1 && <span className="peek-n">{tr("{n} waiting", { n: list.length })}</span>}

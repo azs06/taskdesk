@@ -70,7 +70,7 @@ struct WebhooksView: View {
             }
             Section {
                 if loading && items.isEmpty {
-                    SkeletonRows(count: 2)
+                    SkeletonRows(count: 2, trailing: .badge)
                 } else if let loadError {
                     HStack {
                         Text(loadError).foregroundStyle(.red)
@@ -182,7 +182,7 @@ struct WebhooksView: View {
             items = items.map { $0.id == item.id ? w : $0 }
             store.show(w.allowReply ? tr("Replies enabled for “{name}”", ["name": item.name]) : tr("Replies disabled for “{name}”", ["name": item.name]), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 
@@ -195,7 +195,7 @@ struct WebhooksView: View {
             items.removeAll { $0.id == item.id }
             store.show(tr("Webhook “{name}” revoked", ["name": item.name]), undo: nil, reopen: nil)
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
         }
     }
 }

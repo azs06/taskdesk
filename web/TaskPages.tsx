@@ -5,19 +5,19 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Task, type WorkflowJob } from "./api.ts";
 import { Page } from "./Page.tsx";
-import { I, RowMark } from "./icons.tsx";
+import { I } from "./icons.tsx";
 import { serverText, useT, whenAt } from "./i18n.ts";
 import { ago } from "./md.tsx";
 import { PickPopover, RepeatPicker } from "./Repeat.tsx";
 import { cronText } from "./cron.ts";
 import { fromCron, toCron, type Tr } from "./repeat.ts";
-import { rowMark, rowMarkLabel } from "./rowstatus.ts";
+import { rowMark, rowMarkText } from "./rowstatus.ts";
 import { needsYou, needsYouShown, viewOf } from "./view.ts";
 import { useConfirm } from "./ConfirmDialog.tsx";
 import { moveScheduledSelection, resolveScheduledSelection, type ScheduledSelection } from "./scheduledselection.ts";
 import { isTyping } from "./typing.ts";
 import { undoable } from "./undo.ts";
-import { Badge, Button, Empty, IconButton } from "./ui.tsx";
+import { Badge, Button, Empty, IconButton, StatusMark } from "./ui.tsx";
 
 /** A short name for a job: its title, else its prompt up to the first "run." or sentence end (like the panel's). */
 export function jobName(j: WorkflowJob) {
@@ -36,12 +36,20 @@ type Common = {
   onBack: () => void;
 };
 
+/** A row's StatusMark (rule `rowMark` in web/rowstatus.ts), named for screen readers and on hover. */
+function RowState({ t, now }: { t: Task; now: number }) {
+  const tr = useT();
+  const mark = rowMark(t, viewOf(t, now), needsYou(t));
+  const label = tr(rowMarkText(t, mark));
+  return <StatusMark className="row-mark" state={mark} label={label} title={label} />;
+}
+
 function Row({ t, now, where, owner, onOpen, pill, meta, when, action }: Omit<Common, "onBack"> & { t: Task; pill?: ReactNode; meta?: ReactNode; when: ReactNode; action?: ReactNode }) {
   const who = owner(t);
   return (
     <div className="tp-row">
       <button type="button" className="tp-main" onClick={() => onOpen(t)}>
-        <RowMark mark={rowMark(t, viewOf(t, now), needsYou(t))} label={rowMarkLabel(t, rowMark(t, viewOf(t, now), needsYou(t)))} />
+        <RowState t={t} now={now} />
         <span className="tp-text">
           <span className="tp-title">{t.bot?.name?.trim() || serverText(t.title)}</span>
           <span className="tp-meta">
@@ -196,7 +204,7 @@ export function ScheduledPage({ tasks, flash, onNew, ...c }: Common & { tasks: T
             return (
               <div key={k} role="listitem" className={`tp-row sch-row${on ? " sel" : ""}${j.paused ? " paused" : ""}`} onMouseDown={() => setSel({ key: k, index: i })}>
                 <button type="button" className="tp-main" onClick={() => c.onOpen(t)} data-tip={tr("Open its chat · ↵")}>
-                  <RowMark mark={rowMark(t, viewOf(t, c.now), needsYou(t))} label={rowMarkLabel(t, rowMark(t, viewOf(t, c.now), needsYou(t)))} />
+                  <RowState t={t} now={c.now} />
                   <span className="tp-text">
                     <span className="tp-title">{name}</span>
                     <span className="tp-meta">

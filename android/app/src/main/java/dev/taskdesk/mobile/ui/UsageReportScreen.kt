@@ -148,7 +148,7 @@ fun UsageReportScreen(
                     TextButton(onClick = { retry++ }) { Text(tr("Retry")) }
                 }
             } }
-            if (loading && view == null) item { SkeletonRows(4) }
+            if (loading && view == null) item { UsageReportSkeleton(actual) }
             val sum = view?.showing(actual) ?: return@LazyColumn
             item {
                 val notes = if (actual && !sum.plansPending) UsageRules.planNotes(sum) else emptyList()
@@ -200,6 +200,39 @@ fun UsageReportScreen(
                 }
             }
         }
+        }
+    }
+}
+
+/** Layout-coupled loading skeleton for UsageReportScreen: What you pay total + By provider rows + Per day chart. */
+@Composable
+private fun UsageReportSkeleton(actual: Boolean) {
+    val U = dev.taskdesk.mobile.SettingsTree.Usage
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Section(if (actual) tr(U.WHAT_YOU_PAY) else tr("Value at API prices")) {
+            Skeleton(width = 140.dp, height = 34.dp, radius = 8.dp)
+            Spacer(Modifier.height(4.dp))
+            Skeleton(width = 210.dp, height = 13.dp, radius = 4.dp)
+        }
+        Section(tr(U.BY_PROVIDER)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(3) { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Skeleton(width = 28.dp, height = 28.dp, radius = 8.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Skeleton(width = if (i == 1) 86.dp else 112.dp, height = 13.dp)
+                                Spacer(Modifier.weight(1f))
+                                Skeleton(width = 52.dp, height = 13.dp)
+                            }
+                            Skeleton(height = 6.dp, radius = 3.dp)
+                        }
+                    }
+                }
+            }
+        }
+        Section(tr(U.PER_DAY)) {
+            SkeletonBarChart(height = 120.dp)
         }
     }
 }

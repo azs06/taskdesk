@@ -48,7 +48,7 @@ struct LoginsView: View {
         // and earlier (ConnectorGrantSections in VaultView.swift).
         List {
             if let note {
-                Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                Section { ResultLabel(text: note.text, ok: note.ok) }
             }
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.subheadline) }
@@ -64,7 +64,7 @@ struct LoginsView: View {
                 if let catalog = page.catalog, !catalog.isEmpty { connectSection(catalog) }
                 searchSection(page)
             } else if error == nil {
-                Section { SkeletonRows(count: 4) }
+                Section { SkeletonRows(count: 4, leading: .icon, trailing: .chevron) }
             }
             if let vault { ConnectorGrantSections(page: vault, reload: { await load() }) { asksSection(vault) } }
         }
@@ -168,7 +168,7 @@ struct LoginsView: View {
                 if let u = URL(string: s.url.isEmpty ? "https://github.com/login/device" : s.url), u.scheme == "https" {
                     Button(tr("Open github.com/login/device")) { UIApplication.shared.open(u) }.buttonStyle(InkButtonStyle(small: true))
                 }
-                ShimmerText(tr("Waiting for GitHub…"), font: .footnote)
+                Text(tr("Finish signing in on GitHub. Taskdesk continues automatically.")).font(.footnote).foregroundStyle(Palette.inkMuted)
             } else {
                 ShimmerText(tr("Starting…"), font: .footnote)
             }
@@ -286,7 +286,7 @@ struct LoginsView: View {
                 if let u = URL(string: s.url), u.scheme == "https" {
                     Button(tr("Open Microsoft")) { UIApplication.shared.open(u) }.buttonStyle(InkButtonStyle(small: true))
                 }
-                ShimmerText(tr("Waiting for Microsoft…"), font: .footnote)
+                Text(tr("Finish signing in at Microsoft. Taskdesk continues automatically.")).font(.footnote).foregroundStyle(Palette.inkMuted)
             } else {
                 ShimmerText(tr("Getting a code from Microsoft…"), font: .footnote)
             }

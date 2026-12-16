@@ -1,7 +1,7 @@
 /* The setup wizard's shell (web/SetupShell.tsx): a sticky top bar sized by its content (brand, the phases, Finish
    later), and the same card on every screen. From 420 px wide: the phase labels fold to the current one. The bar never shrinks (flex-shrink: 0): on a screen taller than the window the page column squeezed it to its padding and the phases row lay over the content. */
 .tour.wz { overflow-x: hidden; }
-.tour-top.wz-top { position: sticky; top: 0; z-index: 5; min-height: 0; flex-shrink: 0; padding: 14px 24px 12px max(24px, calc(8px + var(--mac-buttons))); gap: 16px; flex-wrap: wrap; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tour-top.wz-top { position: sticky; top: 0; z-index: 5; min-height: 52px; flex-shrink: 0; padding: 10px 20px 10px max(20px, calc(8px + var(--mac-buttons))); gap: 12px; flex-wrap: nowrap; background: var(--bg); border-bottom: 1px solid var(--line); }
 .wz-phases { display: flex; align-items: center; gap: 4px; margin: 0 auto; padding: 0; list-style: none; min-width: 0; }
 .wz-phase { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border-radius: 999px; font-size: var(--fs-xs); color: var(--ink-faint); white-space: nowrap; }
 .wz-phase + .wz-phase::before { content: ""; width: 14px; height: 1px; margin-right: 4px; background: var(--line); }
@@ -11,18 +11,34 @@
 .wz-phase-mark svg { width: 11px; height: 11px; }
 .wz-phase.is-done { color: var(--ink-muted); }
 .wz-phase.is-done .wz-phase-mark { background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--add); }
-.wz-phase.is-now { color: var(--ink); font-weight: 600; }
+.wz-phase.is-now { flex: 0 0 auto; color: var(--ink); font-weight: 600; font-size: var(--fs-xs); }
 .wz-phase.is-now .wz-phase-mark { background: var(--action); color: var(--on-action); }
 .wz-phase-short { display: none; font-size: var(--fs-xs); color: var(--ink-faint); }
 .wz-later-room { width: 1px; }
-.tour-skip.wz-later { margin-left: 0; }
-@media (max-width: 760px) {
+.wz-top-right { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; justify-content: flex-end; margin-left: auto; pointer-events: auto; -webkit-app-region: no-drag; }
+.wz-top-sep { width: 1px; height: 14px; background: var(--line); flex-shrink: 0; }
+.wz-agent-btn { height: 28px; padding: 0 10px; font-size: var(--fs-xs); font-weight: 500; gap: 6px; white-space: nowrap; pointer-events: auto; -webkit-app-region: no-drag; }
+.wz-agent-btn svg { width: 13px; height: 13px; opacity: 0.75; }
+.wz-agent-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.wz-agent-box-text { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--fs-xs); line-height: 1.45; color: var(--ink-muted); }
+.wz-agent-box-text svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--ink-muted); }
+.wz-agent-box-text b { color: var(--ink); font-weight: 600; }
+@media (max-width: 480px) {
+  .wz-agent-box { flex-direction: column; align-items: stretch; }
+}
+.tour-skip.wz-later { margin-left: 0; white-space: nowrap; }
+@media (max-width: 960px) {
   .wz-phase:not(.is-now) .wz-phase-label { display: none; }
   .wz-phase + .wz-phase::before { width: 8px; }
 }
+@media (max-width: 640px) {
+  .tour-top.wz-top { flex-wrap: wrap; padding: 10px 14px 0 max(14px, calc(8px + var(--mac-buttons))); gap: 0; row-gap: 0; }
+  .wz-phases { order: 3; flex-basis: 100%; justify-content: center; margin: 10px -14px 0 calc(-1 * max(14px, calc(8px + var(--mac-buttons)))); padding: 7px 14px; border-top: 1px solid var(--line-soft, var(--line)); background: color-mix(in srgb, var(--surface) 60%, var(--bg)); }
+}
 @media (max-width: 480px) {
-  .tour-top.wz-top { padding-left: max(16px, calc(8px + var(--mac-buttons))); padding-right: 12px; gap: 8px; }
-  .wz-phases { order: 3; flex-basis: 100%; justify-content: center; }
+  .wz-brand-name { display: none; }
+  .wz-top-right { gap: 6px; }
+  .wz-agent-btn { font-size: var(--fs-2xs); padding: 0 8px; height: 26px; }
 }
 
 /* One screen: mascot, title, one sentence, content, footer. Only ↵ and ← show as key badges (in the footer). */
@@ -62,6 +78,7 @@
 /* A choice with an icon (S1, the AI account, How you use it): the icon left of its title and line, not above. */
 .wz-card .tour-use:has(> .tour-use-icon) { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; row-gap: 2px; align-items: center; }
 .wz-card .tour-use:has(> .tour-use-icon) > .tour-use-icon { grid-row: 1 / span 2; }
+.wz-card .tour-use:has(> .tour-use-icon):not(:has(> span:not(.tour-use-icon):not(.tour-box))) > .tour-use-icon { grid-row: 1; }
 .wz-card .tour-use:has(> .tour-use-icon) > :not(.tour-use-icon) { grid-column: 2; min-width: 0; }
 .tw-warn .dialog-bar { flex-wrap: wrap; }
 
@@ -110,3 +127,11 @@
 }
 @keyframes df-down { from { top: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { top: calc(100% - 6px); opacity: 0; } }
 @keyframes df-up { from { top: calc(100% - 6px); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { top: 0; opacity: 0; } }
+.tour-card > * { min-width: 0; max-width: 100%; }
+.tour-card pre { max-width: 100%; overflow-x: auto; }
+.wz-paste-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.wz-wait-banner { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.wz-wait-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.wz-wait-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-sm); line-height: 19px; }
+.wz-wait-text b { font-weight: 600; color: var(--ink); }
+.wz-wait-text span { color: var(--ink-muted); font-size: var(--fs-xs); line-height: 17px; }

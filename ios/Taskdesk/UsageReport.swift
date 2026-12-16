@@ -282,15 +282,11 @@ struct UsageReportView: View {
                     .pickerStyle(.segmented)
                 }
                 if let error {
-                    Label(error, systemImage: "wifi.exclamationmark").font(.footnote).foregroundStyle(Palette.danger)
+                    Label(error, systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger)
                     Button(tr("Retry")) { retry += 1 }
                 }
                 if loading {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Skeleton(height: 90, radius: 12)
-                        SkeletonRows(count: 4)
-                    }
-                    .padding(.top, 16)
+                    usageReportSkeleton
                 } else if let s = summary {
                     content(s.showing(actual: actual))
                 }
@@ -324,6 +320,40 @@ struct UsageReportView: View {
         c.year = Int(m.prefix(4)); c.month = Int(m.suffix(2)); c.day = 15
         let d = Calendar(identifier: .gregorian).date(from: c) ?? Date()
         return d.formatted(Date.FormatStyle().month(.wide).year().locale(L10n.shared.locale))
+    }
+
+    /// Layout-coupled loading skeleton for UsageReport: What you pay total + By provider rows + Per day bar chart.
+    private var usageReportSkeleton: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ReportGroup(title: actual ? tr(U.whatYouPay) : tr("Value at API prices")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Skeleton(width: 140, height: 34, radius: 8)
+                    Skeleton(width: 210, height: 13, radius: 4)
+                }
+            }
+            ReportGroup(title: tr(U.byProvider)) {
+                VStack(spacing: 14) {
+                    ForEach(0..<3, id: \.self) { i in
+                        HStack(spacing: 12) {
+                            Skeleton(width: 28, height: 28, radius: 8)
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Skeleton(width: i == 1 ? 86 : 112, height: 13)
+                                    Spacer()
+                                    Skeleton(width: 52, height: 13)
+                                }
+                                Skeleton(height: 6, radius: 3)
+                            }
+                        }
+                    }
+                }
+            }
+            ReportGroup(title: tr(U.perDay)) {
+                SkeletonBarChart(height: 120)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(tr("Loading…")))
     }
 
     @ViewBuilder private func content(_ s: UsageSummary) -> some View {

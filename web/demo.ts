@@ -6,6 +6,7 @@
 // (tested in demo.test.ts); web/demomode.ts puts them between the app and the network.
 import data from './demo.json' with { type: 'json' };
 import { t as tr } from './i18n.ts';
+import { matches } from './search.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Obj = Record<string, any>;
@@ -167,8 +168,8 @@ export function handle(s: DemoState, method: string, path: string, body: unknown
       case '/api/tasks':
         return ok(q.get('archived') === 'none' ? activeList(s, now) : s.tasks);
       case '/api/tasks/archive': {
-        const words = (q.get('q') ?? '').toLowerCase();
-        return ok({ tasks: s.tasks.filter((t) => t.status === 'archived' && String(t.title).toLowerCase().includes(words)), next: null });
+        const query = q.get('q') ?? '';
+        return ok({ tasks: s.tasks.filter((t) => t.status === 'archived' && matches([t.title, t.prompt, t.brief, t.cwd, t.id], query)), next: null });
       }
       case '/api/me':
         return ok({ person: d.person.id, name: d.person.name, multiplayer: false, admin: true, demo: true });

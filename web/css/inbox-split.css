@@ -46,7 +46,7 @@
   .ib-row-wrap.leaving .ib-row, .ib-split > .ib-thread { animation: none; }
 }
 /* A narrow list (a window of about 800 px with the sidebar, or the thread beside it): a shorter sender column. */
-.ib-colmain > .ib-list { container-type: inline-size; }
+.ib-colmain > .ib-list { container-type: inline-size; padding-left: max(0px, calc((100% - var(--w-page)) / 2)); padding-right: max(0px, calc((100% - var(--w-page)) / 2)); }
 @container (max-width: 640px) {
   .ib-row { grid-template-columns: 6px 15px minmax(64px, 118px) minmax(0, 1fr) 84px; gap: 8px; }
   .ib-subj { max-width: 72%; }

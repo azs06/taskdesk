@@ -4,6 +4,7 @@
    label into three short lines. */
 .set-row { flex-wrap: wrap; row-gap: var(--space-2); }
 .set-row > .set-label, .mrow-main > .set-label { flex: 1 1 auto; min-width: min(8em, 100%); }
+.mrow-main + .mrow-main { margin-top: var(--space-2); }
 .set-row > .set-value { margin-left: auto; max-width: 100%; }
 /* A switch row is shadcn's Label (htmlFor its switch): keep the row's own weight and size, not the label's. */
 .set-row[data-slot="label"] { font-weight: inherit; font-size: inherit; line-height: inherit; user-select: auto; }

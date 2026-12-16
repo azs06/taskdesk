@@ -46,8 +46,11 @@ export function isMine(t: Pick<Task, 'owner'>): boolean {
 /** Things only the owner of a task may do (server/authz.ts). Reply, answer, next step, stop and resume are shared. */
 export type OwnerAction = 'archive' | 'unarchive' | 'delete' | 'rename' | 'remind' | 'schedule' | 'model' | 'place' | 'command' | 'terminal' | 'open-claude' | 'browser';
 
-export const canDo = (t: (Pick<Task, 'owner'> & PeopleTask) | null | undefined, action: OwnerAction): boolean =>
-  !t || isMine(t) || (action === 'unarchive' && !!me.person && offeredTo(t, me.person));
+export const canDo = (t: (Pick<Task, 'owner'> & { channel?: Task['channel'] } & PeopleTask) | null | undefined, action: OwnerAction): boolean =>
+  !t ||
+  isMine(t) ||
+  (action === 'unarchive' && !!me.person && offeredTo(t, me.person)) ||
+  ((action === 'archive' || action === 'unarchive') && !!t.bot && !t.channel && !!me.person && (t.bot.manager === me.person || !!t.bot.team?.includes(me.person)));
 
 // One sentence per action (one key each, so German can order the words its own way).
 const ONLY: Record<OwnerAction, string> = {

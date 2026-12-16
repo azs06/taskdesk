@@ -45,11 +45,15 @@ const SHARED: ReadonlySet<Action> = new Set<Action>(['read', 'reply', 'answer', 
 
 export const isShared = (action: Action) => SHARED.has(action);
 
-export function can(ctx: Ctx, task: { owner?: string; channel?: string }, action: Action): boolean {
+export function can(ctx: Ctx, task: { owner?: string; channel?: string; bot?: { team?: string[]; manager?: string | null } | null }, action: Action): boolean {
   if (ctx.person === null) return true;
   // The WhatsApp chat (the Personal Assistant) is its owner's alone: a teammate neither reads nor writes it.
   if (task.channel && task.owner) return task.owner === ctx.person;
   if (SHARED.has(action)) return true;
+  // A Bot's manager and team see it in Needs you and can send it back to Bots (and undo that).
+  if ((action === 'archive' || action === 'unarchive') && task.bot && !task.channel) {
+    if (task.bot.manager === ctx.person || task.bot.team?.includes(ctx.person)) return true;
+  }
   if (task.owner) return task.owner === ctx.person;
   return getPerson(ctx.person)?.admin === true;
 }

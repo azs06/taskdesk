@@ -236,7 +236,7 @@ export function Connectors({
         <div className="mgroup">
           {!data && !error && (
             <div className="mrow">
-              <SkeletonRows rows={2} label={tr("Loading…")} />
+              <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="button" />
             </div>
           )}
           {rules.map((r, i) => (

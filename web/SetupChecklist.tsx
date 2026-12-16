@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type SetupAction, type SetupChecklist as Checklist, type SetupItemView } from "./api.ts";
 import { StarTick } from "./StarPrompt.tsx";
 import { I } from "./icons.tsx";
-import { Button, Progress, Skeleton, SkeletonRows } from "./ui.tsx";
+import { Button, Progress, SkeletonRows, StatusMark } from "./ui.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { SETUP_ITEMS_EVENT, forDevice, progress, progressLine, railGroups, stateLine, withBrowser } from "./setupItems.ts";
 import { clientOs } from "./device.ts";
@@ -63,17 +63,9 @@ export function useSetupChecklist(pollMs: number): [Checklist | null, (c: Checkl
 
 function Mark({ i }: { i: SetupItemView }) {
   const tr = useT();
-  if (i.state === "done")
-    return (
-      // One look for every done item, whoever ticked it: the line under the item says who did it.
-      <span className="sc-mark ok">
-        <I.check />
-      </span>
-    );
-  if (i.state === "running") return <Skeleton shape="circle" role="status" aria-hidden={false} aria-label={tr("Running in background")} />;
-  if (i.state === "skipped") return <span className="sc-mark skip">–</span>;
-  if (i.state === "declined") return <span className="sc-mark no">×</span>;
-  return <span className="mark ring" />;
+  // One look for every done item, whoever ticked it: the line under the item says who did it.
+  if (i.state === "running") return <StatusMark state="working" label={tr("Running in background")} />;
+  return <StatusMark state={i.state === "done" ? "done" : i.state === "skipped" ? "skipped" : i.state === "declined" ? "canceled" : "todo"} />;
 }
 
 /**
@@ -113,7 +105,7 @@ export function SetupRail({ onOpenSection, onTerminal, flash }: {
               </span>
               <b>{tr(i.title)}</b>
               {i.optional && i.state === "todo" && <span className={`sr-opt ${i.recommended ? "rec" : ""}`}>{i.recommended ? tr("recommended") : tr("optional")}</span>}
-              {i.state === "running" && <span className="sr-opt td-shimmer-text">{tr("running")}</span>}
+              {i.state === "running" && <span className="sr-opt">{tr("running")}</span>}
               {i.state === "skipped" && <span className="sr-opt">{tr("later")}</span>}
               {i.state === "declined" && <span className="sr-opt">{tr("not wanted")}</span>}
             </CollapsibleTrigger>
@@ -138,7 +130,7 @@ export function SetupRail({ onOpenSection, onTerminal, flash }: {
           </div>
           <CollapsibleContent className="sr-more">
             <p>{tr(i.about)}</p>
-            {i.state !== "todo" && <p className={i.state === "running" ? "td-shimmer-text" : i.by === "agent" ? "agent" : ""}>{stateLine(i)}</p>}
+            {i.state !== "todo" && <p className={i.by === "agent" ? "agent" : ""}>{stateLine(i)}</p>}
             {i.state === "todo" && (
               <>
                 <ol className="sc-steps">
@@ -191,7 +183,7 @@ export function SetupRail({ onOpenSection, onTerminal, flash }: {
         <Progress className="sc-bar" tone="ok" size="sm" value={p.total ? (100 * p.done) / p.total : 0} label={tr("Setup progress")} />
       </div>
       {data === null ? (
-        <SkeletonRows rows={5} meta={false} label={tr("Loading…")} className="set-skel" />
+        <SkeletonRows variant="settings" rows={5} meta={false} leading="check" trailing="button" label={tr("Loading…")} />
       ) : (
         <>
           <ul className="sr-list td-enter">{groups.open.map(row)}</ul>

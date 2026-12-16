@@ -139,6 +139,9 @@ export function createWebhook(
   const cwd = opts.cwd?.trim() || undefined;
   const records = loadRecords();
   const mine = records.filter((r) => r.person === person);
+  if (mine.some((r) => r.name.toLowerCase() === name.toLowerCase())) {
+    throw new Error(`A webhook named "${name}" is already there. Pick another name.`);
+  }
   if (mine.length >= WEBHOOK_MAX_PER_PERSON) {
     throw new Error(`At most ${WEBHOOK_MAX_PER_PERSON} webhooks per person. Revoke an unused one first.`);
   }

@@ -305,7 +305,7 @@ export function MessengerPage({ id, onChanged, flash, inboxOn }: { id: ChannelId
           <Notice tone="danger" inline as="p" className="mrow">{error}</Notice>
         ) : (
           <SetGroup>
-            <SkeletonRows rows={3} label={tr("Loading…")} className="set-skel" />
+            <SkeletonRows variant="settings" rows={3} label={tr("Loading…")} trailing="switch" />
           </SetGroup>
         )}
       </>

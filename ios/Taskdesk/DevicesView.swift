@@ -54,7 +54,7 @@ struct DevicesView: View {
                         }
                     }
                 } else if error == nil {
-                    Section { SkeletonRows(count: 3) }
+                    Section { SkeletonRows(count: 3, leading: .dot, trailing: .badge) }
                 }
                 if let m = mac, m.paired != nil { placementSection(m) }
                 // Load: is this server big enough for its agents (the web's row under Where new tasks run, web/Load.tsx).

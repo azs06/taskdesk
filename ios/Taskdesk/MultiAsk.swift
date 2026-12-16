@@ -194,8 +194,9 @@ struct DockPages: View {
         let multi = page.multi == true
         Button { withAnimation(.snappy) { update { $0 = MultiAsk.pick(page, $0, k) } } } label: {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-                    .font(.system(size: 18)).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
+                if multi { Checkbox(on: on, style: .title3) } else {
+                    Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title3).foregroundStyle(on ? Palette.ink : Palette.inkFaint)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                         .lineLimit(nil).fixedSize(horizontal: false, vertical: true)

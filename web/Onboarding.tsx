@@ -11,7 +11,7 @@
 // launch screen.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './ui/parts.tsx';
-import { Kbd, Shimmer } from './ui.tsx';
+import { Kbd, Shimmer, StatusMark } from './ui.tsx';
 import { Input } from './components/ui/input.tsx';
 import { Label } from './components/ui/label.tsx';
 import { api, type OnboardingState, type SetupInfo } from './api.ts';
@@ -592,6 +592,11 @@ export function Onboarding({
       )}
 
       {at === 'intro' && <Ready first={first} ready={!firstRun || ready} launching={launching} onStart={launch} onLater={() => finish('none')} />}
+      {at === END && (
+        <div className="tour-body">
+          <Shimmer>{tr('Finishing setup…')}</Shimmer>
+        </div>
+      )}
     </SetupFrame>
   );
 }
@@ -624,7 +629,7 @@ function Check({ label, detail }: { label: string; detail: string }) {
   return (
     <li className="tour-check ok">
       <span className="tour-check-mark">
-        <I.check />
+        <StatusMark state="ok" size={20} />
       </span>
       <span className="tour-check-text">
         <b>{label}</b>

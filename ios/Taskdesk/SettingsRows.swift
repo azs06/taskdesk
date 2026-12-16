@@ -7,34 +7,58 @@ import SwiftUI
 // `/api/settings/personal`, `/api/speech/prefs`, `/api/profile-picture`).
 
 /// Settings › Profile › Profile picture (a shared server only: the person's picture everyone sees next to their tasks).
+/// One row that opens a menu (the way iOS's own Settings offers a few actions on one row), never loose text buttons side
+/// by side: the row says where the picture comes from ("From GitHub", the web's `pictureSource` in web/Settings.tsx),
+/// the menu holds Choose a picture… and Use your GitHub picture.
 struct ProfilePictureRow: View {
     @EnvironmentObject var store: Store
     @State private var pic: ProfilePictureState?
     @State private var picked: PhotosPickerItem?
+    @State private var choosing = false
     @State private var busy = false
     /// The result or the error, for the page's footer.
     var report: (String?) -> Void
 
     var body: some View {
-        LabeledContent(tr(SettingsTree.Profile.picture)) {
-            HStack(spacing: 10) {
-                if let id = store.me?.person, let p = store.people[id] { PersonAvatar(person: p, size: 28) }
-                PhotosPicker(selection: $picked, matching: .images) { Text(tr("Upload…")) }
-                    .buttonStyle(.borderless)
-                    .disabled(busy || pic == nil)
-                if pic?.sso == true && pic?.mode != "sso" {
-                    Button(tr("Use account picture")) { Task { await save(sso: true) } }
-                        .buttonStyle(.borderless)
-                        .disabled(busy)
-                }
+        Menu {
+            Button { choosing = true } label: { Label(tr("Choose a picture…"), systemImage: "photo.on.rectangle") }
+            if pic?.sso == true && pic?.mode != "sso" {
+                Button { Task { await save(sso: true) } } label: { Label(Self.useSignIn(pic), systemImage: "person.crop.circle") }
             }
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr(SettingsTree.Profile.picture)).foregroundStyle(.primary)
+                    if let pic { Text(Self.source(pic)).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 8)
+                if let id = store.me?.person, let p = store.people[id] { PersonAvatar(person: p, size: 32) }
+                Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
         }
+        .disabled(busy || pic == nil)
+        .photosPicker(isPresented: $choosing, selection: $picked, matching: .images)
         .task { pic = try? await store.api?.profilePicture() }
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil
             Task { await upload(item) }
         }
+    }
+
+    /// The line under the row's name: where the picture shown comes from.
+    static func source(_ pic: ProfilePictureState) -> String {
+        switch pic.mode {
+        case "upload": return tr("Your own picture")
+        case "sso": return pic.from.map { tr("From {provider}", ["provider": $0]) } ?? tr("From your sign-in account")
+        default: return tr("Your initial")
+        }
+    }
+
+    /// The menu item that goes back to the sign-in account's picture, named after its provider (GitHub, Google).
+    static func useSignIn(_ pic: ProfilePictureState?) -> String {
+        pic?.from.map { tr("Use your {provider} picture", ["provider": $0]) } ?? tr("Use sign-in picture")
     }
 
     private func upload(_ item: PhotosPickerItem) async {
@@ -51,7 +75,7 @@ struct ProfilePictureRow: View {
         defer { busy = false }
         do {
             pic = try await api.setProfilePicture(jpeg: jpeg, sso: sso)
-            report(sso ? tr("Using the picture of your sign-in account") : tr("Profile picture saved"))
+            report(sso ? (pic?.from.map { tr("Using your {provider} picture", ["provider": $0]) } ?? tr("Using the picture of your sign-in account")) : tr("Profile picture saved"))
             await store.loadMe() // the people list brings the new picture's address
         } catch {
             report(error.localizedDescription)
@@ -98,11 +122,10 @@ struct DefaultFolderRow: View {
 /// path has the search text, recent ones before the repositories.
 enum FolderSearch {
     struct Row: Equatable { var path: String; var recent: Bool; var typed: Bool }
-    static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
     static func rows(_ folders: [Folder], _ q: String) -> [Row] {
         let t = q.trimmingCharacters(in: .whitespaces)
-        let needle = fold(t)
-        let match = folders.filter { needle.isEmpty || fold($0.path).contains(needle) }.map { Row(path: $0.path, recent: $0.recent, typed: false) }
+        let match = SearchMatch.rank(folders, q) { [DefaultFolderRow.name($0.path), $0.path] }
+            .map { Row(path: $0.path, recent: $0.recent, typed: false) }
         let typed = (t.hasPrefix("~") || t.hasPrefix("/")) && !folders.contains { $0.path == t } ? [Row(path: t, recent: false, typed: true)] : []
         return typed + match.filter(\.recent) + match.filter { !$0.recent }
     }
@@ -134,12 +157,12 @@ struct FolderSearchView: View {
             if !repos.isEmpty {
                 Section(tr("Repositories")) { ForEach(repos, id: \.path) { f in row(DefaultFolderRow.name(f.path), f.path, on: f.path == current, sub: f.path) } }
             }
-            if !loaded { Section { SkeletonRows(count: 4) } }
-            else if rows.isEmpty && !q.isEmpty { Text(tr("No folder matches.")).foregroundStyle(.secondary) }
+            if !loaded { Section { SkeletonRows(count: 4, trailing: .toggle) } }
+            else if rows.isEmpty && !SearchMatch.terms(q).isEmpty {
+                SearchEmptyView(query: q, things: tr("folders")) { q = "" }
+            }
         }
-        .resettableSearchable(text: $q, prompt: tr("Search folders, or type a path"))
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
+        .pinnedSearch($q, prompt: tr("Search folders, or type a path"))
         .navigationTitle(tr(SettingsTree.Behavior.defaultFolder))
         .navigationBarTitleDisplayMode(.inline)
         .task { folders = (try? await store.api?.folders()) ?? []; loaded = true }
@@ -152,8 +175,8 @@ struct FolderSearchView: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).foregroundStyle(.primary)
-                    if let sub { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+                    Text(title, highlighting: q).foregroundStyle(.primary)
+                    if let sub { Text(sub, highlighting: q).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
                 }
                 Spacer()
                 if on { Image(systemName: "checkmark").foregroundStyle(Palette.live) }
@@ -274,7 +297,7 @@ struct DictationLanguagesView: View {
     }
 
     var body: some View {
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        let searching = !SearchMatch.terms(query).isEmpty
         let found = LanguageAdd.list(searching ? rows : rows.filter { !mine.contains($0.code) }, query, suggested: LanguageAdd.suggest(offered, device: Locale.preferredLanguages))
         Form {
             if !searching {
@@ -302,11 +325,12 @@ struct DictationLanguagesView: View {
             Section {
                 ForEach(found.rest) { languageRow($0) }
                 if found.rest.isEmpty && found.suggested.isEmpty {
-                    Text(tr("No language matches “{q}”.", ["q": query.trimmingCharacters(in: .whitespaces)])).foregroundStyle(.secondary)
+                    if searching { SearchEmptyView(query: query, things: tr("languages")) { query = "" } }
+                    else { Text(tr("No languages to add.")).foregroundStyle(.secondary) }
                 }
             } header: { Text(searching ? tr("Add a language") : tr("All languages")) }
         }
-        .resettableSearchable(text: $query, prompt: tr("Search languages"))
+        .pinnedSearch($query, prompt: tr("Search languages"))
         .navigationTitle(tr(SettingsTree.Voice.languages))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -320,12 +344,12 @@ struct DictationLanguagesView: View {
             Task { await set(mine + [r.code]) }
         } label: {
             HStack {
-                Text(r.name).foregroundStyle(Palette.ink)
+                Text(r.name, highlighting: query).foregroundStyle(Palette.ink)
                 Spacer()
                 if added {
                     Label(tr("Added"), systemImage: "checkmark").font(.footnote).foregroundStyle(.secondary)
                 } else if !r.native.isEmpty && r.native.lowercased() != r.name.lowercased() {
-                    Text(r.native).font(.footnote).foregroundStyle(.secondary)
+                    Text(r.native, highlighting: query).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .contentShape(Rectangle())

@@ -1,0 +1,339 @@
+{
+ "about": "The lines of an opened step (web/toolitem.ts toolArgs, ArgRow). The server makes `rows` from `tool` (shared/items/toolitem.test.ts checks it); every client turns rows into `en` lines: two spaces per depth, the key, two spaces, the text (a sub-step label translated). shared/feed/toolgroup.test.ts, ios ToolStepsTests and Android ToolGroupsTest run every case.",
+ "cases": [
+  {
+   "name": "cua run_steps: one label line per step, observe {} left out",
+   "tool": {
+    "name": "mcp__cua_mac__run_steps",
+    "input": {
+     "pid": 812,
+     "window_id": 3,
+     "steps": [
+      {
+       "tool": "click",
+       "args": {
+        "element_token": "s1:14",
+        "label": "Bisheriges Finanzamt"
+       }
+      },
+      {
+       "tool": "type_text",
+       "args": {
+        "element_token": "s1:15",
+        "text": "München"
+       }
+      },
+      {
+       "tool": "press_key",
+       "args": {
+        "key": "Return"
+       }
+      }
+     ],
+     "observe": {}
+    }
+   },
+   "rows": [
+    {
+     "k": "pid",
+     "v": "812"
+    },
+    {
+     "k": "window_id",
+     "v": "3"
+    },
+    {
+     "k": "steps",
+     "v": ""
+    },
+    {
+     "k": "1",
+     "v": "Clicked “Bisheriges Finanzamt”",
+     "d": 1,
+     "label": {
+      "key": "Clicked “{target}”",
+      "vars": {
+       "target": "Bisheriges Finanzamt"
+      }
+     }
+    },
+    {
+     "k": "2",
+     "v": "Typed “München”",
+     "d": 1,
+     "label": {
+      "key": "Typed “{text}”",
+      "vars": {
+       "text": "München"
+      }
+     }
+    },
+    {
+     "k": "3",
+     "v": "Pressed Return",
+     "d": 1,
+     "label": {
+      "key": "Pressed {key}",
+      "vars": {
+       "key": "Return"
+      }
+     }
+    }
+   ],
+   "en": [
+    "pid  812",
+    "window_id  3",
+    "steps",
+    "  1  Clicked “Bisheriges Finanzamt”",
+    "  2  Typed “München”",
+    "  3  Pressed Return"
+   ]
+  },
+  {
+   "name": "nested objects as indented lines, empties left out",
+   "tool": {
+    "name": "mcp__linear__save_issue",
+    "input": {
+     "title": "Fix login",
+     "meta": {
+      "labels": [
+       "Bug",
+       "Size S"
+      ],
+      "owner": {
+       "name": "td-alice",
+       "email": ""
+      }
+     },
+     "empty": [],
+     "none": null,
+     "blank": ""
+    }
+   },
+   "rows": [
+    {
+     "k": "title",
+     "v": "Fix login"
+    },
+    {
+     "k": "meta",
+     "v": ""
+    },
+    {
+     "k": "labels",
+     "v": "Bug, Size S",
+     "d": 1
+    },
+    {
+     "k": "owner",
+     "v": "",
+     "d": 1
+    },
+    {
+     "k": "name",
+     "v": "td-alice",
+     "d": 2
+    }
+   ],
+   "en": [
+    "title  Fix login",
+    "meta",
+    "  labels  Bug, Size S",
+    "  owner",
+    "    name  td-alice"
+   ]
+  },
+  {
+   "name": "deeper than three levels: …",
+   "tool": {
+    "name": "x_tool",
+    "input": {
+     "a": {
+      "b": {
+       "c": {
+        "d": {
+         "e": "deep"
+        }
+       }
+      }
+     }
+    }
+   },
+   "rows": [
+    {
+     "k": "a",
+     "v": ""
+    },
+    {
+     "k": "b",
+     "v": "",
+     "d": 1
+    },
+    {
+     "k": "c",
+     "v": "",
+     "d": 2
+    },
+    {
+     "k": "d",
+     "v": "…",
+     "d": 3
+    }
+   ],
+   "en": [
+    "a",
+    "  b",
+    "    c",
+    "      d  …"
+   ]
+  },
+  {
+   "name": "a list of objects: numbered parts",
+   "tool": {
+    "name": "x_tool",
+    "input": {
+     "rows": [
+      {
+       "id": 1,
+       "ok": true
+      },
+      {
+       "id": 2,
+       "ok": false
+      }
+     ]
+    }
+   },
+   "rows": [
+    {
+     "k": "rows",
+     "v": ""
+    },
+    {
+     "k": "1",
+     "v": "",
+     "d": 1
+    },
+    {
+     "k": "id",
+     "v": "1",
+     "d": 2
+    },
+    {
+     "k": "ok",
+     "v": "true",
+     "d": 2
+    },
+    {
+     "k": "2",
+     "v": "",
+     "d": 1
+    },
+    {
+     "k": "id",
+     "v": "2",
+     "d": 2
+    },
+    {
+     "k": "ok",
+     "v": "false",
+     "d": 2
+    }
+   ],
+   "en": [
+    "rows",
+    "  1",
+    "    id  1",
+    "    ok  true",
+    "  2",
+    "    id  2",
+    "    ok  false"
+   ]
+  },
+  {
+   "name": "a top-level step list",
+   "tool": {
+    "name": "mcp__browser__batch",
+    "input": [
+     {
+      "tool": "navigate_page",
+      "args": {
+       "url": "https://example.com/a"
+      }
+     },
+     {
+      "tool": "click",
+      "args": {
+       "uid": "3_12"
+      }
+     }
+    ]
+   },
+   "rows": [
+    {
+     "k": "1",
+     "v": "Opened example.com",
+     "label": {
+      "key": "Opened {host}",
+      "vars": {
+       "host": "example.com"
+      }
+     }
+    },
+    {
+     "k": "2",
+     "v": "Clicked in the page",
+     "label": {
+      "key": "Clicked in the page"
+     }
+    }
+   ],
+   "en": [
+    "1  Opened example.com",
+    "2  Clicked in the page"
+   ]
+  },
+  {
+   "name": "a uid-only click shows the uid only here",
+   "tool": {
+    "name": "mcp__chrome-devtools__click",
+    "input": {
+     "uid": "3_12"
+    }
+   },
+   "rows": [
+    {
+     "k": "uid",
+     "v": "3_12"
+    }
+   ],
+   "en": [
+    "uid  3_12"
+   ]
+  },
+  {
+   "name": "unicode and home paths",
+   "tool": {
+    "name": "Read",
+    "input": {
+     "file_path": "/home/td-alice/Ünïcödé 🚀.md",
+     "limit": 20
+    }
+   },
+   "rows": [
+    {
+     "k": "file_path",
+     "v": "~/Ünïcödé 🚀.md"
+    },
+    {
+     "k": "limit",
+     "v": "20"
+    }
+   ],
+   "en": [
+    "file_path  ~/Ünïcödé 🚀.md",
+    "limit  20"
+   ]
+  }
+ ]
+}

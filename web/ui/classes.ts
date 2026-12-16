@@ -19,6 +19,7 @@ export type DotTone = "ok" | "wait" | "bad" | "info" | "warn" | "prio" | "muted"
 export type ProgressTone = "neutral" | "muted" | "accent" | "ok" | "info" | "warn" | "bad";
 export type ProgressSize = "xs" | "sm" | "md";
 export type NoticeTone = "neutral" | "info" | "warn" | "danger";
+export type SidebarRowSize = "sm" | "md";
 
 const join = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -99,6 +100,12 @@ export function cardClass(size: "sm" | "md" = "md", opts: { interactive?: boolea
   return join("card", size === "sm" && "sm", opts.interactive && "interactive", opts.selected && "selected", extra);
 }
 
+/** `.side-row`: a full-width row in the sidebar (30 px navigation rows like Inbox, To-dos and Bots; `sm` 26 px for the
+ *  folded Later/Scheduled/Archived section drawers). `selected` marks the active page; `open` marks an expanded drawer. */
+export function sidebarRowClass(opts: { size?: SidebarRowSize; selected?: boolean; open?: boolean } = {}, extra?: string) {
+  return join("side-row", opts.size === "sm" && "sm", opts.selected && "sel", opts.open && "open", extra);
+}
+
 /** How much of a Progress bar is filled: the value clamped to 0–100, and anything that is not a number empty. The
  *  phones have the same rule (web/ui/parts.cases.json). */
 export function progressValue(value: number | null | undefined): number {
@@ -125,3 +132,4 @@ export const ICON_SIZES: IconSize[] = [12, 16, 20];
 export const DOT_TONES: DotTone[] = ["ok", "wait", "bad", "info", "warn", "prio", "muted", "accent"];
 export const PROGRESS_TONES: ProgressTone[] = ["neutral", "muted", "accent", "ok", "info", "warn", "bad"];
 export const PROGRESS_SIZES: ProgressSize[] = ["xs", "sm", "md"];
+export const SIDEBAR_ROW_SIZES: SidebarRowSize[] = ["sm", "md"];

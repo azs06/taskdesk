@@ -179,7 +179,7 @@ export function LocalBrowserList({ task, current, onOpen, onBack }: { task: Task
           )}
           {!dev && !pages.length && (
             <div className="pl-sec">
-              <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />
+              <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} leading="icon" trailing="button" />
             </div>
           )}
           {empty && (

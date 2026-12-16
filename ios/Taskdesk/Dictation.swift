@@ -783,7 +783,7 @@ struct DictationStatus: View {
         case .polishing:
             Label(dictation.engine == .live ? (SpeechToText.onDevice ? tr("Apple's speech to text failed · cleaning up the live text…") : tr("Taskdesk not reached · cleaning up…")) : tr("Cleaning up…"), systemImage: "sparkles")
                 .font(.caption).foregroundStyle(.secondary).shimmer()
-        case let .failed(msg): Label(msg, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red).onTapGesture { dictation.state = .idle }
+        case let .failed(msg): Label(msg, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.red).onTapGesture { dictation.state = .idle }
         case .idle: EmptyView()
         }
     }

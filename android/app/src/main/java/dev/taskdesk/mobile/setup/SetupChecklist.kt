@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.taskdesk.mobile.api.Api
 import dev.taskdesk.mobile.tr
+import dev.taskdesk.mobile.ui.StatusKind
+import dev.taskdesk.mobile.ui.StatusMark
+import dev.taskdesk.mobile.ui.IconLabel
 import dev.taskdesk.mobile.ui.LocalPalette
 import dev.taskdesk.mobile.ui.qrBitmap
 import kotlinx.coroutines.delay
@@ -104,16 +107,21 @@ private fun Item(api: Api, item: JsonObject, busy: Boolean, act: (String, String
     val state = item.str("state")
     val muted = Checklist.muted(state)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                when (state) {
-                    "done" -> Text("✓", color = p.live, fontWeight = FontWeight.Bold) // i18n-ignore: a tick
-                    "running" -> ShimmerMark(size = 16.dp)
-                    "todo" -> Text("○", color = p.inkMuted) // i18n-ignore: a circle
-                    else -> Text("–", color = p.inkFaint) // i18n-ignore: a dash
-                }
+        IconLabel(icon = {
+            val kind = when (state) {
+                "done" -> StatusKind.DONE
+                "running" -> StatusKind.WORKING
+                "todo" -> StatusKind.TODO
+                else -> StatusKind.LATER
             }
-            Text(tr(item.str("title")), color = if (muted || state == "done") p.inkFaint else p.ink, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            StatusMark(kind, label = when (kind) {
+                    StatusKind.DONE -> tr("Done")
+                    StatusKind.WORKING -> tr("Working")
+                    StatusKind.LATER -> tr("Later")
+                    else -> tr("Open##state")
+                })
+        }, gap = 10.dp, fill = true) {
+            Text(tr(item.str("title")), color = if (muted || state == "done") p.inkFaint else p.ink, fontWeight = FontWeight.Medium)
         }
         item.str("about").takeIf { it.isNotEmpty() }?.let { Text(tr(it), color = p.inkMuted, style = MaterialTheme.typography.bodySmall) }
         item.str("phone").takeIf { it.isNotEmpty() && Checklist.open(state) }?.let { why -> ComputerCode(api, why) }

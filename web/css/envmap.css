@@ -75,7 +75,7 @@
 .env-node-text small, .env-dsub { color: var(--ink-faint); font-size: var(--fs-xs); }
 .env-node-text small { font-size: var(--fs-2xs); }
 .env-node-text .working span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.env-node-text .working { display: flex; align-items: center; gap: var(--space-1); color: var(--add); }
+.env-node-text .working { display: flex; align-items: center; gap: var(--space-1); font-size: var(--fs-sm); line-height: inherit; color: var(--add); }
 .env-map-frame { display: flex; flex-direction: column; min-height: 0; background: var(--surface); }
 .env-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); padding: var(--space-2) var(--space-2) 0; }
 .env-zoom { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); }

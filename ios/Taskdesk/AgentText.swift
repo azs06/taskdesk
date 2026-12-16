@@ -176,7 +176,7 @@ struct StreamingBubble: View {
                 if !parts.done.isEmpty { Markdown(text: parts.done) }
                 if !parts.tail.isEmpty { Text(parts.tail).lineSpacing(3) }
             }
-            .font(.callout)
+            .font(.body)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { _ in grew() }
         }

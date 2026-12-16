@@ -1,0 +1,140 @@
+/* Layout-coupled loading skeletons (docs/ui.md "Loading and motion", .claude/rules/loading-skeletons.md).
+   Every screen skeleton reuses the real layout classes (.is-row, .ib-row, .srow, .set-row, .aic-*, .lverdict, .usum,
+   .msg-user, .pcard) plus `.td-skel` so future spacing, column or responsive adjustments update the skeleton automatically. */
+
+.td-skel { pointer-events: none; user-select: none; cursor: default; }
+.td-skel:hover { background: inherit; box-shadow: inherit; }
+
+/* Shared SkeletonRows & SetRowsSkeleton geometry */
+.sk-list { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) 0; }
+.sk-list.divided { gap: 0; padding: 0; }
+.sk-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.sk-list.divided > .sk-row { padding: var(--space-3) var(--space-4); min-height: 52px; }
+.sk-list.divided > .sk-row + .sk-row { border-top: 1px solid var(--line); }
+.sk-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sk-row-trail { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* Leading & trailing slot shapes */
+.sk-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; }
+.sk-check { width: 18px; height: 18px; flex: none; border-radius: 50%; }
+.sk-icon { width: 20px; height: 20px; flex: none; border-radius: var(--radius-xs); }
+.sk-circle { width: 24px; height: 24px; flex: none; border-radius: 50%; }
+.sk-av { width: 20px; height: 20px; flex: none; border-radius: 50%; }
+.sk-av-sm { width: 15px; height: 15px; flex: none; border-radius: var(--radius-2xs); }
+.sk-val { width: 76px; height: 13px; flex: none; }
+.sk-val-sm { width: 48px; height: 12px; flex: none; }
+.sk-switch { width: 34px; height: 20px; flex: none; border-radius: 999px; }
+.sk-badge { width: 58px; height: 20px; flex: none; border-radius: 999px; }
+.sk-btn { width: 72px; height: var(--control-h-sm); flex: none; border-radius: var(--radius-sm); }
+.sk-time { width: 36px; height: 11px; flex: none; }
+.sk-chev { width: 12px; height: 12px; flex: none; border-radius: var(--radius-2xs); }
+.sk-inline-val { display: inline-block; width: 45%; max-width: 140px; height: 12px; vertical-align: middle; }
+
+/* Realistic title & meta bar heights */
+.sk-title { height: 13px; }
+.sk-meta { height: 10px; }
+.sk-head { height: 12px; width: 88px; }
+.sk-head-wide { height: 16px; width: 132px; }
+
+/* Semantic width steps (avoids inline width styles) */
+.sk-w-1 { width: 28%; }
+.sk-w-2 { width: 38%; }
+.sk-w-3 { width: 48%; }
+.sk-w-4 { width: 58%; }
+.sk-w-5 { width: 68%; }
+.sk-w-6 { width: 82%; }
+.sk-w-full { width: 100%; }
+
+/* Sidebar task list & drawers (reuses .srow and .side-row.sm) */
+.sk-side-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 0; }
+.srow.td-skel { min-height: 36px; }
+.srow.td-skel .srow-text { gap: 5px; }
+.side-row.td-skel { cursor: default; pointer-events: none; }
+.sk-drawer-n { width: 18px; height: 11px; flex: none; }
+
+/* Chat stream skeleton (reuses .chat-body, .msg-row.user, .msg-user) */
+.sk-chat { display: flex; flex-direction: column; gap: 18px; width: 100%; }
+.sk-chat-center { width: 100%; max-width: var(--w-read); margin: 0 auto; padding: 24px 28px 32px; align-self: stretch; text-align: left; }
+.msg-user.td-skel { display: flex; flex-direction: column; gap: 7px; padding: 11px 14px; min-width: 180px; }
+.msg-user.td-skel.sk-u1 { width: 260px; max-width: 72%; }
+.msg-user.td-skel.sk-u2 { width: 196px; max-width: 60%; }
+.sk-chat-agent { display: flex; flex-direction: column; gap: 9px; max-width: 100%; }
+.sk-chat-tool { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.sk-chat-tool-bar { width: 180px; max-width: 55%; height: 12px; }
+
+/* To-dos / Issues skeleton (reuses .is-list, .is-simple, .is-sec, .is-row, .is-board, .is-lane, .is-card) */
+.is-row.td-skel .is-row-title { display: flex; align-items: center; }
+.sk-is-group-wrap { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.sk-is-due-wrap { display: inline-flex; align-items: center; vertical-align: middle; }
+.sk-is-group { width: 78px; height: 11px; }
+.sk-is-due { width: 58px; height: 11px; }
+.sk-is-key { width: 48px; height: 11px; flex: none; }
+.sk-is-st { width: 15px; height: 15px; flex: none; border-radius: 50%; }
+.sk-is-prio { width: 14px; height: 14px; flex: none; border-radius: var(--radius-2xs); }
+.is-card.td-skel { cursor: default; }
+.is-card.td-skel:hover { box-shadow: var(--shadow-card); }
+.is-card.td-skel .is-card-title { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.is-card.td-skel .is-card-meta { gap: 6px; margin-top: 10px; }
+
+/* Inbox & Calendar skeletons (reuses .ib-list, .ib-group, .ib-row, .ib-cal-ev) */
+.ib-row.td-skel { cursor: default; }
+.ib-row.td-skel:hover { background: transparent; }
+.ib-row.td-skel .ib-who { display: flex; align-items: center; }
+.ib-row.td-skel .ib-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ib-row.td-skel .ib-time { display: flex; justify-content: flex-end; }
+.sk-ib-who { width: 78%; height: 12px; }
+.sk-ib-subj { width: 34%; height: 12px; flex: none; }
+.sk-ib-pv { width: 46%; height: 11px; flex: 1 1 auto; max-width: 55%; }
+.ib-cal-ev.td-skel { cursor: default; }
+.ib-cal-ev.td-skel::before { background: var(--surface-strong); }
+.ib-cal-ev.td-skel:hover { background: transparent; }
+.ib-cal-ev.td-skel .ib-cal-time { gap: 4px; }
+.ib-cal-ev.td-skel .ib-cal-main { gap: 6px; }
+
+/* Usage / AI Cost skeleton (reuses .aic, .mgroup, .aic-total, .aic-prov, .aic-days) */
+.sk-aic-big { width: 148px; height: 36px; border-radius: var(--radius-xs); }
+.sk-aic-split { width: 220px; max-width: 75%; height: 13px; margin-top: 4px; }
+.sk-aic-cost { width: 52px; height: 14px; flex: none; margin-left: auto; }
+.sk-aic-bar { width: 100%; height: 6px; border-radius: 999px; }
+.sk-aic-lbl { width: 14px; height: 10px; }
+.sk-aic-col-1 { height: 24%; }
+.sk-aic-col-2 { height: 52%; }
+.sk-aic-col-3 { height: 38%; }
+.sk-aic-col-4 { height: 76%; }
+.sk-aic-col-5 { height: 62%; }
+.sk-aic-col-6 { height: 88%; }
+.sk-aic-col-7 { height: 44%; }
+.aic-stack.td-skel { width: 100%; max-width: 28px; }
+
+/* Load / System skeleton (reuses .lverdict, .usum, .lchart) */
+.sk-load { display: flex; flex-direction: column; gap: var(--space-4); }
+.lverdict.td-skel { align-items: flex-start; margin: 0; }
+.sk-verdict-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.sk-kpi-num { width: 56px; height: 22px; border-radius: var(--radius-xs); }
+.sk-kpi-lbl { width: 82%; height: 11px; margin-top: 4px; }
+.sk-lchart-plot { width: 100%; height: 140px; border-radius: var(--radius-xs); }
+.sk-lchart-tick { width: 38px; height: 10px; }
+.sk-lchart-key { width: 72px; height: 11px; }
+
+/* SidePane Changes & File code skeleton (reuses .sp-changes, .sp-bar, .sp-diff) */
+.sk-sp-file { width: 140px; height: 12px; }
+.sk-sp-diff-body { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; }
+.sk-code { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.sk-code-row { display: flex; align-items: center; gap: 12px; }
+.sk-code-num { width: 22px; height: 11px; flex: none; opacity: 0.65; }
+.sk-code-indent-1 { margin-left: 16px; }
+.sk-code-indent-2 { margin-left: 32px; }
+
+/* Lazy page & Models / HireBot fallbacks */
+.sk-mgroup-head { padding: 14px 16px 6px; }
+.sk-models-top { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+.sk-hire-grid { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+@media (max-width: 900px) { .sk-hire-grid { grid-template-columns: 1fr; } }
+.sk-hire-box { height: 140px; border-radius: var(--radius-md); }
+
+/* ModelPicker rows */
+.sk-mp-list { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; }
+.sk-mp-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+
+/* Design gallery skeleton showcase */
+.dg-skel-card { width: 100%; max-width: 520px; }

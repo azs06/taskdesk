@@ -17,3 +17,9 @@ export function approvalWays(onMac: boolean, inDesktopApp: boolean, os: ClientOs
   // In a browser the dialog opens on the person's computer, which may not be this device: both ways stay.
   return { computer: 'Approve', phone: true };
 }
+
+// Later only removes the global prompt in this window. A replacement must be shown,
+// even if the server reuses the id. Keep no request content in browser storage.
+export function approvalKey(request: { id: string; createdAt: number; taskId: string; reason: string }) {
+  return JSON.stringify([request.id, request.createdAt, request.taskId, request.reason]);
+}

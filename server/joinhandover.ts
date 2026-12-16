@@ -33,7 +33,7 @@ export const BUNDLE_V = 1;
 
 /** The settings that are the person's own and mean the same on a server. Not: keep awake, the default model (the
  *  server's providers differ), Mac-only switches, the sidebar's own folders (task ids differ). */
-export const MOVED_SETTINGS = ['language', 'namesInAppLanguage', 'features', 'routeMode', 'voice', 'fullContext', 'quietFyi', 'defaultFolder', 'sameTask', 'smartOrder', 'workingChip', 'onlyMine', 'bots', 'bugOffers', 'careRepair', 'careReports', 'fallback', 'doneWindow', 'todoStyle'] as const;
+export const MOVED_SETTINGS = ['language', 'namesInAppLanguage', 'features', 'routeMode', 'voice', 'fullContext', 'quietFyi', 'defaultFolder', 'sameTask', 'smartOrder', 'workingChip', 'onlyMine', 'bots', 'bugOffers', 'careRepair', 'careReports', 'fallback', 'doneWindow', 'todoStyle', 'chatSteps'] as const;
 export type MovedSetting = (typeof MOVED_SETTINGS)[number];
 
 /** One message of the setup session as it moves: what the person and the agent said, and the cards (answered). */

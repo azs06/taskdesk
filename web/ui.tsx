@@ -8,11 +8,12 @@ import { Select as UiSelect, SelectContent, SelectGroup, SelectItem, SelectLabel
 import { cn } from "./lib/utils.ts";
 
 // The shared parts: one import for every page (docs/design-system.md).
-export { Button, IconButton, CloseX, Badge, Card, Count, Dot, StatusMark, IconRow, Chip, Menu, MenuSep, Empty, Progress, Segmented, type SegOption, Notice, Kbd, Switch, Icon, type IconName } from "./ui/parts.tsx";
-export { Skeleton, SkeletonRows } from "./components/ui/skeleton.tsx";
+export { Button, IconButton, CloseX, Badge, Card, Count, Dot, StatusMark, IconRow, Chip, Menu, MenuSep, Empty, Progress, Segmented, type SegOption, Notice, Kbd, Switch, SidebarRow, Icon, type IconName } from "./ui/parts.tsx";
+export { SearchField, SearchEmpty, Highlight, type SearchFieldProps } from "./ui/SearchField.tsx";
+export { Skeleton, SkeletonRows, SetRowsSkeleton } from "./components/ui/skeleton.tsx";
 export { Shimmer } from "./components/ui/shimmer.tsx";
 export { Surface as Dialog, CloseButton } from "./surface.tsx";
-export type { ButtonVariant, ButtonSize, BadgeTone, CountTone, DotTone, IconSize, ProgressTone, NoticeTone, IconButtonSize, StatusState, StatusMarkSize } from "./ui/classes.ts";
+export type { ButtonVariant, ButtonSize, BadgeTone, CountTone, DotTone, IconSize, ProgressTone, NoticeTone, IconButtonSize, SidebarRowSize, StatusState, StatusMarkSize } from "./ui/classes.ts";
 
 /** An ⓘ next to a title or a settings row: extra detail people can skip (never a cost, a risk or a state: those stay
  *  on the page). A tap or click opens its card and closes it again; Esc or a tap outside closes it too. On a device with

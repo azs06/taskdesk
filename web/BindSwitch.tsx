@@ -14,6 +14,7 @@ import { computerLabel } from "./device.ts";
 import { nextRun, phoneTurn, shownSteps, switchDone, switchSteps, type Step } from "./bindswitch.ts";
 import { useT } from "./i18n.ts";
 import { inOverlay } from "./typing.ts";
+import { I } from "./icons.tsx";
 
 type Tr = ReturnType<typeof useT>;
 
@@ -157,7 +158,7 @@ export function BindSwitchDialog({ mac, host, label, flow = false, onLater, onCl
           {(steps ? shownSteps(steps) : []).map((s, i) => (
             <li key={s.id} className={`bind-step ${s.state}${busy === s.id ? " busy" : ""}`}>
               <span className="bind-num" aria-label={s.state}>
-                {s.state === "done" || s.state === "skip" ? "✓" : i + 1}
+                {s.state === "done" || s.state === "skip" ? <I.check /> : i + 1}
               </span>
               <div>
                 <div className="bind-step-title">{stepTitle(tr, s)}</div>

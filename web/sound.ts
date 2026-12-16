@@ -1,5 +1,6 @@
-// The sound when a task newly lands in Needs you (Settings › Notifications › "Sound when a chat needs you", this device, on
-// by default). Built-in sounds are made with Web Audio; shared sounds are audio files
+// The sound when a task newly lands in Needs you (Settings › Notifications › "Sound when a chat needs you", this device, off
+// by default: most people mute app sounds, and this one plays even when the system's notification sounds are off; see
+// soundOnAt). Built-in sounds are made with Web Audio; shared sounds are audio files
 // anyone on this Taskdesk added once (server/sounds.ts), so everyone here can pick them. Which sound plays is this
 // device's choice. The desktop app may play any time (Electron needs no click first); a browser only after the person
 // clicked or typed in the page once, so the context is made, or resumed, at the first gesture. The phone apps play the
@@ -10,6 +11,19 @@ import { BUILTIN, type SoundTone } from "./soundtones.ts";
 
 export const SOUND_OFF_KEY = "needsYouSoundOff";
 const PICK_KEY = "needsYouSound";
+/** Keys earlier starts of the app wrote (App.tsx: the list tab on every start, the open chat): one of them means this
+ *  device used Taskdesk before. */
+const USED_KEYS = ["tab", "selected", "widgetSince"];
+
+/** Whether the Needs you sound plays on this device, from its saved choice. "0" on, "1" off; no choice: off for a new
+ *  device, on for one that used Taskdesk while the sound was on by default (until 16.12.2026), so nobody loses a sound
+ *  they had. `keep` is the value to save, so the answer stays the same after this start wrote USED_KEYS too. */
+export function soundOnAt(get: (k: string) => string | null): { on: boolean; keep?: "0" | "1" } {
+  const v = get(SOUND_OFF_KEY);
+  if (v === "1") return { on: false };
+  if (v === "0") return { on: true };
+  return USED_KEYS.some((k) => get(k) !== null) ? { on: true, keep: "0" } : { on: false, keep: "1" };
+}
 /** Largest shared sound file (bytes), as the server allows (server/sounds.ts). */
 export const OWN_MAX = 1_000_000;
 

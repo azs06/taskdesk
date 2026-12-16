@@ -509,3 +509,18 @@ const a = await import('./accounts.ts');
 console.log(JSON.stringify({ l: await a.loginFor('alice'), g: a.claudeLogin() }));`;
   assert.deepEqual(inMode({ PEOPLE_JSON }, code), { l: { accountId: '', secrets: {} }, g: { env: {}, account: null } });
 });
+
+test('multiplayer: adoptMovedAccount refuses a duplicate Claude token already stored under another email', () => {
+  const code = `
+const fs = await import('node:fs'); const path = await import('node:path');
+process.env.TASKDESK_SECRETS_DIR = path.join(process.env.TASKDESK_DATA, 'secrets');
+fs.writeFileSync(path.join(process.env.TASKDESK_DATA, 'people.json'), process.env.PEOPLE_JSON);
+const a = await import('./accounts.ts');
+const tok = 'sk-ant-oat01-' + 'a'.repeat(80);
+globalThis.fetch = async () => new Response('{}', { status: 404 });
+const first = await a.adoptMovedAccount('alice', { email: 'one@example.com', token: tok });
+const second = await a.adoptMovedAccount('alice', { email: 'two@example.com', token: tok });
+const list = (await a.listAccountsFor({ person: 'alice', actor: { kind: 'person', person: 'alice', admin: true } })).map((x) => x.email);
+console.log(JSON.stringify({ first, second, list }));`;
+  assert.deepEqual(inMode({ TASKDESK_MODE: 'server', PEOPLE_JSON }, code), { first: 'added', second: 'known', list: ['one@example.com'] });
+});

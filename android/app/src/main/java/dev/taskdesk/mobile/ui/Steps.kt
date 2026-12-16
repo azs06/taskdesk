@@ -84,7 +84,7 @@ fun StepStrip(plan: List<PlanRules.Item>, modifier: Modifier = Modifier) {
     }
 }
 
-/** Every step with its mark: done (tick), in progress (work wave), open (empty ring). A long list scrolls. */
+/** Every step with its mark: done (tick), in progress (wave), open (dashed ring). A long list scrolls. */
 @Composable
 fun StepRows(plan: List<PlanRules.Item>, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
@@ -111,11 +111,9 @@ fun StepRows(plan: List<PlanRules.Item>, modifier: Modifier = Modifier) {
 @Composable
 private fun StepMark(status: PlanRules.Status) {
     val p = LocalPalette.current
-    Box(Modifier.size(width = 21.dp, height = 16.dp), contentAlignment = Alignment.Center) {
-        when (status) {
-            PlanRules.Status.COMPLETED -> Icon(Icons.Filled.CheckCircle, null, tint = p.live, modifier = Modifier.size(16.dp))
-            PlanRules.Status.IN_PROGRESS -> WorkWave()
-            PlanRules.Status.PENDING -> Box(Modifier.size(13.dp).border(1.2.dp, p.inkFaint, CircleShape))
-        }
+    when (status) {
+        PlanRules.Status.COMPLETED -> Icon(Icons.Filled.CheckCircle, null, tint = p.inkMuted, modifier = Modifier.size(IconSize.row))
+        PlanRules.Status.IN_PROGRESS -> StatusMark(StatusKind.WORKING)
+        PlanRules.Status.PENDING -> StatusMark(StatusKind.BACKLOG)
     }
 }

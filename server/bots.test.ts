@@ -316,8 +316,9 @@ test('Hire a Bot in words: its agent drafts the Bot, makes the task a Bot at onc
   assert.match(p, /> Watch our Stripe payouts\n> and tell me when one fails/);
   assert.match(p, /POST \/api\/tasks\/abcdef12\/bot with \{"name", "face", "job", "level", "budget", "company", "unit"\}/);
   assert.match(p, /mine: Acme/);
-  assert.match(p, /Post one ask_user card: in 2-4 short lines your plan/);
-  assert.match(p, /when you wake up, how much you do alone/);
+  assert.match(p, /Post one ask_user card proposing:/);
+  assert.match(p, /concrete steps you can execute/);
+  assert.match(p, /measurable outcome\/KPI/);
   assert.match(p, /Schedule your wake-ups with the schedule tool: the rhythm you chose/);
   assert.doesNotMatch(p, /template/);
   const t = builderPrompt('abcdef12', 'Keep CI green', [], { name: 'CI Keeper', face: '🟢', job: 'Keep the trunk green.', wake: 'every 3 hours', budget: 0, level: 2 });
@@ -329,6 +330,36 @@ test('Hire a Bot in words: its agent drafts the Bot, makes the task a Bot at onc
   assert.match(builderPrompt('abcdef12', 'Keep CI green', [], undefined, [], true), /> Keep CI green\n\nMore in my voice message/);
   // The settings set in Hire a Bot are kept as they are; empty ones the agent drafts.
   const c = builderPrompt('abcdef12', 'Keep CI green', [], undefined, [], false, { name: 'CI Keeper', wake: 'every 3 hours', level: 2, budget: 0 });
-  assert.match(c, /I already set: name "CI Keeper", wakes up every 3 hours, level 2 \(merge on green\), \$0 a month for company spend\. Use these exactly; draft only the rest\./);
+  assert.match(c, /I already set: name "CI Keeper", wakes up every 3 hours, level 2 \(act safely\), \$0 a month for company spend\. Use these exactly; draft only the rest\./);
   assert.doesNotMatch(builderPrompt('abcdef12', 'Keep CI green', [], undefined, [], false, {}), /I already set/);
+});
+
+test('a dedicated goal wake-up reserves one attempt before dispatch and ordinary edits keep the allowance', () => {
+  const t = store.createTask({ prompt: 'p', cwd: dir, model: 'sonnet' });
+  const b = bots.botFrom({ name: 'Builds', job: 'Keep builds fast' }, null, t.id);
+  if ('error' in b) throw new Error(b.error);
+  b.goal = {id:'goal1', metric:'Duration', unit:'min', source:'CI', direction:'down', target:5, tracking:true, remaining:3, paused:false, readings:[{at:Date.now(),value:13}]};
+  const nextRunAt = Date.now()+3600000;
+  const job = { id: 'goal1', cron: '0 9 * * *', prompt: 'Measure', nextRunAt, fresh: true };
+  store.updateTask(t.id, { status: 'input', bot: b, workflow: { jobs: [{ ...job, paused: Date.now() }] } });
+  assert.match(runJobNow(t.id, 'goal1') ?? '', /Resume goal checks/);
+  assert.equal(store.getTask(t.id)?.bot?.goal?.remaining, 3);
+  store.updateTask(t.id, { workflow: { jobs: [job] } });
+  assert.equal(runJobNow(t.id,'goal1'), null);
+  const updated = bots.botFrom({ metric:'In progress' },store.getTask(t.id)!.bot,t.id);
+  if ('error' in updated) throw new Error(updated.error);
+  assert.equal(updated.goal?.remaining,2);
+});
+
+test('automatic Bot faces respect the topic, unused colors and explicit choices', () => {
+  const used = ['g:smile::banker', 'g:builder', 'g:inbox:orange'];
+  const body = { name: 'Ledger', job: 'Check invoices' };
+  const b = bots.botFrom(body, null, 'abcdef12', 1000, used);
+  assert.ok(!('error' in b));
+  assert.match(b.face, /^g:smile:(red|green|purple|pink|teal):banker$/);
+  assert.equal(bots.automaticFace('Pull requests', []), 'g:smile:teal:developer');
+  assert.equal(bots.automaticFace('Clinic', []), 'g:smile:red:doctor');
+  const chosen = bots.botFrom({ ...body, face: 'g:inbox:orange' }, null, 'abcdef12', 1000, used);
+  assert.ok(!('error' in chosen));
+  assert.equal(chosen.face, 'g:inbox:orange');
 });

@@ -2,7 +2,7 @@
 // vendor section, no card of the agent above them: its logo, the account's email, its state, its plan as the subtitle
 // ("ChatGPT Plus"), usage bars and a ⋯ menu (move up or down, use first, account email, sign in again, remove, and what
 // the page adds: sharing on a shared server, choose a model, add an account). A click puts the account first, like a
-// click on a Claude account. In the person's order: new tasks take the first with room. The same rows on the Models
+// click on a Claude account. Across every agent exactly one account reads "In use": the one new tasks take (inuse.ts). The same rows on the Models
 // page (ModelsPage.tsx) and in ⇧A on a computer (AccountSwitch in dialogs.tsx). One provider per agent:
 // server/routes/accounts.ts foldAccounts; the rules in provideraccount.ts.
 import type { ComponentProps, ReactNode } from 'react';
@@ -16,6 +16,7 @@ import { type Item } from './RowMenu.tsx';
 import { providerLimit, providerWins } from './vendors.ts';
 import { accountLabel, capHit, firstInOrder, movedOrder } from './provideraccount.ts';
 import { capText } from './CapForm.tsx';
+import { rowInUse, type InUse } from './inuse.ts';
 import { useT } from './i18n.ts';
 
 /** Kinds whose sign-ins are accounts of one agent (server/providers.ts accountOf). */
@@ -42,12 +43,15 @@ export function ProviderAccounts({
   items,
   more,
   card,
-  idle = false,
+  inUse,
+  onUse,
 }: {
   provider: ProviderStatus;
-  /** New tasks are pinned to another agent: the account they would take reads "Signed in" instead of "In use", like
-   *  the Claude account in ⇧A. */
-  idle?: boolean;
+  /** The one account across every agent that new tasks take (inuse.ts): only that row reads "In use". Undefined (an
+   *  older server): the agent's first account with room. */
+  inUse?: InUse | null;
+  /** "Use for new chats" (a click, the menu): temporary manual pick across all providers until its limit. */
+  onUse?: (a: ProviderStatus) => void;
   /** Accounts whose sign-in just finished and whose status is on the way. */
   checking?: string[];
   canRemove: boolean;
@@ -67,8 +71,10 @@ export function ProviderAccounts({
   // One sign-in only: that one row, like a single Claude account.
   const list = provider.accounts?.length ? provider.accounts : [provider];
   const ids = list.map((a) => a.id);
-  // The account a new task takes: the first ready one with room under its limit and its usage cap.
-  const next = list.find((a) => a.ready && !providerLimit(a) && !capHit(a));
+  // The account a new task takes (inuse.ts); an older server: the agent's first ready one with room.
+  const first = list.find((a) => a.ready && !providerLimit(a) && !capHit(a));
+  const isInUse = (a: ProviderStatus) => rowInUse(inUse, { id: a.id }, a === first);
+  const use = (a: ProviderStatus, i: number) => (onUse ? onUse(a) : i > 0 ? onOrder(firstInOrder(ids, ids, a.id)) : undefined);
   return (
     <>
       {list.map((a, i) => {
@@ -81,9 +87,9 @@ export function ProviderAccounts({
             ? [
                 { label: tr('Move up'), icon: '↑', disabled: i === 0, run: () => onOrder(movedOrder(ids, a.id, -1)) },
                 { label: tr('Move down'), icon: '↓', disabled: i === list.length - 1, run: () => onOrder(movedOrder(ids, a.id, 1)) },
-                ...(i > 0 ? [{ label: tr('Use first'), run: () => onOrder(firstInOrder(ids, ids, a.id)) }] : []),
               ]
             : []),
+          ...(a.ready && !limit && !capped && !isInUse(a) && (onUse || i > 0) ? [{ label: tr('Use for new chats'), run: () => use(a, i) }] : []),
           ...(onEmail && !a.emailReported && !a.sharedFrom ? [{ label: a.email ? tr('Account: {email}', { email: a.email }) : tr('Account email'), run: () => onEmail(a) }] : []),
           ...(canSignIn ? [{ label: a.ready ? tr('Sign in again') : a.signIn ? tr('Sign in with {with}', { with: a.signIn }) : tr('Sign in'), run: () => onSignIn!(a) }] : []),
           ...(items?.(a) ?? []),
@@ -92,11 +98,11 @@ export function ProviderAccounts({
         return (
           <ProviderCard
             key={a.id}
-            current={a === next}
-            onPick={i > 0 ? () => onOrder(firstInOrder(ids, ids, a.id)) : undefined}
+            current={isInUse(a)}
+            onPick={a.ready && !limit && !capped && !isInUse(a) && (onUse || i > 0) ? () => use(a, i) : undefined}
             logo={<Logo kind={logoKey(provider)} />}
             name={accountLabel(a)}
-            badges={
+            badges={<>{
               isChecking ? (
                 <Badge><Shimmer>{tr('Checking…')}</Shimmer></Badge>
               ) : !a.ready ? (
@@ -105,12 +111,14 @@ export function ProviderAccounts({
                 <Badge tone="bad">{limit.resetsAt ? tr('Limited · {reset}', { reset: resetText(limit.resetsAt) }) : tr('Limited')}</Badge>
               ) : capped ? (
                 <Badge tone="bad">{capped.until ? tr('At its cap · {reset}', { reset: resetText(capped.until) }) : tr('At its cap')}</Badge>
-              ) : a === next ? (
-                <Badge tone={idle ? undefined : 'now'}>{idle ? tr('Signed in') : tr('In use')}</Badge>
+              ) : isInUse(a) ? (
+                <Badge tone="now">{tr('In use')}</Badge>
               ) : (
                 <Badge tone="ok">{tr('Ready')}</Badge>
               )
             }
+            {/* In use but out of room right now: new tasks still start here and wait (inuse.ts). */}
+            {!isChecking && isInUse(a) && (!a.ready || !!limit || !!capped) && <Badge tone="now">{tr('In use')}</Badge>}</>}
             sub={[a.plan, a.cap && capText(a.cap) ? tr('Usage cap ({cap})', { cap: capText(a.cap) }) : ''].filter(Boolean).join(' · ') || undefined}
             note={
               !a.ready && !isChecking ? (

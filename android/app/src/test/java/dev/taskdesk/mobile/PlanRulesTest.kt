@@ -1,57 +1,71 @@
 package dev.taskdesk.mobile
 
-import dev.taskdesk.mobile.api.ChatEvent
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
+import dev.taskdesk.mobile.api.TaskItem
+import dev.taskdesk.mobile.api.json
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.int
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
-/** Every case of web/plan.cases.json, the cases web/plan.test.ts and ios/TaskdeskTests/PlanTests.swift run too. */
+/** The working line and the step list: every case of shared/feed/workline.cases.json, the cases shared/feed/workline.test.ts and
+ *  ios/TaskdeskTests/PlanTests.swift run too. */
 class PlanRulesTest {
+    private val cases by lazy { json.parseToJsonElement(javaClass.classLoader!!.getResource("workline.cases.json")!!.readText()).jsonObject }
+    private val english: ToolTr = { k, v -> translate(Lang.EN, k, emptyMap(), *v.toList().toTypedArray()) }
+    private val german: Map<String, String> by lazy {
+        val dir = listOf(File("src/main/assets/i18n"), File("app/src/main/assets/i18n")).first { it.isDirectory }
+        dir.listFiles { f -> f.name.startsWith("de-") && f.name.endsWith(".json") }!!.flatMap { I18n.parse(it.readText()).entries }.associate { it.key to it.value }
+    }
+    private val de: ToolTr = { k, v -> translate(Lang.DE, k, german, *v.toList().toTypedArray()) }
+
     @Test
-    fun everyCase() {
-        val text = javaClass.classLoader!!.getResource("plan.cases.json")!!.readText()
-        val cases = Json.parseToJsonElement(text).jsonObject["cases"]!!.jsonArray
-        assertTrue(cases.size >= 10)
-        for (c in cases) {
+    fun workingLine() {
+        val list = cases["now"]!!.jsonArray
+        assertTrue(list.size >= 10)
+        for (c in list) {
             val o = c.jsonObject
             val name = o["name"]!!.jsonPrimitive.content
-            val events = o["events"]!!.jsonArray.map { e ->
-                val x = e.jsonObject
-                fun s(k: String) = x[k]?.jsonPrimitive?.contentOrNull
-                PlanRules.Ev(s("kind")!!, s("name"), s("args"), s("result"), x.containsKey("hidden"), s("by"))
-            }
-            val plan = PlanRules.of(events)
-            val want = (o["plan"] as? JsonArray)?.map { i ->
-                val y = i.jsonObject
-                listOf("id", "content", "status", "text").joinToString("|") { y[it]!!.jsonPrimitive.content }
-            }
-            assertEquals(name, want, plan?.map { "${it.id}|${it.content}|${it.status.wire}|${it.text}" })
-            assertEquals(name, o["show"]!!.jsonPrimitive.booleanOrNull, PlanRules.shows(plan))
-            val head = o["head"]?.takeIf { it !is JsonNull }?.jsonObject
-            assertEquals(name, head?.let { "${it["done"]!!.jsonPrimitive.int}/${it["of"]!!.jsonPrimitive.int}/${it["index"]!!.jsonPrimitive.int}" },
-                plan?.let { PlanRules.head(it) }?.let { "${it.done}/${it.of}/${it.index}" })
+            val now = json.decodeFromJsonElement<TaskItem.NowLine>(o["now"]!!)
+            assertEquals(name, o["en"]!!.jsonPrimitive.content, now.shown(english))
+            assertEquals(name, o["de"]!!.jsonPrimitive.content, now.shown(de))
         }
     }
 
-    /** Chat events as the app decodes them: a step-list tool's `args` and `result` come through. */
     @Test
-    fun chatEventsDecode() {
-        val json = Json { ignoreUnknownKeys = true }
-        val text = """[{"id":"a","kind":"tool","name":"TaskCreate","args":"{\"subject\":\"A\"}","result":"Task #1 created"},
-            {"id":"b","kind":"tool","name":"TaskCreate","args":"{\"subject\":\"B\",\"activeForm\":\"Doing B\"}","result":"Task #2 created"},
-            {"id":"c","kind":"tool","name":"TaskUpdate","args":"{\"taskId\":\"2\",\"status\":\"in_progress\"}"}]"""
-        val plan = PlanRules.ofChat(json.decodeFromString<List<ChatEvent>>(text))!!
-        assertEquals(listOf("Doing B", "A"), plan.map { it.text }) // work order: the step taken up first
-        assertEquals(0, PlanRules.head(plan).index)
+    fun stepList() {
+        val list = cases["plan"]!!.jsonArray
+        assertTrue(list.size >= 5)
+        for (c in list) {
+            val o = c.jsonObject
+            val name = o["name"]!!.jsonPrimitive.content
+            val plan = o["plan"]?.takeIf { it !is JsonNull }?.let { json.decodeFromJsonElement<List<PlanRules.Item>>(it) }
+            assertEquals(name, o["show"]!!.jsonPrimitive.booleanOrNull, PlanRules.shows(plan))
+            val head = o["head"]?.takeIf { it !is JsonNull }?.jsonObject
+            assertEquals(name, head?.let { "${it["done"]!!.jsonPrimitive.int}/${it["of"]!!.jsonPrimitive.int}/${it["index"]!!.jsonPrimitive.int}" },
+                plan?.takeIf { it.isNotEmpty() }?.let { PlanRules.head(it) }?.let { "${it.done}/${it.of}/${it.index}" })
+            assertEquals(name, o["text"]!!.jsonArray.map { it.jsonPrimitive.content }, plan?.map { it.text } ?: emptyList<String>())
+        }
+    }
+
+    @Serializable private data class Wrap(val plan: List<PlanRules.Item>? = null, val now: TaskItem.NowLine? = null)
+
+    /** A task as the app decodes it: the step list and the working line's key come through; an unknown status reads as
+     *  open and does not break the task. */
+    @Test
+    fun taskDecodes() {
+        val text = """{"plan":[{"id":"1","content":"A","status":"completed"},{"id":"2","content":"B","activeForm":"Doing B","status":"in_progress"},{"id":"3","content":"C","status":"blocked"}],
+            "now":{"text":"Running pnpm test","key":"Running {command}","vars":{"command":"pnpm test"}}}"""
+        val w = json.decodeFromString<Wrap>(text)
+        assertEquals(listOf("A", "Doing B", "C"), w.plan?.map { it.text })
+        assertEquals(PlanRules.Status.PENDING, w.plan?.last()?.status)
+        assertEquals("Führt pnpm test aus", w.now?.shown(de))
     }
 }

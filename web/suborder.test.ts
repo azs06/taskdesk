@@ -27,6 +27,8 @@ test('dropIndex picks the nearest slot, rows weigh more', () => {
 test('roomOf and byRoom follow server/fallback.ts', () => {
   const now = 1000;
   assert.equal(roomOf([{ pct: 40 }, { pct: 70 }], now), 30);
+  assert.equal(roomOf([{ group: 'Gemini', pct: 34 }, { group: 'Gemini', pct: 12 }, { group: 'Claude and GPT', pct: 100 }], now), 66);
+  assert.equal(roomOf([{ group: 'Gemini', pct: 100 }, { group: 'Claude and GPT', pct: 100 }], now), 0);
   assert.equal(roomOf([{ pct: 100, resetsAt: 500 }], now), 100);
   assert.equal(roomOf(null, now), null);
   assert.deepEqual(byRoom(['a', 'b', 'c', 'd'], (id) => ({ a: 20, b: null, c: 80, d: 20 })[id] ?? null), ['c', 'a', 'd', 'b']);

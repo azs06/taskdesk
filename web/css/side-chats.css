@@ -6,10 +6,6 @@
 .side-tab-open { display: flex; align-items: center; gap: 6px; min-width: 0; border: 0; background: none; padding: 9px 8px; font-size: var(--fs-sm); color: var(--ink-muted); }
 .side-tab.on .side-tab-open { color: var(--ink); font-weight: 500; }
 .side-tab-open:hover { color: var(--ink); }
-/* The tab's state mark (RowMark): a little smaller than in the sidebar; a finished chat's check in green so done reads at a glance. */
-.side-tab .rmark { width: 14px; height: 14px; }
-.side-tab .rmark .rm-i svg { width: 13px; height: 13px; }
-.side-tab .rmark[data-mark="done"] { color: var(--add); }
 .side-tab-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-tab-x { margin-right: 4px; opacity: 0; }
 .side-tab:hover .side-tab-x, .side-tab.on .side-tab-x, .side-tab-x:focus-visible { opacity: 1; }

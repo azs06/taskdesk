@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"sess-claude-err","mcp_servers":[]}
+{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"SECRET_THOUGHT_TOKEN: planning migration."}}}
+{"type":"stream_event","event":{"type":"content_block_stop","index":0}}
+{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"SECRET_THOUGHT_TOKEN: planning migration."},{"type":"tool_use","id":"toolu_cmd_open","name":"Bash","input":{"command":"./scripts/migrate.sh"}}]}}
+{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Process terminated unexpectedly."}

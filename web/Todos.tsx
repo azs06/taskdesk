@@ -14,9 +14,9 @@ import { api, type OwnTodo, type Task, type TodoFields, type TodoGroup } from ".
 import { I } from "./icons.tsx";
 import { getCaps } from "./caps.ts";
 import { BUCKETS, GROUP_COLORS, PRIO_BUCKETS, REMIND_STEPS, bucketOf, byDue, cleanGrouping, dueLabel, hasTime, prioBucketOf, remindLabel, type TodoGrouping } from "./todos.ts";
-import { PriorityIcon } from "./Issues.tsx";
+import { PriorityIcon } from "./PriorityIcon.tsx";
 import { CloseButton, Surface } from "./surface.tsx";
-import { Button, Chip, Empty, IconButton, Segmented, Select } from "./ui.tsx";
+import { Button, Chip, Count, Empty, IconButton, Segmented, Select, SidebarRow } from "./ui.tsx";
 
 /** The group dropdown's last item: makes a new group (a name field takes the dropdown's place). */
 const NEW_GROUP = "\u0001new";
@@ -230,21 +230,33 @@ export function YourTodos({ tasks, all, onOpen, onTick, onError, mode, onPage, s
   return (
     <div className={mode === "side" ? "todos-side" : "todos-page"}>
       {mode === "side" && (
-        <div className="todos-head-row">
-          <button type="button" className={`side-item todos-head${sel ? " sel" : ""}`} onClick={onPage} data-tip={tr("To-dos · G T")}>
-            <I.check />
-            <span>{tr("To-dos")}</span>
-            {overdue > 0 && (
-              <span className="count overdue" title={tr("Overdue")}>
-                {overdue}
-              </span>
-            )}
-            {allOpen.length > 0 && <span className="count">{allOpen.length}</span>}
-          </button>
-          <IconButton size="sm" className="todos-add" tip={tr("New to-do · ⇧T")} label={tr("New to-do")} onClick={() => setEditing("new")}>
-            <I.plus />
-          </IconButton>
-        </div>
+        <SidebarRow
+          className="todos-head"
+          icon={<I.check />}
+          selected={sel}
+          onClick={onPage}
+          tip={tr("To-dos · G T")}
+          kbd="G T"
+          trailing={
+            (overdue > 0 || allOpen.length > 0) && (
+              <>
+                {overdue > 0 && (
+                  <Count className="overdue" tip={tr("Overdue")}>
+                    {overdue}
+                  </Count>
+                )}
+                {allOpen.length > 0 && <Count>{allOpen.length}</Count>}
+              </>
+            )
+          }
+          actions={
+            <IconButton size="sm" tip={tr("New to-do · ⇧T")} label={tr("New to-do")} onClick={() => setEditing("new")}>
+              <I.plus />
+            </IconButton>
+          }
+        >
+          {tr("To-dos")}
+        </SidebarRow>
       )}
       {open && (
         <div className="todos-list">

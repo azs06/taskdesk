@@ -67,6 +67,13 @@ export function rowWord(t: RowTask, view: string, needsYou: boolean, hasRun = fa
 export type RowMark =
   | 'working' | 'question' | 'passkey' | 'error' | 'limit' | 'done' | 'later' | 'workflow' | 'archived' | 'idle';
 
+/** A mark's spoken label (English; translated where it is shown, StatusMark's `label`). */
+export const ROW_MARK_TEXT: Record<RowMark, string> = { // i18n-ignore
+  // i18n-ignore
+  working: 'Working', question: 'Needs you', passkey: 'Waits for your passkey', error: 'Error', limit: 'Limit',
+  done: 'Done', later: 'Later', workflow: 'Scheduled', archived: 'Archived', idle: 'Idle',
+};
+
 export function rowMark(t: RowTask, view: string, needsYou: boolean): RowMark {
   const kind = rowKind(t, view, needsYou);
   if (kind === 'work') return 'working';
@@ -81,6 +88,11 @@ export function rowMarkLabel(t: RowTask, mark: RowMark): string | null {
   if (mark !== 'limit') return null;
   const w = limitWord(t);
   return w === 'limit' ? null : ROW_WORD_TEXT[w];
+}
+
+/** What a row's mark says to a screen reader and on hover (English, translate it where it is shown). */
+export function rowMarkText(t: RowTask, mark: RowMark): string {
+  return rowMarkLabel(t, mark) ?? ROW_MARK_TEXT[mark];
 }
 
 /** The plain English text of a word without a time ("Your turn", "Error", …); `now`, `back`, `nextRun` need theirs. */

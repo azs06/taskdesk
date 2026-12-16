@@ -171,7 +171,10 @@ struct DictationJobStatus: View {
                 Image(systemName: "waveform").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.live)
                     .symbolEffect(.variableColor.iterative, isActive: true)
                 Text(tr("Transcribing…")).font(.footnote.weight(.medium)).foregroundStyle(Palette.live).shimmer()
-                Text(tr("↑ sends it when ready")).font(.footnote).foregroundStyle(Palette.inkFaint).lineLimit(1)
+                // The key keeps its arrow (shared with the web); the arrow shows as the send button's symbol.
+                let sends = tr("↑ sends it when ready")
+                (Text(Image(systemName: "arrow.up")) + Text(" " + (sends.hasPrefix("↑ ") ? String(sends.dropFirst(2)) : sends)))
+                    .font(.footnote).foregroundStyle(Palette.inkFaint).lineLimit(1)
                 Spacer(minLength: 4)
                 Button { withAnimation { jobs.drop(box) } } label: {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.inkFaint)
@@ -184,7 +187,7 @@ struct DictationJobStatus: View {
             .transition(.opacity)
         } else if let e = jobs.error(box) {
             HStack(spacing: 6) {
-                Label(tr("Not transcribed: {error}", ["error": e]), systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.danger).lineLimit(2)
+                Label(tr("Not transcribed: {error}", ["error": e]), systemImage: "exclamationmark.circle").font(.footnote).foregroundStyle(Palette.danger).lineLimit(2)
                 Spacer(minLength: 4)
                 if jobs.canRetry(box) {
                     Button(tr("Try again")) { jobs.retry(box) }.font(.footnote.weight(.semibold)).buttonStyle(.borderless)

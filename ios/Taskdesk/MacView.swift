@@ -41,7 +41,7 @@ struct MacView: View {
         // requests and access, then the Command history.
         List {
             if let note {
-                Section { Label(note.text, systemImage: note.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(note.ok ? Color.green : Color.red).font(.subheadline) }
+                Section { ResultLabel(text: note.text, ok: note.ok) }
             }
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.subheadline) }

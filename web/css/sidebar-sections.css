@@ -3,13 +3,11 @@
 .seg-title { flex: 1; padding: 0 10px; font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-muted); }
 .side-drawers { position: relative; z-index: 2; flex: none; max-height: 55%; overflow: hidden; padding: 4px 10px; border-top: 1px solid transparent; box-shadow: none; transition: box-shadow 0.16s ease, border-color 0.16s ease; background: var(--sidebar); display: flex; flex-direction: column; gap: 0; }
 .side-drawers.cut { border-top-color: var(--line-soft); box-shadow: 0 -8px 16px -8px rgb(var(--ink-rgb) / 0.14); }
-.skeleton-drawers { gap: 4px; padding-top: 6px; padding-bottom: 6px; }
-.skeleton-drawer { height: 22px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--surface-strong) 0%, var(--surface-hover) 50%, var(--surface-strong) 100%); background-size: 200% 100%; animation: td-shimmer 1.4s linear infinite; }
 .side-drawer { position: relative; background: transparent; padding: 0; }
 /* Every drawer head stays in view however long the open list is: closed drawers and heads never shrink, the open
    drawer's own list scrolls, so Later's list never pushes Scheduled and Archived out under the notices below. */
 .side-drawers > .side-drawer { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
-.side-drawers > .side-drawer > .side-drawer-head { flex: none; }
+.side-drawers > .side-drawer > .side-row { flex: none; }
 .side-drawers > .side-drawer:not(.open) { flex: none; }
 /* A flex body, not the grid 0fr/1fr fold below: a grid row does not shrink to the room left. The fold animates its
    height instead (interpolate-size; a browser without it opens the drawer at once). */
@@ -17,16 +15,8 @@
 .side-drawers > .side-drawer.open > .side-drawer-body { height: auto; }
 .side-drawers > .side-drawer > .side-drawer-body > .side-drawer-inner { flex: 0 1 auto; min-height: 0; }
 .side-drawers > .side-drawer.open > .side-drawer-body > .side-drawer-inner { overflow-y: auto; overscroll-behavior: contain; }
-.side-drawer-head { position: relative; width: 100%; display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); text-align: left; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
-.side-drawer-head:hover { background: var(--sidebar-hover); color: var(--ink); }
-.side-drawer-head:focus, .side-drawer-head:focus-visible { outline: none; box-shadow: none; }
-.side-drawer-head:focus-visible { background: var(--sidebar-hover); }
-.side-drawer-head svg { flex: none; color: var(--ink-faint); }
-.side-drawer-label { flex: 1; }
 .side-drawer-chev { order: 10; margin-left: 2px; display: inline-grid; place-items: center; width: 12px; transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .side-drawer-chev svg { width: 11px; height: 11px; }
-.side-drawer.open .side-drawer-chev { transform: rotate(90deg); }
-.side-drawer.open .side-drawer-head { color: var(--ink); font-weight: 600; }
 .side-drawer-body { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s ease; pointer-events: none; }
 .side-drawer.open .side-drawer-body, .side-bot-group.open > .side-drawer-body { grid-template-rows: 1fr; opacity: 1; pointer-events: auto; }
 .side-bot-group { margin-top: 6px; }
@@ -66,19 +56,20 @@
 .side-drawer-n.thin { font-weight: 300; color: var(--ink-disabled); }
 .srow-pin.danger { color: var(--danger); }
 .side-bots-bar { display: flex; align-items: center; gap: 6px; padding: 2px 10px 6px; flex: none; }
-.side-bots-btn { height: 26px; flex: 1 1 0; min-width: 0; padding-inline: 6px; }
+/* New Bot: a dashed Bento tile (the Bento design of Bot details and New Bot) */
+.side-bots-btn.btn { height: 34px; flex: 1 1 0; min-width: 0; padding-inline: 6px; border: 1.5px dashed var(--line-soft); border-radius: var(--radius-bubble); color: var(--ink-muted); background: transparent; transition: border-color 200ms, color 200ms, background 200ms, transform 260ms cubic-bezier(0.2, 0.9, 0.25, 1.05); }
+.side-bots-btn.side-bots-folder-btn.btn { flex: 0 0 34px; width: 34px; padding-inline: 0; }
+.phone-bots .side-bots-btn.side-bots-folder-btn.btn { flex: 0 0 44px; width: 44px; }
+.phone .side-list > .srow.bot { padding-block: 9px; gap: 12px; }
+@media (hover: hover) {
+  .side-bots-btn.btn:hover { border-color: var(--ink); color: var(--ink); background: var(--surface); }
+}
+.side-bots-btn.btn:active { transform: scale(0.975); transition-duration: 90ms; }
 .side-bots-btn.on { background: var(--sidebar-sel); }
 .bots-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
-.bots-filter-search { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; flex: 1 1 200px; max-width: 320px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-muted); }
-.bots-filter-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent); color: var(--ink); }
-.bots-filter-search svg { width: 14px; height: 14px; flex: none; }
-.bots-filter-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: inherit; font-size: var(--fs-sm); color: var(--ink); }
-.bots-filter-search input::placeholder { color: var(--ink-faint); }
+.bots-filter-search { flex: 1 1 200px; max-width: 320px; }
 .bots-filter-chips { display: flex; align-items: center; gap: 6px; overflow-x: auto; max-width: 100%; padding-bottom: 1px; }
 .bots-filter-empty { display: flex; align-items: center; gap: 10px; padding: 24px 0; font-size: var(--fs-sm); color: var(--ink-muted); }
-/* Bots view: a six-dot grip left of a Bot row on hover says the row can be dragged (to another project or place). */
-.srow-grip { position: absolute; left: -2px; top: 50%; transform: translateY(-50%); display: flex; color: var(--ink-faint, var(--ink-muted)); opacity: 0; transition: opacity .12s; pointer-events: none; }
-.srow:hover .srow-grip { opacity: 1; }
 .srow[draggable="true"] { cursor: grab; }
 .srow[draggable="true"]:active { cursor: grabbing; }
 /* Bots view folders: a project and its subfolders (bot.unit), each with a folder icon; subfolders indent. */
@@ -105,5 +96,5 @@
 .bots-group-head .folder-acts, .bots-unit-headrow .folder-acts { top: calc(50% - 3px); }
 .side-actions.compact .side-item { padding: 0 8px; }
 /* Inbox and To-dos above Search and New task. */
-.side-actions.compact > .side-item.search, .side-actions.compact > .side-item:first-child { margin-top: 6px; }
+.side-actions.compact > .side-search, .side-actions.compact > .side-new { margin-top: 6px; }
 

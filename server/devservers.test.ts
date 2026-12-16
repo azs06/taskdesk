@@ -183,6 +183,8 @@ test('agent texts: the Taskdesk network gets share links, a tailnet server the t
   const { pagesByUrl, serverPagesNote } = await import('./prompts.ts');
   const mesh = { TASKDESK_MESH_CONTROL: 'https://mesh.example.com', TASKDESK_MESH_NAME: 'taskdesk.mesh.internal' } as NodeJS.ProcessEnv;
   assert.match(serverPagesNote(mesh), /share_port/);
+  assert.match(serverPagesNote(mesh), /dev server API.*quota handoffs/);
+  assert.match(serverPagesNote(mesh), /independently of the agent/);
   assert.doesNotMatch(serverPagesNote(mesh), /tailscale serve/);
   assert.match(pagesByUrl('Alex', mesh), /taskdesk:\/\/netshare/);
   assert.match(serverPagesNote({}), /tailscale serve/);

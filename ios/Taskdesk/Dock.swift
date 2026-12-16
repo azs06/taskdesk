@@ -100,6 +100,7 @@ struct BellChips: View {
 /// a card with several questions (`more`) shows them as pages with Other and its text field (DockPages).
 struct DockAskCard: View {
     let event: ChatEvent
+    var taskId: String? = nil
     /// Shared server: the owner of a teammate's task ("Needs Alice").
     var owner: String? = nil
     /// The reply box has text: options read "X + note".
@@ -128,7 +129,14 @@ struct DockAskCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CardHead(icon: event.approval != nil ? "lock.fill" : "questionmark", title: event.approval != nil ? (owner.map { tr("Needs {name}'s passkey", ["name": $0]) } ?? tr("Needs your passkey")) : (owner.map { tr("Needs {what}", ["what": $0]) } ?? tr("Needs you")), strong: true)
+            HStack {
+                CardHead(icon: event.approval != nil ? "lock.fill" : "questionmark", title: event.approval != nil ? (owner.map { tr("Needs {name}'s passkey", ["name": $0]) } ?? tr("Needs your passkey")) : (owner.map { tr("Needs {what}", ["what": $0]) } ?? tr("Needs you")), strong: true)
+                if event.canDismissOffer {
+                    Button { pick(1) } label: {
+                        Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel(tr("Not now"))
+                }
+            }
             if !paged {
                 Text(Markdown.inline(event.question ?? "")).font(.body.weight(.semibold)).foregroundStyle(Palette.ink)
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -138,7 +146,7 @@ struct DockAskCard: View {
             }
             if let fields = event.fields, !fields.isEmpty, let answer { CardForm(cardId: event.id, fields: fields, send: answer) }
             MediaList(paths: event.mediaPaths)
-            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page) }
+            if let page = event.browser, !page.isEmpty { LiveBrowserButton(url: page, taskId: taskId) }
             if let a = event.approval { ApprovalButton(approval: a, open: event.answered != true && event.closed == nil) }
             if paged, let answer {
                 DockPages(event: event, send: answer)
@@ -165,10 +173,8 @@ struct DockAskCard: View {
                                 }
                                 if multi {
                                     Button { withAnimation(.snappy) { Picks.toggle(i, in: &picked) } } label: {
-                                        Image(systemName: picked.contains(i) ? "checkmark.square.fill" : "square")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(first ? Palette.onInk : (picked.contains(i) ? Palette.ink : Palette.inkFaint))
-                                            .frame(minWidth: 40, minHeight: 40).contentShape(Rectangle())
+                                        Checkbox(on: picked.contains(i), style: .title3, onInk: first)
+                                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }
                                     .buttonStyle(PressableStyle())
                                     .accessibilityLabel(picked.contains(i) ? tr("Picked") : tr("Pick"))
@@ -222,6 +228,9 @@ struct DockAskCard: View {
                 if let r = ran[i] { Text(r).font(.caption).foregroundStyle(Palette.inkFaint) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            Button { UIPasteboard.general.string = c.command } label: {
+                Image(systemName: "doc.on.doc").frame(width: 44, height: 44).contentShape(Rectangle())
+            }.accessibilityLabel(tr("Copy the command"))
             if c.secret == true {
                 Text(tr("Run it on the web")).font(.caption).foregroundStyle(Palette.inkFaint).multilineTextAlignment(.trailing).frame(width: 70)
             } else if let run {
@@ -282,8 +291,7 @@ struct DockDoneCard: View {
                         let done = t.done == true
                         Button { tick(i, !done) } label: {
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: done ? "checkmark.square.fill" : "square")
-                                    .foregroundStyle(done ? Palette.ink : Palette.inkMuted)
+                                Checkbox(on: done, style: .callout)
                                 Text(t.text).font(.callout).multilineTextAlignment(.leading)
                                     .strikethrough(done).foregroundStyle(done ? Palette.inkMuted : Palette.ink)
                                 Spacer(minLength: 0)
@@ -313,10 +321,8 @@ struct DockDoneCard: View {
                                     .contextMenu { if let explain { Button(tr("Explain"), systemImage: "questionmark.bubble") { explain(i, nil) } } }
                                 if steps.count > 1 {
                                     Button { withAnimation(.snappy) { Picks.toggle(i, in: &picked) } } label: {
-                                        Image(systemName: picked.contains(i) ? "checkmark.square.fill" : "square")
-                                            .font(.system(size: 20))
-                                            .foregroundStyle(first ? Palette.onInk : (picked.contains(i) ? Palette.ink : Palette.inkFaint))
-                                            .frame(minWidth: 40, minHeight: 40).contentShape(Rectangle())
+                                        Checkbox(on: picked.contains(i), style: .title3, onInk: first)
+                                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }
                                     .buttonStyle(PressableStyle())
                                     .accessibilityLabel(picked.contains(i) ? tr("Picked") : tr("Pick"))
@@ -453,6 +459,18 @@ struct SuggestBar: View {
                 }
                 Spacer(minLength: 4)
                 DockFoldButton()
+            }
+            if let brief = event.proposal?.splitText {
+                DisclosureGroup(tr("Show the whole brief and why")) {
+                    ScrollView {
+                        Markdown(text: brief).font(.callout)
+                        if let context = event.context {
+                            let why = context.components(separatedBy: "\n\nThe new chat's brief:").first ?? ""
+                            Text(why.components(separatedBy: "\n\nThe new task's brief:").first ?? "").font(.caption)
+                        }
+                    }.frame(maxHeight: 160)
+                    Button(tr("Copy the brief")) { UIPasteboard.general.string = brief }
+                }.font(.callout)
             }
             // A Bot takeover changes whose Bot it is: what that means stays on the card.
             if event.proposal?.kind == "takeover" || warns, let c = event.context, !c.isEmpty {

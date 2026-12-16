@@ -121,7 +121,7 @@ export async function managerRound(person: string | null, now = Date.now()): Pro
     const ids = queue.map((t) => t.id);
     startBatch(person, ids, now);
     const src = new Map(readInbox(person).sources.map((s) => [s.id, s.channel]));
-    await send(task.id, roundText(queue, (s) => src.get(s)), 'continue', 'system');
+    await send(task.id, roundText(queue, (s) => src.get(s)), 'continue', 'system', undefined, { origin: { kind: 'automation', jobId: 'inbox' } });
     return ids;
   } finally {
     running.delete(k);
@@ -132,14 +132,14 @@ export async function managerRound(person: string | null, now = Date.now()): Pro
 export async function toManager(person: string | null, t: Pick<InboxThread, 'id'>, text: string, research = true): Promise<string> {
   const task = await ensureManager(person);
   if (research) startBatch(person, [t.id]);
-  await send(task.id, text, 'continue', 'system');
+  await send(task.id, text, 'continue', 'system', undefined, { origin: { kind: 'automation', jobId: 'inbox' } });
   return task.id;
 }
 
 /** Something else for the manager (a style study). */
 export async function askManager(person: string | null, text: string): Promise<string> {
   const task = await ensureManager(person);
-  await send(task.id, text, 'continue', 'system');
+  await send(task.id, text, 'continue', 'system', undefined, { origin: { kind: 'automation', jobId: 'inbox' } });
   return task.id;
 }
 

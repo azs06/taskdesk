@@ -48,7 +48,32 @@ struct LoadView: View {
                 }
                 Section { chart(h) } header: { Text(tr("CPU and memory")) }
             } else if error == nil {
-                Section { SkeletonRows(count: 3) }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Skeleton(width: 124, height: 14)
+                        Skeleton(height: 12)
+                        Skeleton(width: 210, height: 12)
+                    }
+                    .padding(.vertical, 4)
+                }
+                Section {
+                    SkeletonRows(count: 5, meta: false, trailing: .value)
+                }
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Skeleton(height: 132, radius: 8)
+                        HStack {
+                            Skeleton(width: 36, height: 10)
+                            Spacer()
+                            Skeleton(width: 36, height: 10)
+                            Spacer()
+                            Skeleton(width: 36, height: 10)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } header: {
+                    Text(tr("CPU and memory"))
+                }
             }
         }
         .navigationTitle(tr("Load"))

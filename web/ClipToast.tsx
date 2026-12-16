@@ -8,6 +8,7 @@ import { CLIP_EVENT, type ClipMsg, clipAction, clipLine, hereDue, windowClient }
 import { useT } from "./i18n.ts";
 import { ariaKeys } from "./keys.ts";
 import { Kbd } from "./ui.tsx";
+import { I } from "./icons.tsx";
 
 type DesktopClipboard = { clipboardWrite?: (text: string) => Promise<boolean> };
 const desktop = () => (window as Window & { taskdeskApp?: DesktopClipboard }).taskdeskApp?.clipboardWrite;
@@ -125,8 +126,8 @@ export function ClipToast({ flash }: { flash: (text: string) => void }) {
         {tr("Copy")} <Kbd hint>⌥⇧C</Kbd>
       </button>
       {/* design-lint: allow the toast's own buttons (.toast-btn, the same as Toast.tsx) */}
-      <button type="button" className="toast-btn" onClick={() => setOffer(null)} data-tip={tr("Not now")}>
-        ×
+      <button type="button" className="toast-btn" onClick={() => setOffer(null)} data-tip={tr("Not now")} aria-label={tr("Not now")}>
+        <I.close />
       </button>
     </div>
   );

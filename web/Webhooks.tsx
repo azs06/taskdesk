@@ -154,7 +154,7 @@ export function WebhooksPane({ onFlash }: { onFlash: (msg: string) => void }) {
         }
       >
         {loading ? (
-          <SkeletonRows rows={2} label={tr("Loading…")} className="set-skel" />
+          <SkeletonRows variant="settings" rows={2} label={tr("Loading…")} trailing="badge" />
         ) : loadError ? (
           <Notice
             tone="danger"

@@ -1,0 +1,234 @@
+{
+  "about": "The card of a page the agent opened or a visual it made (web/linkcard.ts linkCardOf). Each case: the event, then the card (null: the app shows the plain activity row) with its title and sub line in English and German and the address Open opens. Run by web/linkcard.test.ts, ios TaskdeskTests/LinkCardTests.swift and android LinkCardTest.kt. Regenerate only from the web code.",
+  "cases": [
+    {
+      "name": "a page in the preview",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "https://example.com/docs/start",
+        "label": "Getting started"
+      },
+      "card": {
+        "kind": "page",
+        "title": {
+          "en": "Getting started",
+          "de": "Getting started"
+        },
+        "sub": {
+          "en": "example.com, opened in the preview",
+          "de": "example.com, in der Vorschau geöffnet"
+        },
+        "url": "https://example.com/docs/start"
+      }
+    },
+    {
+      "name": "a page in the browser",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "https://shop.example.com/cart",
+        "label": "Cart",
+        "where": "browser"
+      },
+      "card": {
+        "kind": "page",
+        "title": {
+          "en": "Cart",
+          "de": "Cart"
+        },
+        "sub": {
+          "en": "shop.example.com, opened in the browser",
+          "de": "shop.example.com, im Browser geöffnet"
+        },
+        "url": "https://shop.example.com/cart"
+      }
+    },
+    {
+      "name": "a page without a label shows its host",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "http://localhost:5173/"
+      },
+      "card": {
+        "kind": "page",
+        "title": {
+          "en": "localhost:5173",
+          "de": "localhost:5173"
+        },
+        "sub": {
+          "en": "localhost:5173, opened in the preview",
+          "de": "localhost:5173, in der Vorschau geöffnet"
+        },
+        "url": "http://localhost:5173/"
+      }
+    },
+    {
+      "name": "a page with a user in the address",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "https://me@example.org/x",
+        "label": "  Spaced   label "
+      },
+      "card": {
+        "kind": "page",
+        "title": {
+          "en": "Spaced label",
+          "de": "Spaced label"
+        },
+        "sub": {
+          "en": "example.org, opened in the preview",
+          "de": "example.org, in der Vorschau geöffnet"
+        },
+        "url": "https://me@example.org/x"
+      }
+    },
+    {
+      "name": "a long label is cut",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "https://example.com",
+        "label": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "card": {
+        "kind": "page",
+        "title": {
+          "en": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…",
+          "de": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA…"
+        },
+        "sub": {
+          "en": "example.com, opened in the preview",
+          "de": "example.com, in der Vorschau geöffnet"
+        },
+        "url": "https://example.com"
+      }
+    },
+    {
+      "name": "a page that is no web page: no card",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "url": "javascript:alert(1)",
+        "label": "x"
+      },
+      "card": null
+    },
+    {
+      "name": "a page without an address: no card",
+      "event": {
+        "kind": "activity",
+        "act": "page",
+        "label": "x"
+      },
+      "card": null
+    },
+    {
+      "name": "a visual with its page",
+      "event": {
+        "kind": "activity",
+        "act": "widget",
+        "title": "Signups by week",
+        "url": "/preview/tok123/widget/e1"
+      },
+      "card": {
+        "kind": "widget",
+        "title": {
+          "en": "Signups by week",
+          "de": "Signups by week"
+        },
+        "sub": {
+          "en": "Visual made by the agent",
+          "de": "Grafik des Agenten"
+        },
+        "url": "/preview/tok123/widget/e1"
+      }
+    },
+    {
+      "name": "a visual without a title",
+      "event": {
+        "kind": "activity",
+        "act": "widget",
+        "url": "/preview/tok123/widget/e2"
+      },
+      "card": {
+        "kind": "widget",
+        "title": {
+          "en": "Visual",
+          "de": "Grafik"
+        },
+        "sub": {
+          "en": "Visual made by the agent",
+          "de": "Grafik des Agenten"
+        },
+        "url": "/preview/tok123/widget/e2"
+      }
+    },
+    {
+      "name": "a visual without its page yet",
+      "event": {
+        "kind": "activity",
+        "act": "widget",
+        "title": "Plan"
+      },
+      "card": {
+        "kind": "widget",
+        "title": {
+          "en": "Plan",
+          "de": "Plan"
+        },
+        "sub": {
+          "en": "Visual made by the agent",
+          "de": "Grafik des Agenten"
+        },
+        "url": null
+      }
+    },
+    {
+      "name": "a visual with a bad address",
+      "event": {
+        "kind": "activity",
+        "act": "widget",
+        "title": "Plan",
+        "url": "file:///etc/passwd"
+      },
+      "card": {
+        "kind": "widget",
+        "title": {
+          "en": "Plan",
+          "de": "Plan"
+        },
+        "sub": {
+          "en": "Visual made by the agent",
+          "de": "Grafik des Agenten"
+        },
+        "url": null
+      }
+    },
+    {
+      "name": "another activity: no card",
+      "event": {
+        "kind": "activity",
+        "act": "rename",
+        "text": "Renamed"
+      },
+      "card": null
+    },
+    {
+      "name": "not an activity: no card",
+      "event": {
+        "kind": "assistant",
+        "act": "page",
+        "url": "https://example.com"
+      },
+      "card": null
+    },
+    {
+      "name": "nothing",
+      "event": null,
+      "card": null
+    }
+  ]
+}

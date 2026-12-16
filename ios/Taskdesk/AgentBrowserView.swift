@@ -17,6 +17,28 @@ struct SensitiveSites: Decodable, Equatable {
     var sites: [String]
     var canEditSites: Bool
 }
+struct HomeIpStatus: Decodable, Equatable {
+    struct Provider: Decodable, Equatable {
+        var name: String
+        var product: String
+        var url: String
+    }
+    struct Site: Decodable, Equatable, Identifiable {
+        var site: String
+        var who: String
+        var why: String
+        var on: Bool
+        var id: String { site }
+    }
+    var set: Bool
+    var source: String?
+    var host: String?
+    var always: Bool
+    var canEdit: Bool
+    var provider: Provider
+    var sites: [Site]
+    var ip: String?
+}
 
 extension API {
     func browserRoutes() async throws -> BrowserRoutes { try JSONDecoder().decode(BrowserRoutes.self, from: await send("/api/browser/routes", timeout: 20)) }
@@ -27,6 +49,10 @@ extension API {
     func sensitiveSites() async throws -> SensitiveSites { try JSONDecoder().decode(SensitiveSites.self, from: await send("/api/browser/sensitive", timeout: 20)) }
     func setSensitiveSites(_ sites: [String]) async throws -> SensitiveSites {
         try JSONDecoder().decode(SensitiveSites.self, from: await send("/api/browser/sensitive", method: "POST", body: ["sites": sites], timeout: 20))
+    }
+    func homeIp() async throws -> HomeIpStatus { try JSONDecoder().decode(HomeIpStatus.self, from: await send("/api/browser/home-ip", timeout: 20)) }
+    func setHomeIp(_ body: [String: Any]) async throws -> HomeIpStatus {
+        try JSONDecoder().decode(HomeIpStatus.self, from: await send("/api/browser/home-ip", method: "POST", body: body, timeout: 45))
     }
 }
 
@@ -50,10 +76,19 @@ enum BrowserSites {
 struct AgentBrowserView: View {
     @EnvironmentObject var store: Store
     @State private var routes: BrowserRoutes?
+    @State private var homeIp: HomeIpStatus?
     @State private var sensitive: SensitiveSites?
     @State private var error: String?
     @State private var live = false
     private typealias B = SettingsTree.Browser
+
+    /// One line for the home IP row (the web's status).
+    private var homeIpSummary: String {
+        guard let homeIp else { return "" }
+        if !homeIp.set { return tr("Not set up") }
+        if homeIp.always { return tr("On for every site") }
+        return tr("On for {n} sites", ["n": homeIp.sites.filter(\.on).count])
+    }
 
     /// One line for the sites page's row: how many sites go out another way, by exit (the web's summary).
     private var summary: String {
@@ -94,6 +129,14 @@ struct AgentBrowserView: View {
                     Button(tr("Open")) { live = true }.buttonStyle(InkButtonStyle(small: true))
                 }
                 NavigationLink {
+                    HomeIpView(initial: homeIp) { homeIp = $0 }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr(B.homeIp))
+                        if homeIp == nil && error == nil { Skeleton(width: 110, height: 11) } else { Text(homeIpSummary).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+                NavigationLink {
                     BrowserSitesView(routes: $routes)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
@@ -129,7 +172,156 @@ struct AgentBrowserView: View {
         guard let api = store.api else { return }
         error = nil
         do { routes = try await api.browserRoutes() } catch { self.error = error.localizedDescription }
+        homeIp = try? await api.homeIp()
         sensitive = (try? await api.sensitiveSites()) ?? SensitiveSites(sites: [], canEditSites: false)
+    }
+}
+
+/// Settings › Agent browser › Home IP (the web's `HomeIpPage`, GET/POST /api/browser/home-ip): a residential proxy as
+/// the careful exit. Admin permissions match the server route (`canEdit` for proxy login/removal, `admin` for toggles).
+struct HomeIpView: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.openURL) private var openURL
+    var initial: HomeIpStatus? = nil
+    var onChange: ((HomeIpStatus) -> Void)? = nil
+    @State private var status: HomeIpStatus?
+    @State private var error: String?
+    @State private var address = ""
+    @State private var busy = ""
+    private typealias B = SettingsTree.Browser
+    private var admin: Bool { !store.multiplayer || store.me?.admin == true }
+
+    var body: some View {
+        Form {
+            if let error {
+                Section {
+                    Text(error).foregroundStyle(.red)
+                    Button(tr("Try again")) { Task { await load() } }
+                }
+            }
+            if let st = status {
+                if !st.set {
+                    Section {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("Recommended provider"))
+                                Text("\(st.provider.name) · \(tr(st.provider.product))").font(.caption).foregroundStyle(.secondary) // i18n-ignore: product goes through tr()
+                            }
+                            Spacer()
+                            if let url = URL(string: st.provider.url) {
+                                Button(tr("Open {name}", ["name": st.provider.name])) { openURL(url) }
+                                    .buttonStyle(.bordered).controlSize(.small)
+                            }
+                        }
+                        if st.canEdit {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(tr("Proxy address")).font(.subheadline)
+                                SecureField("http://user:password@host:port", text: $address) // i18n-ignore: format example
+                                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                    .accessibilityLabel(tr("Proxy address"))
+                                    .onSubmit { Task { await setUp() } }
+                                HStack {
+                                    Spacer()
+                                    Button(tr("Check and save")) { Task { await setUp() } }
+                                        .buttonStyle(InkButtonStyle(small: true))
+                                        .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty || !busy.isEmpty || store.offline)
+                                }
+                            }
+                        }
+                    } header: { Text(tr("Set up")) } footer: {
+                        Text(st.canEdit
+                             ? tr("Buy one static residential (ISP) proxy, best in your own country, and paste its address with the login. Taskdesk checks it, then puts the recommended sites on it. The login stays on this server and never shows again.")
+                             : tr("Only an admin of this server sets up the home IP."))
+                    }
+                } else {
+                    Section {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr(B.homeIp))
+                                Text("\(st.host ?? "") · \(st.source == "server" ? tr("set up by this server's settings") : tr("set up here"))").font(.caption).foregroundStyle(.secondary) // i18n-ignore: source goes through tr()
+                            }
+                            Spacer()
+                            if st.source == "app" && st.canEdit {
+                                Button(tr("Remove")) {
+                                    Task { _ = await save(["remove": true], key: "remove", done: { _ in tr("Home IP removed: sites use the server's own address again") }) }
+                                }
+                                .buttonStyle(.bordered).controlSize(.small).disabled(!busy.isEmpty || store.offline)
+                            }
+                        }
+                        Toggle(isOn: Binding(get: { st.always }, set: { v in Task { _ = await save(["always": v], key: "always") } })) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr("Every site through the home IP"))
+                                Text(tr("Off: only the sites below. On: every site, and the switches below no longer matter.")).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(!admin || !busy.isEmpty || store.offline)
+                    }
+                    let onCount = st.sites.filter(\.on).count
+                    Section {
+                        ForEach(st.sites) { x in
+                            Toggle(isOn: Binding(get: { x.on }, set: { v in Task { _ = await save(["site": x.site, "on": v], key: x.site) } })) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(x.site)
+                                    Text("\(x.who) · \(x.why == "locks" ? tr("may lock accounts signed in from a server") : tr("often blocks servers"))").font(.caption).foregroundStyle(.secondary) // i18n-ignore: reason goes through tr()
+                                }
+                            }
+                            .disabled(!admin || st.always || busy == x.site || store.offline)
+                        }
+                    } header: {
+                        Text("\(tr("Recommended sites")) · \(onCount)/\(st.sites.count)") // i18n-ignore: title goes through tr()
+                    } footer: {
+                        Text(admin
+                             ? tr("A site you turn off goes out the server's own way, and Taskdesk does not warn about it again.")
+                             : tr("Only an admin changes this list."))
+                    }
+                }
+            } else if error == nil {
+                Section { SkeletonRows(count: 3) }
+            }
+        }
+        .navigationTitle(tr(B.homeIp))
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if status == nil, let initial { status = initial }
+            await load()
+        }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        guard let api = store.api else { return }
+        error = nil
+        do {
+            let st = try await api.homeIp()
+            status = st
+            onChange?(st)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    @discardableResult private func save(_ body: [String: Any], key: String, done: ((HomeIpStatus) -> String)? = nil) async -> Bool {
+        guard let api = store.api else { return false }
+        busy = key
+        defer { busy = "" }
+        do {
+            let st = try await api.setHomeIp(body)
+            status = st
+            onChange?(st)
+            if let done { store.show(done(st), undo: nil, reopen: nil) }
+            return true
+        } catch {
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            return false
+        }
+    }
+
+    private func setUp() async {
+        let trimmed = address.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        if await save(["upstream": trimmed], key: "setup", done: { r in tr("The home IP works: sites now see {ip}", ["ip": r.ip ?? "?"]) }) {
+            address = ""
+        }
     }
 }
 
@@ -187,14 +379,14 @@ struct SignOutSitesView: View {
             sensitive = try await api.setSensitiveSites(sites)
             return true
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
             return false
         }
     }
 
     private func addSensitive() async {
         let site = BrowserSites.site(newSensitive)
-        guard !site.isEmpty, let s = sensitive else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.triangle"); return }
+        guard !site.isEmpty, let s = sensitive else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.circle"); return }
         if s.sites.contains(site) { newSensitive = ""; return }
         if await saveSensitive(s.sites + [site]) { newSensitive = "" }
     }
@@ -569,8 +761,8 @@ struct BrowserSitesView: View {
 
     var body: some View {
         let all = (routes?.sites ?? [:]).sorted { $0.key < $1.key }
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let shown = q.isEmpty ? all : all.filter { $0.key.contains(q) }
+        let searching = !SearchMatch.terms(query).isEmpty
+        let shown = SearchMatch.filter(all, query) { [$0.key] }
         let exits = Set(all.map(\.value)).sorted { a, b in a == "careful" ? true : b == "careful" ? false : a < b } // i18n-ignore: id
         Form {
             if let error {
@@ -608,13 +800,13 @@ struct BrowserSitesView: View {
                     } header: { Text("\(BrowserSites.exitName(exit)) · \(sites.count)") } // i18n-ignore: its parts go through tr()
                 }
             }
-            if !q.isEmpty && shown.isEmpty {
-                Section { Text(tr("No site matches “{q}”", ["q": query.trimmingCharacters(in: .whitespaces)])).foregroundStyle(.secondary) }
+            if searching && shown.isEmpty {
+                Section { SearchEmptyView(query: query, things: tr("sites")) { query = "" } }
             }
         }
         .navigationTitle(tr(B.exits))
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(SiteSearch(on: all.count > 12, query: $query, prompt: tr("Search {n} sites", ["n": all.count])))
+        .pinnedSearch($query, prompt: tr("Search {n} sites", ["n": all.count]), shows: all.count > 12)
         .task { await load() }
         .refreshable { await load() }
     }
@@ -623,13 +815,15 @@ struct BrowserSitesView: View {
         if admin {
             HStack {
                 if own.count > 1 {
-                    Picker(site, selection: Binding(get: { exit }, set: { x in Task { await route(site, x) } })) {
+                    Picker(selection: Binding(get: { exit }, set: { x in Task { await route(site, x) } })) {
                         ForEach(own.contains(exit) ? own : own + [exit], id: \.self) { x in Text(BrowserSites.exitName(x)).tag(x) }
+                    } label: {
+                        Text(site, highlighting: query)
                     }
                     .accessibilityLabel(tr("Exit for {site}", ["site": site]))
                     .disabled(busy == site)
                 } else {
-                    Text(site)
+                    Text(site, highlighting: query)
                 }
             }
             .swipeActions { Button(tr("Remove"), role: .destructive) { Task { await route(site, "default") } } } // i18n-ignore: id
@@ -661,24 +855,14 @@ struct BrowserSitesView: View {
             store.show(exit == "default" ? tr("{site} uses the default exit again", ["site": site]) : tr("{site} goes out through {exit}", ["site": site, "exit": BrowserSites.exitName(exit, short: true)]), undo: nil, reopen: nil)
             return true
         } catch {
-            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.triangle")
+            store.show(error.localizedDescription, undo: nil, reopen: nil, icon: "exclamationmark.circle")
             return false
         }
     }
 
     private func addRoute() async {
         let site = BrowserSites.site(newSite)
-        guard !site.isEmpty else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.triangle"); return }
+        guard !site.isEmpty else { store.show(tr("Type a site such as example.com"), undo: nil, reopen: nil, icon: "exclamationmark.circle"); return }
         if await route(site, newExit) { newSite = "" }
-    }
-}
-
-/// Find a site: the search field once the list is long (the web shows it from 13 sites on).
-private struct SiteSearch: ViewModifier {
-    let on: Bool
-    @Binding var query: String
-    let prompt: String
-    @ViewBuilder func body(content: Content) -> some View {
-        if on { content.resettableSearchable(text: $query, prompt: prompt) } else { content }
     }
 }

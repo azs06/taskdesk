@@ -8,10 +8,10 @@ import { keyAway } from "./surface.tsx";
 import { useConfirm } from "./ConfirmDialog.tsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { api, type PwComputer, type PwToSetUp, type PwItem, type PwLevel, type PwPage, type PwPreview, type PwSecrets, type PwSplitSuggestion } from "./api.ts";
-import { fold, hasFolded } from "./find.ts";
+import { filterBy, rankBy, terms } from "./search.ts";
 import { SetGroup, SetRow, SetTitle } from "./Settings.tsx";
 import { I } from "./icons.tsx";
-import { Select, Notice, Segmented, Badge, Button, Dot, type DotTone, SkeletonRows } from "./ui.tsx";
+import { Select, Notice, Segmented, Badge, Button, Dot, Highlight, SearchEmpty, SearchField, type DotTone, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 import { Checkbox } from "./components/ui/checkbox.tsx";
@@ -425,8 +425,8 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
       .then(() => (flash(tr("{name} deleted.", { name: vault.name })), onBack(), reload()))
       .catch((e) => flash((e as Error).message));
   };
-  const needle = fold(q.trim());
-  const shown = (items ?? []).filter((i) => i.archived === archive && (!needle || hasFolded(`${i.title} ${i.hosts.join(" ")} ${i.user ?? ""} ${i.folder ?? ""}`, needle)));
+  const searching = terms(q).length > 0;
+  const shown = filterBy((items ?? []).filter((i) => i.archived === archive), q, (i) => [i.title, ...i.hosts, i.user, i.folder]);
   const archived = (items ?? []).filter((i) => i.archived).length;
   const open = items?.find((i) => i.id === sel) ?? null;
   const sub = (i: PwItem) => (i.kind === "card" ? `•••• ${i.last4 ?? ""}${i.exp ? ` · ${i.exp}` : ""}` : i.kind === "note" ? tr("Note") : i.kind === "passkey" ? `${tr("Passkey")} · ${i.hosts[0] ?? ""}` : [i.hosts[0], i.user].filter(Boolean).join(" · "));
@@ -485,16 +485,17 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
       <div className="pw-browse">
         <div className="pw-list">
           <div className="pw-list-head">
-            <Input ref={search} className="plain" placeholder={tr("Search · /")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Search")} />
+            <SearchField ref={search} size="sm" placeholder={tr("Search passwords")} value={q} onChange={setQ} shortcut="/" />
             <Button variant="primary" size="sm" onClick={() => (setEdit("new"), setSel(null))} tip={tr("Add a login, card or note")} aria-label={tr("Add item")}>
               +
             </Button>
           </div>
           <div className="pw-list-body">
             {items === null ? (
-              <SkeletonRows rows={3} label={tr("Loading…")} />
+              <SkeletonRows variant="settings" rows={3} label={tr("Loading…")} leading="icon" trailing="chevron" />
             ) : shown.length === 0 ? (
-              <div className="muted small pw-pad">{tr(needle ? "Nothing matches." : archive ? "The archive is empty." : "No items yet. Add one, or import an export file (I).")}</div>
+              searching ? <SearchEmpty query={q} things={tr("passwords")} onClear={() => setQ("")} /> :
+                <div className="muted small pw-pad">{tr(archive ? "The archive is empty." : "No items yet. Add one, or import an export file (I).")}</div>
             ) : (
               shown.slice(0, 500).map((i) => (
                 <button /* design-lint: allow a list row that opens its item */ key={i.id} type="button" className={`pw-item${sel === i.id && !edit ? " on" : ""}`} onClick={() => (setSel(i.id), setEdit(null))}>
@@ -502,8 +503,8 @@ export function VaultPage({ vault, all, flash, reload, onBack, phone }: { vault:
                     {(i.title[0] ?? "?").toUpperCase()}
                   </span>
                   <span className="pw-item-text">
-                    <span className="pw-item-title">{i.title}</span>
-                    <span className="pw-item-sub">{sub(i)}</span>
+                    <span className="pw-item-title"><Highlight text={i.title} query={q} /></span>
+                    <span className="pw-item-sub"><Highlight text={sub(i)} query={q} /></span>
                   </span>
                 </button>
               ))
@@ -859,8 +860,8 @@ export function ImportFile({ page, onClose, flash, reload }: { page: Extract<PwP
   })();
   // The app used last time comes first.
   const apps = [...PW_APPS].sort((a, b) => Number(b.id === last) - Number(a.id === last));
-  const needle = fold(q.trim());
-  const shown = needle ? apps.filter((a) => hasFolded(a.name, needle) || a.id.includes(needle)) : apps;
+  const searching = terms(q).length > 0;
+  const shown = rankBy(apps, q, (a) => [tr(a.name), a.name, a.id]);
   const choose = (a: PwApp) => {
     setApp(a);
     setQ("");
@@ -949,18 +950,18 @@ export function ImportFile({ page, onClose, flash, reload }: { page: Extract<PwP
         <div className="pw-import-head">
           <span className="set-label">{tr("Which password manager do you use?")}</span>
           <span className="mrow-fill" />
-          <Input autoFocus className="plain pw-import-filter" placeholder={tr("Search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={tr("Search password managers")} spellCheck={false} />
+          <SearchField autoFocus className="pw-import-filter" placeholder={tr("Search password managers")} value={q} onChange={setQ} />
         </div>
         <div className="pw-app-grid" role="list">
           {shown.map((a, i) => (
-            <button type="button" role="listitem" key={a.id} className={`pw-app${needle && i === 0 ? " first" : ""}`} onClick={() => choose(a)} data-tip={needle && i === 0 ? "Enter" : undefined}>
+            <button type="button" role="listitem" key={a.id} className={`pw-app${searching && i === 0 ? " first" : ""}`} onClick={() => choose(a)} data-tip={searching && i === 0 ? "Enter" : undefined}>
               <PwAppLogo app={a} />
-              <span className="pw-app-name">{tr(a.name)}</span>
-              {a.id === last && !needle && <span className="pw-app-last muted">{tr("last time")}</span>}
+              <span className="pw-app-name"><Highlight text={tr(a.name)} query={q} /></span>
+              {a.id === last && !searching && <span className="pw-app-last muted">{tr("last time")}</span>}
             </button>
           ))}
-          {shown.length === 0 && <div className="muted small">{tr("No match. Pick Other (CSV) when your app exports a CSV file.")}</div>}
         </div>
+        {shown.length === 0 && <SearchEmpty query={q} things={tr("password managers")} onClear={() => setQ("")} />}
         <div className="pw-actions">
           <span className="small muted">{tr("Type to search, Enter picks the first.")}</span>
           <span className="mrow-fill" />

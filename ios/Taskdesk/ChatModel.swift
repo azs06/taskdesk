@@ -23,6 +23,9 @@ struct ChatStoreView: Equatable {
     var flash: Store.Flash?
     var sharedInto: Store.SharedInto?
     var paired = false
+    var tabs: [TaskItem] = []
+    var fullContext = false
+    var starting = false
 }
 
 /// Everything the chat shows that is worked out from its events, in one pass whenever the events, the sent replies,
@@ -31,6 +34,8 @@ struct ChatStoreView: Equatable {
 struct ChatDerived: Equatable {
     /// The chat without the cards in the dock; tool calls in a row fold into one line.
     var rows: [ChatRow] = []
+    /// Edited file paths for each finished turn that edited files, keyed by the id of that turn's last shown row.
+    var turnFiles: [String: [String]] = [:]
     /// What the dock shows, in this order: questions, else a proposal, else the done card.
     var dockIds: Set<String> = []
     var noOpenAsks = true
@@ -53,8 +58,6 @@ struct ChatDerived: Equatable {
     /// The messages a reply can quote (their long-press menu has Reply).
     var quotable: Set<String> = []
     var replyCount = 0
-    /// The agent's step list (Plan.swift).
-    var steps: [PlanItem]?
     /// The task's prompt as the first message while the server's chat has none of the person yet.
     var firstMessage: ChatEvent?
     /// This task's voice messages that the chat from Taskdesk does not show yet, by their chat event's id.
@@ -136,6 +139,10 @@ final class ChatModel: ObservableObject {
         var createdAt: Double?
         var updatedAt: Double?
         var owner: String?
+        /// "Steps in the chat" and whether the agent works now (since when): the fold of finished turns.
+        var steps: String?
+        var live: Bool
+        var liveSince: Double?
     }
 
     init(taskId: String, store: Store) {
@@ -195,11 +202,14 @@ final class ChatModel: ObservableObject {
             guard s != self.seen || k != self.deriveKey else { return }
             // The task on screen needs the person or finished: one tap (never for the first load, never off screen).
             if self.loaded, self.pollTask != nil, Haptics.turnEnded(before: self.seen.task, after: s.task) { Haptics.success() }
+            let stepsChanged = s.me?.chatSteps != self.seen.me?.chatSteps
+            let justStarted = self.seen.starting && !s.starting
             // The Store's own changes come animated (its publish); the chat follows them the same way.
             withAnimation(.snappy) {
                 if s != self.seen { self.seen = s }
                 if k != self.deriveKey { self.deriveKey = k; self.derive() }
             }
+            if (stepsChanged && self.loaded) || (justStarted && !self.loaded) { await self.load() }
         }
     }
 
@@ -216,14 +226,19 @@ final class ChatModel: ObservableObject {
     private func snapshot() -> ChatStoreView {
         ChatStoreView(task: store.task(taskId), me: store.me, offline: store.offline, people: store.people, places: store.places,
                       browser: store.hasBrowser, bot: store.bot(taskId), flash: store.flash, sharedInto: store.sharedInto,
-                      paired: store.pairing != nil)
+                      paired: store.pairing != nil, tabs: ChatHistory.tabs(store.task(taskId), store.tasks),
+                      fullContext: store.personal?.fullContext == true, starting: store.isStarting(taskId))
     }
 
     private func key() -> DeriveKey {
         let t = store.task(taskId)
         return DeriveKey(me: store.me?.person, multiplayer: store.multiplayer, people: store.multiplayer ? store.people : [:],
-                         prompt: t?.prompt, createdAt: t?.createdAt, updatedAt: t?.createdAt == nil ? t?.updatedAt : nil, owner: t?.owner)
+                         prompt: t?.prompt, createdAt: t?.createdAt, updatedAt: t?.createdAt == nil ? t?.updatedAt : nil, owner: t?.owner,
+                         steps: store.me?.chatSteps, live: Self.live(t), liveSince: Self.live(t) ? t?.turnStartedAt : nil)
     }
+
+    /// The agent works on this task now: its turn never folds.
+    nonisolated static func live(_ t: TaskItem?) -> Bool { t?.busy == true || t?.status == "working" }
 
     // MARK: Events
 
@@ -289,8 +304,39 @@ final class ChatModel: ObservableObject {
         draftBox.live = false
     }
 
+    /// Server-folded turns loaded on demand (`GET /api/tasks/:id/events?fold=<foldId>`).
+    @Published var loadedFolds: [String: [ChatRow]] = [:]
+    @Published var loadingFolds: Set<String> = []
+    private var loadedFolded = false
+
+    func loadFold(_ foldId: String) async {
+        guard let api = store.api, loadedFolds[foldId] == nil, !loadingFolds.contains(foldId) else { return }
+        loadingFolds.insert(foldId)
+        defer { loadingFolds.remove(foldId) }
+        do {
+            let evs = try await api.foldEvents(taskId, fold: foldId)
+            var grouped: [ChatRow] = []
+            for e in evs {
+                if e.kind == "tool", e.quiet == true { continue }
+                if ToolSteps.isLiveThought(e) { continue }
+                let liveSub = TurnFold.isRunningSubagent(e)
+                if ToolSteps.isStep(e), !liveSub, case let .tools(list)? = grouped.last, !list.contains(where: TurnFold.isRunningSubagent) {
+                    grouped[grouped.count - 1] = .tools(list + [e])
+                } else {
+                    grouped.append(ToolSteps.isStep(e) ? .tools([e]) : .event(e))
+                }
+            }
+            loadedFolds[foldId] = grouped
+        } catch {
+            loadedFolds[foldId] = []
+        }
+    }
+
     func load() async {
         guard let api = store.api else { return }
+        // A new task this phone is still creating (POST /api/tasks in flight) is not on the server yet: wait for
+        // `finishStarting` or the list to carry it instead of firing a 404.
+        if store.isStarting(taskId) { return }
         let signpost = Perf.begin("chat load")
         defer { Perf.end("chat load", signpost) }
         generation += 1
@@ -308,7 +354,10 @@ final class ChatModel: ObservableObject {
         do {
             // Only once the model has the server's chat: an etag of its own (a copy from the cache has none).
             let cacheRound = ChatCache.round
-            let got = try await api.events(taskId, etag: loaded && !events.isEmpty ? etag : nil)
+            let wantFolded = (ChatSteps(rawValue: store.me?.chatSteps ?? "") ?? .fold) == .fold
+            let useEtag = loaded && !events.isEmpty && wantFolded == loadedFolded ? etag : nil
+            let got = try await api.events(taskId, etag: useEtag, folded: wantFolded)
+            loadedFolded = wantFolded
             // A newer load started meanwhile: its answer counts, not this older one.
             guard gen == generation else { return }
             if etag != got.etag { etag = got.etag }
@@ -347,7 +396,7 @@ final class ChatModel: ObservableObject {
             if error is CancellationError { return }
             // A new task this phone just started (it opens with its own id at once) may not be on the server yet: its
             // 404 is "not there yet", not an error; the next poll reads it (#1106). Its "seen" waits for that too.
-            if case APIError.http(404, _) = error, !loaded, store.task(taskId) != nil { return }
+            if case APIError.http(404, _) = error, !loaded, store.isRecentlyStarted(taskId) || store.task(taskId) != nil { return }
             let message = error.localizedDescription
             // Into the bug report's error log once per failure, not every 2.5 s while it lasts.
             if self.error != message { ErrorLog.add(ChatLoad.logLine(taskId: taskId, loaded: loaded, error: error)) }
@@ -496,17 +545,24 @@ final class ChatModel: ObservableObject {
             if picks.contains(e.id), e.queued != true { continue }
             // A question on a card (CardQA.swift): the card shows it with its answer, not a bubble.
             if e.kind == "user", e.cardQ != nil, e.queued != true { continue }
-            // The step list's own tool calls: the steps line above the reply box shows them (Steps.swift).
-            if e.kind == "tool", Plan.tools.contains(e.name ?? "") { continue }
-            guard !pinned.contains(e.id), !(e.kind == "user" && e.by == "system"), e.kind != "status" else { continue }
+            // The step list's own tool calls and tool loading (`quiet`): the steps line above the reply box shows the list.
+            if e.kind == "tool", e.quiet == true { continue }
+            // A thought that still runs is the working line ("Thinking"), not a second row labelled "Thought".
+            if ToolSteps.isLiveThought(e) { continue }
+            // Status lines and Taskdesk's messages in the person's place show as notes (NoteRow.swift), like on the web.
+            guard !pinned.contains(e.id) else { continue }
             // Someone else's Bot takeover offer: not even folded (the activity row says what happened).
             if e.kind == "ask", !shownToMe(e) { continue }
-            if e.kind == "tool", case let .tools(list)? = rows.last {
+            // Tool calls, the commands the person ran from a card and the orchestrator's notes share one step group,
+            // as on the web and Android (web/chatitems.ts). A running subagent stays on its own row so it remains
+            // visible when its turn folds.
+            let liveSub = TurnFold.isRunningSubagent(e)
+            if ToolSteps.isStep(e), !liveSub, case let .tools(list)? = rows.last, !list.contains(where: TurnFold.isRunningSubagent) {
                 rows[rows.count - 1] = .tools(list + [e])
             } else if e.kind == "ask", e.answered == true || replied.contains(e.id) || voiceAnswered.contains(e.id), (lastReply.map { $0 > i } ?? false) || !outbox.isEmpty || !myVoice.isEmpty {
                 held.append(.event(e))
             } else {
-                rows.append(e.kind == "tool" ? .tools([e]) : .event(e))
+                rows.append(ToolSteps.isStep(e) ? .tools([e]) : .event(e))
             }
         }
         rows += held
@@ -547,9 +603,14 @@ final class ChatModel: ObservableObject {
         }
         quotableCache = cache
         out.quotable = quotable
+        // The person's "Steps in the chat" (TurnFold.swift): finished turns fold into one line, or steps leave the chat.
+        let stepsMode = ChatSteps(rawValue: store.me?.chatSteps ?? "") ?? .fold
+        let isLive = Self.live(task)
+        let foldedRows = TurnFold.rows(rows, mode: stepsMode, live: isLive, liveSince: task?.turnStartedAt)
+        out.rows = foldedRows
+        out.turnFiles = TurnFold.turnFiles(rows, shown: foldedRows, live: isLive, liveSince: task?.turnStartedAt)
 
         out.replyCount = events.filter { $0.kind == "user" && $0.by != "orchestrator" && $0.by != "system" }.count
-        out.steps = Plan.of(events)
         out.lastIsAssistant = events.last(where: { ["user", "ask", "done", "assistant"].contains($0.kind) })?.kind == "assistant"
         out.turnStarting = events.last(where: { ["user", "assistant", "ask", "done", "tool"].contains($0.kind) }).map { $0.kind == "user" } ?? true
         out.sentAfterCard = out.openCardId.map { CardFold.sentAfter(events, card: $0) } ?? 0

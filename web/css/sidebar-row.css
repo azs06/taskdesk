@@ -1,0 +1,33 @@
+/* SidebarRow (web/ui/parts.tsx): full-width navigation and section-head rows in the sidebar (Inbox, To-dos, Bots,
+   and `sm` for the folded Later/Scheduled/Archived drawers). Owns `width: 100%`, a 16 px icon column so labels line
+   up, trailing counts at the right edge, and optional sibling hover/focus actions that cover the count without
+   nesting buttons or shifting the row. */
+.side-row-wrap { position: relative; width: 100%; flex: none; display: flex; align-items: center; }
+.side-row { position: relative; width: 100%; flex: none; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.side-row:not(.sel):hover, .side-row:not(.sel):focus-visible, .side-row-wrap:hover > .side-row:not(.sel) { background: var(--sidebar-hover); }
+.side-row:focus, .side-row:focus-visible { outline: none; }
+.side-row:focus-visible { box-shadow: var(--focus-ring); }
+.side-row.sel { background: var(--sidebar-sel); font-weight: 500; }
+.side-row-icon { flex: none; width: 16px; height: 16px; display: inline-grid; place-items: center; color: var(--ink-muted); }
+.side-row-icon svg { display: block; }
+.side-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-row-end { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
+.side-row-end:empty { display: none; }
+.side-row-chev { flex: none; margin-left: 2px; display: inline-grid; place-items: center; width: 12px; color: var(--ink-faint); transition: transform var(--dur) var(--ease); }
+.side-row-chev svg { width: 11px; height: 11px; }
+.side-row.open > .side-row-chev { transform: rotate(90deg); }
+.side-row.sm { height: 26px; gap: var(--space-2); color: var(--ink-muted); }
+.side-row.sm:hover, .side-row.sm:focus-visible, .side-row-wrap:hover > .side-row.sm { color: var(--ink); }
+.side-row.sm.open { color: var(--ink); font-weight: 600; }
+.side-row.sm > .side-row-icon { color: var(--ink-faint); }
+.side-row-acts { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); z-index: 1; display: inline-flex; align-items: center; gap: 2px; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.side-row-wrap:hover > .side-row-acts, .side-row-acts:focus-within { opacity: 1; pointer-events: auto; }
+.side-row-wrap:hover > .side-row > .side-row-end, .side-row-wrap:has(.side-row-acts:focus-within) > .side-row > .side-row-end { visibility: hidden; }
+.side-row-acts .icon-btn { width: 26px; height: 26px; color: var(--ink-faint); }
+.side-row-acts .icon-btn:hover, .side-row-acts .icon-btn:focus-visible { background: var(--surface); color: var(--ink); }
+.side-row-acts .icon-btn svg { width: 14px; height: 14px; }
+.side-actions.compact > .side-new { order: 2; flex: none; width: 32px; height: 32px; padding: 0; justify-content: center; }
+.side-actions.compact > .side-new.sel { box-shadow: 0 0 0 2px var(--sidebar), 0 0 0 4px var(--ring); }
+@media (max-width: 700px) {
+  .phone .side-actions > :is(.side-row, .side-row-wrap, .side-new) { display: none; }
+}

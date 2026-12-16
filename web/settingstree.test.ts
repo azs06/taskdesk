@@ -135,3 +135,17 @@ test("every entry not on all three apps says why", () => {
   }
   assert.equal(new Set(SETTINGS_SPEC.sections.map((s) => s.id)).size, SETTINGS_SPEC.sections.length, "a section id twice");
 });
+
+test("every app offers the same account action and status for new tasks", () => {
+  const { label, badge, on } = SETTINGS_SPEC.accountSelection;
+  assert.deepEqual(on, ALL);
+  const mobile = "../android/app/src/main/java/dev/taskdesk/mobile";
+  for (const files of [
+    ["ModelsPage.tsx", "ProviderAccounts.tsx", "dialogs.tsx"],
+    ["../ios/Taskdesk/ProviderWizard.swift", "../ios/Taskdesk/AccountMenu.swift"],
+    [mobile + "/ProviderWizardRules.kt", mobile + "/ui/SettingsPages.kt", mobile + "/SettingsRules.kt"],
+  ]) {
+    const source = files.map(src).join("\n");
+    for (const text of [label, badge]) assert.ok(source.includes("tr('" + text + "')") || source.includes('tr("' + text + '")'), text);
+  }
+});

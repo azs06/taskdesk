@@ -1,0 +1,191 @@
+{
+  "$comment": "Manifest of layout-coupled loading skeletons across Web/Desktop, iOS/iPad and Android. Checked by web/skeletons.test.ts so future UI adjustments keep skeletons matched to the interface they load.",
+  "surfaces": [
+    {
+      "id": "sidebar-tasks",
+      "description": "Chat / task list rows",
+      "web": {
+        "file": "web/App.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "SidebarTasksSkeleton",
+        "reuses": [".srow", ".srow-text", ".srow-time"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/TaskListView.swift",
+        "skeleton": "TaskRowSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/TaskListScreen.kt",
+        "skeleton": "TaskRowSkeleton"
+      }
+    },
+    {
+      "id": "chat",
+      "description": "Open chat stream (right user bubbles, tool step, left agent paragraphs)",
+      "web": {
+        "file": "web/Chat.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "ChatSkeleton",
+        "reuses": [".msg-row", ".msg-user"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/ChatCache.swift",
+        "skeleton": "ChatSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/ChatScreen.kt",
+        "skeleton": "ChatSkeleton"
+      }
+    },
+    {
+      "id": "todos",
+      "description": "To-dos / Issues (simple table, grouped list, kanban board)",
+      "web": {
+        "file": "web/Issues.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "IssuesSkeleton",
+        "reuses": [".is-list", ".is-simple", ".is-simple-cols", ".is-row", ".is-board", ".is-lane", ".is-card"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/Issues.swift",
+        "skeleton": "issueListSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/TodosScreen.kt",
+        "skeleton": "TodoListSkeleton"
+      }
+    },
+    {
+      "id": "bots",
+      "description": "Bots list rows (face avatar, status line, spend)",
+      "ios": {
+        "file": "ios/Taskdesk/TaskListView.swift",
+        "skeleton": "BotRowSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/BotsScreen.kt",
+        "skeleton": "BotRowSkeleton"
+      }
+    },
+    {
+      "id": "inbox",
+      "description": "Inbox conversation list (5-column grid: dot, channel, sender, subject+preview, time)",
+      "web": {
+        "file": "web/InboxPage.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "InboxListSkeleton",
+        "reuses": [".ib-list", ".ib-group", ".ib-row", ".ib-who", ".ib-line", ".ib-time"]
+      }
+    },
+    {
+      "id": "inbox-calendar",
+      "description": "Inbox calendar pane events (time column, title, colour bar)",
+      "web": {
+        "file": "web/InboxCalendar.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "InboxCalendarSkeleton",
+        "reuses": [".ib-cal-ev", ".ib-cal-time", ".ib-cal-main"]
+      }
+    },
+    {
+      "id": "usage",
+      "description": "Usage / AI cost (total figure, provider rows with bars, per-day bar chart)",
+      "web": {
+        "file": "web/Usage.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "UsageSkeleton",
+        "reuses": [".aic", ".aic-total", ".aic-prov", ".aic-days", ".aic-stack"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/UsageReport.swift",
+        "skeleton": "usageReportSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/UsageReportScreen.kt",
+        "skeleton": "UsageReportSkeleton"
+      }
+    },
+    {
+      "id": "load",
+      "description": "Settings › Load (verdict card, key figures, CPU/memory chart)",
+      "web": {
+        "file": "web/Load.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "LoadSkeleton",
+        "reuses": [".lverdict", ".usum", ".lchart"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/LoadView.swift",
+        "skeleton": "SkeletonRows(count: 5, meta: false, trailing: .value)"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/LoadScreen.kt",
+        "skeleton": "SkeletonRows(5, meta = false, trailing = SkeletonTrailing.VALUE"
+      }
+    },
+    {
+      "id": "providers",
+      "description": "AI provider / account cards (logo, name, badge, subtitle, usage bar)",
+      "web": {
+        "file": "web/ModelsPage.tsx",
+        "skeletonFile": "web/ModelsPage.tsx",
+        "skeleton": "ProviderCardSkeleton",
+        "reuses": [".pcards", ".mcards", ".pcard", ".acct-head"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/UsageView.swift",
+        "skeleton": "ProviderCardSkeleton"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/AccountSwitchScreen.kt",
+        "skeleton": "acct-skel-"
+      }
+    },
+    {
+      "id": "sidepane",
+      "description": "Changes diff cards and file viewer code lines",
+      "web": {
+        "file": "web/SidePane.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "ChangesSkeleton",
+        "reuses": [".sp-changes", ".sp-bar", ".sp-diff"]
+      }
+    },
+    {
+      "id": "model-picker",
+      "description": "Model picker rows (provider logo, model name, badge)",
+      "web": {
+        "file": "web/ModelPicker.tsx",
+        "skeletonFile": "web/skeletons.tsx",
+        "skeleton": "ModelPickerSkeleton",
+        "reuses": [".sk-mp-row"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/ModelPicker.swift",
+        "skeleton": "SkeletonRows(count: 6, leading: .circle, trailing: .badge)"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/ModelSheet.kt",
+        "skeleton": "SkeletonRows(4, leading = SkeletonLeading.CIRCLE, trailing = SkeletonTrailing.BADGE)"
+      }
+    },
+    {
+      "id": "settings-rows",
+      "description": "Settings groups and rows (divided rows with title > meta and right control)",
+      "web": {
+        "file": "web/components/ui/skeleton.tsx",
+        "skeletonFile": "web/components/ui/skeleton.tsx",
+        "skeleton": "SetRowsSkeleton",
+        "reuses": [".set-row", ".set-label", ".set-value"]
+      },
+      "ios": {
+        "file": "ios/Taskdesk/Loading.swift",
+        "skeleton": "enum SkeletonLeading"
+      },
+      "android": {
+        "file": "android/app/src/main/java/dev/taskdesk/mobile/ui/Loading.kt",
+        "skeleton": "enum class SkeletonLeading"
+      }
+    }
+  ]
+}

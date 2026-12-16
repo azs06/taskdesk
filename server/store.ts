@@ -18,8 +18,13 @@ import type { Bot } from './bots.ts';
 import type { JobLast, WorkItem } from './worklist.ts';
 import { EDIT_TOOLS, gitOf } from './gitplace.ts';
 import { addPrs, prsIn } from '../web/prs.ts';
-import { toolItem, type ToolItem } from '../web/toolitem.ts';
-import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type PlanItem } from './now.ts';
+import { QUIET_TOOLS, toolItem, type ToolItem } from '../web/toolitem.ts';
+import type { StepSub } from '../web/stepsub.ts';
+import { noteDef, noteItem, pickNoteVars, type NoteItem } from '../web/noteitem.ts';
+import { stepNote, STEP_NOTE_FIELDS, type StepNote } from '../web/stepnote.ts';
+import { activityItem, ACTIVITY_FIELDS, type ActivityItem } from '../web/activityitem.ts';
+import type { Action, ItemStatus, Origin, Phase } from '../shared/contracts/chatitem.gen.ts';
+import { doneTodosOf, isPlanTool, nowOf, openTodosOf, planOf, type Now, type PlanItem } from './now.ts';
 
 import type { SessionCommand } from '../web/slash.ts';
 import { fromDisk, intern, keepOnly, listsKey, TaskFileCache } from './taskfile.ts';
@@ -148,6 +153,10 @@ export type Task = {
    *  A Codex or agy turn: `engine` (runner.ts EngineSnap) and `token`, the task's MCP token its CLI still sends.
    *  Cleared once read. */
   relay?: { unit: string; offset: number; pending: string[]; at: number; init?: unknown; run: Record<string, unknown>; engine?: Record<string, unknown>; token?: string } | null;
+  /** Service restart recovery: when the post-turn orchestrator check started for a plain-text stop (runner.ts
+   *  `judgeStop`). If the service restarts while this is set and recent, `recover()` runs that check again instead of
+   *  leaving the chat waiting. Cleared once the check finishes, or when a turn starts or the task leaves Working. */
+  judgingStop?: number | null;
   /** Taskdesk's notes for the agent's next turn (streams.ts: a part was split off while it was idle). */
   notes?: string[];
   /** Messages no session read: a turn found no usable Claude account (all at their limit), so none started. The next
@@ -173,6 +182,8 @@ export type Task = {
   route?: Route | null;
   /** The wait is for a Claude login that expired (pending 'limit'): sign in again, not a usage limit. */
   limitLogin?: boolean | null;
+  /** Whether the active turn reads queued messages at the next step (true) or waits for the turn to end (false). */
+  liveMessages?: boolean;
   /** The wait is for a model: no Claude login (or other provider) was ever connected (pending 'limit', loginfail.ts). */
   limitNoModel?: boolean | null;
   /** The wait is for another provider's sign-in (Codex, Antigravity, an ACP agent): signed out, not out of quota. */
@@ -228,7 +239,10 @@ export type Task = {
   /** The ticked to-dos of that card (`at`: when), for "Your to-dos" › Done (undo a misclick). */
   doneTodos?: { i: number; text: string; at: number }[];
   /** While the agent works: what it does right now, from its plan or its last step (now.ts, syncNow). */
-  now?: { text: string; step?: number; of?: number } | null;
+  now?: Now | null;
+  /** The agent's step list (web/plan.ts planOf: work order, null when there is none or the agent stopped following
+   *  it), kept by syncPlan from the plan tools' events, so no app parses them (older apps still do, from `args`). */
+  plan?: PlanItem[] | null;
   /** Subagents the session started (newest last), live while they run. */
   subagents?: Subagent[];
   /** Multiplayer: the person the task belongs to (people.ts id). Absent in single-user mode. */
@@ -256,7 +270,7 @@ export type Task = {
 };
 
 /** What an activity row says happened (its icon). */
-export type Act = 'split' | 'kept' | 'merge' | 'closed' | 'account' | 'provider' | 'place' | 'schedule' | 'unschedule' | 'remind' | 'unremind' | 'reminded' | 'archive' | 'unarchive' | 'reply' | 'stop' | 'resume' | 'rename' | 'access' | 'report' | 'priority' | 'page' | 'widget' | 'import' | 'clipboard';
+export type Act = 'split' | 'kept' | 'merge' | 'closed' | 'account' | 'provider' | 'place' | 'schedule' | 'unschedule' | 'remind' | 'unremind' | 'reminded' | 'archive' | 'unarchive' | 'reply' | 'stop' | 'resume' | 'rename' | 'access' | 'report' | 'priority' | 'page' | 'widget' | 'import' | 'clipboard' | 'overlap';
 
 export type CreatedBy = { kind: 'person'; person: string } | { kind: 'agent'; taskId: string } | { kind: 'workflow'; taskId: string };
 
@@ -272,6 +286,8 @@ export type Subagent = {
   tokens?: number;
   lastTool?: string;
   summary?: string;
+  /** The call that started it (Claude Code's tool_use id, an ACP toolCallId): its step in the chat gets the progress as `sub`. */
+  toolUseId?: string;
 };
 
 /**
@@ -353,28 +369,33 @@ export type CardField = { label: string; placeholder?: string; value?: string; k
 
 /** The one item model of a tool call (web/toolitem.ts): set by addEvent, filled in for old events by normalizeEvent. */
 export type ToolItemFields = Partial<ToolItem>;
+/** The item model of a status line, an error or Taskdesk's message in the person's place (web/noteitem.ts): set by
+ *  addEvent, the key filled in for old events by normalizeEvent. */
+/** web/stepnote.ts: the item of an orchestrator note, a command and a compaction (set by addEvent, filled in on read). */
+export type StepNoteFields = Partial<StepNote>;
+export type NoteFields = Partial<NoteItem>;
 
 export type ChatEvent = { id: string; at: number; hidden?: 'rewound' | 'cancelled' | 'replaced'; /** emoji reactions (web/reactions.ts) */ reactions?: Reaction[] } & (
   /** Events written before multiplayer say `by: 'tim'` for 'person'; getEvents reads them through normalizeEvent. */
-  | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; /** engines without file checkpoints: the git snapshot of the task's checkout from before the turn this message started (gitsnap.ts), for a code rewind */ snapshot?: { commit: string; top: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; /** an "Explain this option" click (asks.ts explainText): answers no card */ explain?: boolean; /** a question on a card (cardqa.ts): the card shows it with the answer, the chat leaves the bubble out */ cardQ?: CardQRef; /** the turn it started only answered a question (runner.ts: asked): the open done card stays, as after an Explain */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge, streams.ts mergeMessage): it moves the work on like the person's own message, so an open done card closes (web/dock.ts movesOn) */ handover?: boolean; /** Taskdesk's note that only resumes a turn a limit, a sign-in, a provider switch or a failed request stopped ("Continue where you stopped"): it gives no new work, so the message before it still started the turn (handover.ts recipientsTurn) */ resume?: boolean; /** a voice message (voice.ts): text is the typed part plus the transcript once it is ready */ voice?: VoiceMeta } & SessionRef)
-  | { kind: 'assistant'; text: string }
-  | { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; file?: string; added?: number; removed?: number; /** edits: the branch the file's checkout was on at the edit (null: detached or unknown; streams.ts) */ branch?: string | null } & ToolItemFields
+  | ({ kind: 'user'; text: string; codexPosition?: { threadId: string; parentId?: string; turnId?: string }; /** engines without file checkpoints: the git snapshot of the task's checkout from before the turn this message started (gitsnap.ts), for a code rewind */ snapshot?: { commit: string; top: string }; by: UserBy; mode: 'wait' | 'continue'; person?: string; /** who or what made it, finer than `by` (a scheduled job, another task's agent); chatitem.ts */ origin?: Origin; /** an "Explain this option" click (asks.ts explainText): answers no card */ explain?: boolean; /** a question on a card (cardqa.ts): the card shows it with the answer, the chat leaves the bubble out */ cardQ?: CardQRef; /** the turn it started only answered a question (runner.ts: asked): the open done card stays, as after an Explain */ asks?: boolean; /** Taskdesk's note of a person's act that hands this task new work (a merge, streams.ts mergeMessage): it moves the work on like the person's own message, so an open done card closes (web/dock.ts movesOn) */ handover?: boolean; /** Taskdesk's note that only resumes a turn a limit, a sign-in, a provider switch or a failed request stopped ("Continue where you stopped"): it gives no new work, so the message before it still started the turn (handover.ts recipientsTurn) */ resume?: boolean; /** a voice message (voice.ts): text is the typed part plus the transcript once it is ready */ voice?: VoiceMeta } & SessionRef & NoteFields)
+  | { kind: 'assistant'; text: string; /** Claude: `commentary` (a text before more tool calls), `final_answer` (the turn's last text); chatitem.ts */ phase?: Phase }
+  | { kind: 'tool'; name: string; summary: string; input: string; result?: string; isError?: boolean; /** where the call stands, as the engine said (shared/items/chatitem.ts); none: from result and isError */ status?: ItemStatus; /** a shell command's exit code, as the engine said */ exitCode?: number; file?: string; added?: number; removed?: number; /** a subagent's step: its progress, copied from task.subagents (web/stepsub.ts) */ sub?: StepSub; /** edits: the branch the file's checkout was on at the edit (null: detached or unknown; streams.ts) */ branch?: string | null } & ToolItemFields
   /** A decision stack (stack.ts, docs/cards.md "Decision stack"): many prepared decisions the person goes through one after the other. */
   | ({ kind: 'stack' } & Stack)
   | { kind: 'ask'; question: string; context?: string; options: Option[]; /** the person may tick several options and send them together (else one choice) */ multi?: boolean; /** more questions on the same card, one page each (web/multiask.ts) */ more?: { question: string; options: Option[]; multi?: boolean }[]; /** a small next-step box: one action and Not now (ask_user `offer`) */ offer?: boolean; /** the card asks for a written answer: a text field first, options below as suggestions */ input?: { placeholder?: string }; /** a small form in the card: values only the person has (ask_user `fields`) */ fields?: CardField[]; links: Link[]; commands: Command[]; media?: string[]; /** questions on the card and their answers (cardqa.ts) */ qa?: CardQuestion[]; answered?: boolean; /** the orchestrator answered it, not the person (they never saw it): the card says "Answered by Taskdesk" */ byOrchestrator?: boolean; /** server mode: a sign-in page for the live view */ browser?: string; /** a passkey OK on a page of another site, opened in-app (approval.ts) */ approval?: Approval; /** Taskdesk checks by itself whether the step worked and then answers the card (cardwatch.ts) */ watch?: CardWatch; proposal?: Proposal; /** A tickbox under the options (a blocked-site card's Report to Taskdesk, siteblock.ts): the person's own click sets it (`card-tick`) */ tick?: { label: string; on: boolean; hint?: string }; /** An agent's issue text for GitHub (bugreport.ts offerDraft): Taskdesk answers its Send (the person's approval) */ report?: string; /** ask_user: the orchestrator still decides whether it answers in the person's place; not shown as waiting yet */ deciding?: boolean; /** The agent closed it because it no longer applies (close_question, a done report): why */ closed?: string; /** Mac commands approved but not done: index → queued (waits for the Mac) or running */ mac?: Record<number, { state: 'queued' | 'running'; by: string }>; /** run_on_mac's "Waits for your computer" card: its one job's result answers it, whatever the exit code */ macJob?: boolean; /** Put up by a fresh scheduled run (WorkflowJob.fresh): its session; an answer goes on there (Task.freshCards) */ freshSession?: string; /** The sign-ins Taskdesk itself started after the move from the person's computer (movedsignin.ts): the card's text field takes Claude's code, GitHub finishes by itself */ signIn?: MovedSignIn }
   | { kind: 'done'; summary: string; links: Link[]; media?: string[]; /** questions on the next steps and their answers (cardqa.ts) */ qa?: CardQuestion[]; nextSteps?: NextStep[]; todos?: Todo[]; chosen?: number; /** Remind steps (indices) already set from this card: they are not offered again and a second click makes no second reminder. */ reminded?: number[]; /** Several next steps picked at once (chosen is the first of them). */ chosenMany?: number[]; newTaskIds?: string[]; newTaskId?: string }
-  | { kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string }
+  | ({ kind: 'orchestrator'; action: 'continue' | 'answer' | 'escalate'; text: string; reason?: string } & StepNoteFields)
   /** `askId`/`index`: the question card and the command on it that this run belongs to. */
-  | { kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string }
-  | { kind: 'status'; text: string }
+  | ({ kind: 'command'; label: string; command: string; exitCode: number | null; secret?: boolean; output?: string; askId?: string; index?: number; where?: 'mac'; approvedBy?: string } & StepNoteFields)
+  | ({ kind: 'status'; text: string; action?: Action } & NoteFields)
   /** The session compacted (`summary`: what the agent keeps of the conversation from now on; the row is written with
    *  the boundary and the summary follows when Claude Code sends it). `manual`: the person asked for it (/compact,
    *  the Compact button); else Claude Code compacted by itself at the window. */
-  | { kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' }
+  | ({ kind: 'compact'; summary?: string; before: number; after?: number; trigger: 'manual' | 'auto' } & StepNoteFields)
   /** Something done to the task without a chat message (activity.ts): a quiet one-line row. `ref`: the other task it
    *  names (a split, a merge, the task whose agent did it); `who`: who did it, when it was not the task's own agent. */
-  | { kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'local-browser' | 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' }
-  | { kind: 'error'; text: string }
+  | ({ kind: 'activity'; act: Act; text: string; ref?: { id: string; title: string }; who?: string; url?: string; label?: string; where?: 'local-browser' | 'preview' | 'browser'; title?: string; html?: string; folded?: boolean; /** widget: the shape a whole page shows in (web/widget.ts) */ aspect?: '16:9' | '4:3' | '2:1' | '1:1' } & Partial<ActivityItem>)
+  | ({ kind: 'error'; text: string } & NoteFields)
   /** The printed result of a slash command Taskdesk answers itself (/context, /status, /usage, /todos, /agents; server/slashout.ts). */
   | { kind: 'slash'; name: string; text: string }
   /** A message between two tasks' agents: 'out' in the sender's chat, 'in' in the receiver's. */
@@ -739,6 +760,9 @@ export function updateTask(id: string, patch: Partial<Task>): Task | undefined {
   if (viewOf(task, now) !== viewBefore) task.viewAt = now;
   // The Now line belongs to a turn: gone when the agent stops.
   if (patch.busy === false && task.now) task.now = null;
+  // A stop-check belongs only to an idle Working task between turns: gone once a turn starts or the task leaves Working.
+  if ((task.status !== 'working' || task.busy) && task.judgingStop) delete task.judgingStop;
+  if (task.judgingStop === null) delete task.judgingStop;
   // A reminder that ends without firing (removed, a reply, archive) takes its follow-up with it.
   if (patch.remindAt === null && !('remindThen' in patch)) delete task.remindThen;
   if (task.status === 'archived') {
@@ -906,6 +930,8 @@ function storedEvents(taskId: string): ChatEvent[] {
   eventsSize.set(taskId, size);
   loadedSize += size;
   trimEvents(taskId);
+  // A task from before Task.plan: its list once, after this read (not in the middle of the caller's work).
+  if (getTask(taskId) && getTask(taskId)!.plan === undefined) queueMicrotask(() => syncPlan(taskId));
   return list;
 }
 
@@ -986,6 +1012,34 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
     if (branch !== undefined) input = { ...input, branch };
     input = { ...input, ...toolItem(input) };
   }
+  if (isNoteInput(input)) {
+    const rec = input as Record<string, unknown>;
+    if (typeof rec.labelKey === 'string') {
+      const def = noteDef(rec.labelKey);
+      const isErr = input.kind === 'error';
+      const tone = rec.tone ?? (isErr ? 'danger' : def?.tone ?? 'info');
+      const rawIcon = rec.icon ?? def?.icon ?? (isErr ? 'danger' : input.kind === 'user' ? 'retry' : 'info');
+      const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+      if (def?.displayKey) {
+        const labelKey = def.displayKey;
+        const labelVars = pickNoteVars(labelKey, rec.labelVars as Record<string, string> | undefined);
+        const labelSubs = pickNoteVars(labelKey, rec.labelSubs as Record<string, unknown> | undefined);
+        const cleaned = { ...input } as Record<string, unknown>;
+        delete cleaned.labelVars;
+        delete cleaned.labelSubs;
+        input = { tone, icon, ...cleaned, labelKey, ...(labelVars ? { labelVars } : {}), ...(labelSubs ? { labelSubs } : {}) } as EventInput;
+      } else {
+        input = { tone, icon, ...input } as EventInput;
+      }
+    } else {
+      input = { ...noteItem(input), ...input } as EventInput;
+    }
+  }
+  else if (isStepInput(input)) input = { ...input, ...stepNote(input as Parameters<typeof stepNote>[0]) } as EventInput;
+  else if (input.kind === 'activity') {
+    const rec = input as Record<string, unknown>;
+    if (typeof rec.labelKey !== 'string') input = { ...input, ...activityItem(input) } as EventInput;
+  }
   const ev = { id: randomUUID().slice(0, 12), at: Date.now(), ...input } as ChatEvent;
   if (deleted.has(taskId)) return ev;
   storedEvents(taskId).push(ev);
@@ -994,7 +1048,10 @@ export function addEvent(taskId: string, input: EventInput): ChatEvent {
   emit({ type: 'event', taskId, event: ev, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done') syncTodos(taskId);
-  if (ev.kind === 'done' || ev.kind === 'user') plans.delete(taskId);
+  if (ev.kind === 'done' || ev.kind === 'user') {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
   if (ev.kind === 'tool') syncNow(taskId, ev);
   syncPrs(taskId, JSON.stringify(input));
   if (AGENT_KINDS.has(ev.kind)) syncLinks(taskId, JSON.stringify(input));
@@ -1192,6 +1249,14 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
     const branch = editBranch(taskId, { name: typeof fields.name === 'string' ? fields.name : ev.name, file: fields.file, branch: ev.branch });
     if (branch !== undefined) fields = { ...fields, branch };
   }
+  // A new text of a status line (a retry counting up in place) gives a new key and vars.
+  if (isNoteInput(ev) && typeof fields.text === 'string') {
+    const { labelKey, labelVars, labelSubs, icon, tone } = noteItem({ kind: ev.kind, text: fields.text, by: (ev as { by?: string }).by });
+    fields = { labelKey, labelVars, labelSubs, icon, tone, ...fields };
+  }
+  // A compaction's sizes (the summary and the size after come later) and a command's label follow its fields.
+  if (ev.kind === 'activity' && ('text' in fields || 'who' in fields)) fields = { ...fields, ...withoutStale(activityItem({ ...(ev as object), ...fields } as Parameters<typeof activityItem>[0])) };
+  if (isStepInput(ev)) fields = { ...fields, ...stepNote({ ...(ev as object), ...fields } as Parameters<typeof stepNote>[0]) };
   // A new name or input (an engine's update of a running call) gives a new label.
   if (ev.kind === 'tool' && ('name' in fields || 'input' in fields || 'file' in fields)) {
     const next = { name: typeof fields.name === 'string' ? fields.name : ev.name, input: typeof fields.input === 'string' ? fields.input : ev.input, summary: typeof fields.summary === 'string' ? fields.summary : ev.summary, file: typeof fields.file === 'string' ? fields.file : ev.file };
@@ -1207,7 +1272,20 @@ export function patchEvent(taskId: string, eventId: string, fields: Record<strin
   emit({ type: 'event', taskId, event: ev, patch: true, rev: eventsVersion(taskId) });
   if (ev.kind === 'ask' || ev.kind === 'stack') syncAsking(taskId);
   if (ev.kind === 'done' || 'hidden' in fields) syncTodos(taskId);
-  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) plans.delete(taskId);
+  if ((ev.kind === 'tool' && isPlanTool(ev.name)) || 'hidden' in fields) {
+    plans.delete(taskId);
+    syncPlan(taskId);
+  }
+}
+
+/** The row of a series of retries ("… Trying again in 30 s (2/3)."): the first try adds it, each next one updates that
+ *  same row in place, so the chat shows one line that counts up instead of one per try. */
+const retryRows = new Map<string, string>();
+export function retryNote(taskId: string, tries: number, text: string) {
+  const id = tries > 1 ? retryRows.get(taskId) : undefined;
+  const row = id ? storedEvents(taskId).find((e) => e.id === id && e.kind === 'status' && !e.hidden) : undefined;
+  if (row) return patchEvent(taskId, row.id, { text });
+  retryRows.set(taskId, addEvent(taskId, { kind: 'status', text }).id);
 }
 
 /** Keeps Task.openTodos in step with the newest done card (also after Archive; the issues follow the card through
@@ -1244,9 +1322,40 @@ function syncNow(taskId: string, ev: Extract<ChatEvent, { kind: 'tool' }>) {
   let plan = plans.get(taskId);
   if (plan === undefined || isPlanTool(ev.name) || plan) plan = planOf(storedEvents(taskId));
   plans.set(taskId, plan);
+  const planChanged = setPlan(task, plan);
   const now = nowOf(plan, isPlanTool(ev.name) ? null : ev) ?? task.now ?? null;
-  if (!now || (task.now && task.now.text === now.text && task.now.step === now.step && task.now.of === now.of)) return;
-  task.now = now;
+  const nowChanged = !!now && !sameJson(task.now ?? null, now);
+  if (nowChanged) task.now = now;
+  if (!planChanged && !nowChanged) return;
+  save(taskId);
+  emit({ type: 'task', task });
+}
+
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The longest step list a task carries, and the longest words of a step (an agent's list is short; this only keeps a
+ *  runaway one from bloating every task list). */
+const PLAN_MAX = 60;
+const PLAN_TEXT_MAX = 300;
+
+/** Sets Task.plan to the list (cut to PLAN_MAX steps of PLAN_TEXT_MAX characters); whether it changed. */
+function setPlan(task: Task, plan: PlanItem[] | null): boolean {
+  const next = plan?.length
+    ? plan.slice(0, PLAN_MAX).map((p) => ({ ...p, content: p.content.slice(0, PLAN_TEXT_MAX), ...(p.activeForm !== undefined ? { activeForm: p.activeForm.slice(0, PLAN_TEXT_MAX) } : {}) }))
+    : null;
+  if (task.plan !== undefined && sameJson(task.plan, next)) return false;
+  task.plan = next;
+  return true;
+}
+
+/** Keeps Task.plan in step after a change that is no tool call (a done card, a message of the person, a rewind) and
+ *  fills it in once for a task from before it existed (storedEvents). */
+function syncPlan(taskId: string) {
+  const task = getTask(taskId);
+  if (!task) return;
+  const plan = planOf(storedEvents(taskId));
+  plans.set(taskId, plan);
+  if (!setPlan(task, plan)) return;
   save(taskId);
   emit({ type: 'task', task });
 }
@@ -1293,7 +1402,109 @@ export function syncAsking(taskId: string) {
   if (!!task.asking !== asking || (task.approval ?? null) !== approval) updateTask(taskId, { asking, approval, ...(back ? { remindAt: null } : {}) });
 }
 
+const isStepInput = (e: { kind: string }) => e.kind === 'orchestrator' || e.kind === 'command' || e.kind === 'compact';
+/** The item of an orchestrator note, a command or a compaction by the current rules (web/stepnote.ts): the same object
+ *  when it already has it. */
+function withCurrentStep(ev: ChatEvent): ChatEvent {
+  const item = stepNote(ev as Parameters<typeof stepNote>[0]) as Record<string, unknown> | undefined;
+  if (!item) return ev;
+  const rec = ev as unknown as Record<string, unknown>;
+  if (STEP_NOTE_FIELDS.every((k) => sameJson(rec[k], item[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of STEP_NOTE_FIELDS) delete out[k];
+  return { ...out, ...item } as unknown as ChatEvent;
+}
+
+/** The activity item's fields with the ones it does not set as undefined (a patch then unsets a key of the old text). */
+function withoutStale(item: ActivityItem): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of ACTIVITY_FIELDS) out[k] = (item as Record<string, unknown>)[k];
+  return out;
+}
+const activityCache = new WeakMap<object, { text?: string; who?: string; item: ActivityItem }>();
+/** An activity row with its item by the current rules (web/activityitem.ts; the table of server texts grows): the
+ *  same object when it already has it. Worked out once per event object. */
+function withCurrentActivity(ev: Extract<ChatEvent, { kind: 'activity' }>): ChatEvent {
+  let c = activityCache.get(ev);
+  if (!c || c.text !== ev.text || c.who !== ev.who) {
+    c = { text: ev.text, who: ev.who, item: activityItem(ev) };
+    activityCache.set(ev, c);
+  }
+  const rec = ev as unknown as Record<string, unknown>;
+  const it = c.item as unknown as Record<string, unknown>;
+  if (ACTIVITY_FIELDS.every((k) => sameJson(rec[k], it[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of ACTIVITY_FIELDS) delete out[k];
+  return { ...out, ...c.item } as unknown as ChatEvent;
+}
+
+/** A status line, an error or a message Taskdesk sent in the person's place: it carries a note item. */
+function isNoteInput(e: { kind: string; by?: unknown }): boolean {
+  return e.kind === 'status' || e.kind === 'error' || (e.kind === 'user' && e.by === 'system');
+}
+const noteCache = new WeakMap<object, { text: string; item: NoteItem }>();
+const NOTE_KEYS_OF = ['labelKey', 'labelVars', 'labelSubs'] as const;
+/** The note item by the current rules: the key and vars from the text (old events have none, and the table grows),
+ *  the tone and icon as stored when the event has them (set where it was made). */
+function withCurrentNote(ev: ChatEvent): ChatEvent {
+  const rec = ev as unknown as Record<string, unknown>;
+  // New events written by key at the call site already carry their labelKey: resolve tone/icon by key without regex backfill.
+  if (typeof rec.labelKey === 'string') {
+    const def = noteDef(rec.labelKey);
+    if (def) {
+      const isErr = ev.kind === 'error';
+      const tone = rec.tone ?? (isErr ? 'danger' : def.tone);
+      const rawIcon = rec.icon ?? def.icon;
+      const icon = isErr && rawIcon === 'warn' ? 'danger' : rawIcon;
+      const labelKey = def.displayKey ?? rec.labelKey;
+      const labelVars = def.displayKey ? pickNoteVars(labelKey, rec.labelVars as Record<string, string> | undefined) : rec.labelVars;
+      const labelSubs = def.displayKey ? pickNoteVars(labelKey, rec.labelSubs as Record<string, unknown> | undefined) : rec.labelSubs;
+      if (rec.labelKey === labelKey && sameJson(rec.labelVars, labelVars) && sameJson(rec.labelSubs, labelSubs) && rec.tone === tone && rec.icon === icon) return ev;
+      const out: Record<string, unknown> = { ...rec, labelKey, tone, icon };
+      if (labelVars === undefined) delete out.labelVars;
+      else out.labelVars = labelVars;
+      if (labelSubs === undefined) delete out.labelSubs;
+      else out.labelSubs = labelSubs;
+      return out as unknown as ChatEvent;
+    }
+  }
+  const text = (ev as { text?: string }).text ?? '';
+  let c = noteCache.get(ev);
+  if (!c || c.text !== text) {
+    c = { text, item: noteItem({ kind: ev.kind, text, by: (ev as { by?: string }).by }) };
+    noteCache.set(ev, c);
+  }
+  const item = c.item;
+  const want: Record<string, unknown> = { labelKey: item.labelKey, labelVars: item.labelVars, labelSubs: item.labelSubs, tone: rec.tone ?? item.tone, icon: rec.icon ?? item.icon };
+  if ([...NOTE_KEYS_OF, 'tone', 'icon'].every((k) => sameJson(rec[k], want[k]))) return ev;
+  const out: Record<string, unknown> = { ...rec };
+  for (const k of NOTE_KEYS_OF) delete out[k];
+  for (const [k, v] of Object.entries(want)) if (v !== undefined) out[k] = v;
+  return out as unknown as ChatEvent;
+}
+
 /** An Answer card of the removed `answer` tool (events written before 01.12.2026). */
+/** The item of a tool event by the current rules, worked out once per event object and call (a long chat is read
+ *  often; toolItem parses the stored input). */
+const itemCache = new WeakMap<object, { name: string; input?: string; summary?: string; file?: string; item: ToolItem }>();
+function currentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ToolItem {
+  const c = itemCache.get(ev);
+  if (c && c.name === ev.name && c.input === ev.input && c.summary === ev.summary && c.file === ev.file) return c.item;
+  const item = toolItem(ev);
+  itemCache.set(ev, { name: ev.name, input: ev.input, summary: ev.summary, file: ev.file, item });
+  return item;
+}
+const ITEM_KEYS = ['act', 'label', 'labelKey', 'labelVars', 'labelSub', 'icon', 'source', 'quiet'] as const;
+function withCurrentItem(ev: Extract<ChatEvent, { kind: 'tool' }>): ChatEvent {
+  const item = currentItem(ev);
+  const rec = ev as unknown as Record<string, unknown>;
+  const it = item as unknown as Record<string, unknown>;
+  if (ITEM_KEYS.every((k) => sameJson(rec[k], it[k]))) return ev;
+  const rest: Record<string, unknown> = { ...rec };
+  for (const k of ITEM_KEYS) delete rest[k];
+  return { ...rest, ...item } as unknown as ChatEvent;
+}
+
 type OldAnswer = { id: string; at: number; kind: 'answer'; question: string; answer: string; links?: Link[] };
 
 /** The current shape of an event: an old `by: 'tim'` becomes `by: 'person'` with the task's owner (none in
@@ -1305,13 +1516,18 @@ export function normalizeEvent(ev: ChatEvent, owner?: string): ChatEvent {
     const more = (links ?? []).map((l) => `- [${l.label}](${l.url})`).join('\n');
     return { id, at, kind: 'assistant', text: `**${question}**\n\n${answer}${more ? `\n\n${more}` : ''}` };
   }
-  // Tool events stored before the item model (web/toolitem.ts) get their act, label and icon when they are read.
-  if (ev.kind === 'tool') return ev.labelKey ? ev : { ...ev, ...toolItem(ev) };
+  // Tool events get their act, label and icon as the current rules give them when they are read: events stored before
+  // the item model have none, and a stored label from older rules (web/toolitem.ts got better since) is not kept. A plan
+  // tool stored with an item from before `quiet` gets it too, so no app shows it as a step.
+  if (ev.kind === 'tool') return withCurrentItem(ev);
   // A note of another task's agent from an early version (`by: 'agent'`): Taskdesk's message, as such notes are now.
   if (ev.kind === 'user' && (ev.by as string) === 'agent') {
     const { fromTask: _t, fromOwner: _o, hop: _h, ...rest } = ev as typeof ev & { fromTask?: string; fromOwner?: string; hop?: number };
-    return { ...rest, by: 'system' };
+    return withCurrentNote({ ...rest, by: 'system' } as ChatEvent);
   }
+  if (isNoteInput(ev)) return withCurrentNote(ev);
+  if (isStepInput(ev)) return withCurrentStep(ev);
+  if (ev.kind === 'activity') return withCurrentActivity(ev);
   if (ev.kind !== 'user' || (ev.by as string) !== 'tim') return ev;
   const person = ev.person ?? owner;
   return { ...ev, by: 'person', ...(person ? { person } : {}) };

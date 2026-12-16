@@ -18,7 +18,7 @@ import { StarTick } from './StarPrompt.tsx';
 import type { TermSpec } from './Terminal.tsx';
 import { TourSignIn } from './TourSignIn.tsx';
 import { TourMore } from './TourChoice.tsx';
-import { Button, Shimmer } from './ui.tsx';
+import { Button, Shimmer, StatusMark } from './ui.tsx';
 import { reserveLoginTab } from './tourSignIn.ts';
 import { useT } from './i18n.ts';
 
@@ -158,7 +158,7 @@ export function ConnectGithub({ onKeys, onLogin, here = false }: { onKeys: (on: 
       <ul className="tour-checks">
         <li className="tour-check ok">
           <span className="tour-check-mark">
-            <I.check />
+            <StatusMark state="ok" size={20} />
           </span>
           <span className="tour-check-text">
             <b>{tr('Bug reports')}</b>
@@ -167,7 +167,7 @@ export function ConnectGithub({ onKeys, onLogin, here = false }: { onKeys: (on: 
         </li>
         <li className="tour-check warn">
           <span className="tour-check-mark">
-            <I.check />
+            <StatusMark state="done" size={20} />
           </span>
           <span className="tour-check-text">
             <b>{tr('Coding · optional')}</b>

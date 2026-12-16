@@ -3,11 +3,11 @@
    ease-out motion, none with reduced motion. */
 
 .ib-cols { position: relative; flex: 1; display: flex; min-height: 0; }
-.ib-colmain { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ib-colmain { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; --ib-gut: max(18px, calc((100% - var(--w-page)) / 2)); }
 
 .ib-cal { flex: none; width: 300px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); --cal-bg: color-mix(in srgb, var(--surface-hover) 70%, var(--bg)); background: var(--cal-bg); animation: ib-cal-in 120ms var(--ease) both; }
 .ib-cal.full { position: absolute; inset: 0; z-index: 3; width: auto; border-left: 0; --cal-bg: var(--bg); }
-@media (prefers-color-scheme: dark) { .ib-cal:not(.full) { --cal-bg: color-mix(in srgb, var(--surface-hover) 60%, var(--bg)); } }
+:where([data-theme="dark"]) .ib-cal:not(.full) { --cal-bg: color-mix(in srgb, var(--surface-hover) 60%, var(--bg)); }
 @keyframes ib-cal-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
 
 .ib-cal-head { flex: none; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 8px 10px 8px 16px; }

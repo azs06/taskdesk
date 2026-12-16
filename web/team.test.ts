@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ChatEvent, KitConnector, Task } from './api.ts';
@@ -34,6 +35,22 @@ test('multiplayer: owner-only actions on a teammate’s task are refused with wh
   assert.equal(onlyText(task('old'), 'rename'), 'Only the admin can rename this chat.');
   asAna();
   assert.equal(isMine(task('old')), true);
+});
+
+test('multiplayer: a Bot’s manager and team can archive/unarchive (Back to Bots), not other owner-only actions', () => {
+  asBen();
+  const teamBot = { ...task('b1', 'ana'), bot: { team: ['ben'] } };
+  const managedBot = { ...task('b2', 'ana'), bot: { manager: 'ben' } };
+  const otherBot = { ...task('b3', 'ana'), bot: { team: [] } };
+  const channelBot = { ...task('b4', 'ana'), channel: 'whatsapp' as const, bot: { team: ['ben'], manager: 'ben' } };
+  assert.equal(canDo(teamBot, 'archive'), true);
+  assert.equal(canDo(teamBot, 'unarchive'), true);
+  assert.equal(canDo(teamBot, 'schedule'), false);
+  assert.equal(canDo(teamBot, 'delete'), false);
+  assert.equal(canDo(managedBot, 'archive'), true);
+  assert.equal(canDo(managedBot, 'unarchive'), true);
+  assert.equal(canDo(otherBot, 'archive'), false);
+  assert.equal(canDo(channelBot, 'archive'), false);
 });
 
 test('the Mine filter keeps my tasks; Everyone keeps all', () => {
@@ -154,4 +171,14 @@ test("a teammate's message that is not on the service yet (or still queued) name
   assert.equal(authorOf({ ...queued, person: undefined, queued: false }, task), 'ana');
   single();
   assert.equal(localMessage('local-2', 'hi', 'continue', undefined, null).person, undefined);
+});
+
+test('main and side chats check permissions without flashing a warning during render (React #301)', () => {
+  const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
+  const controls = app.match(/on(?:OpenChanges|MoveTask)=\{[^?\n]+\?/g) ?? [];
+  assert.ok(controls.length >= 4);
+  for (const control of controls) {
+    assert.doesNotMatch(control, /\bdenied\(/);
+    assert.match(control, control.startsWith('onMoveTask') ? /canDo\(\w+, "place"\)/ : /canDo\(\w+, "terminal"\)/);
+  }
 });

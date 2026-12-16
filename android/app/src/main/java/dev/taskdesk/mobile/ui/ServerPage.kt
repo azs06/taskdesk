@@ -306,7 +306,7 @@ internal fun LazyListScope.updatesBlock(up: ServerUpdates, offline: Boolean, fal
     val v = u?.version ?: s?.version
     item { Spacer8() }
     if (s == null) {
-        item { if (fallback != null) InfoRow(tr(SettingsTree.Care.UPDATES), fallback) else if (!up.loaded) SkeletonRows(2) }
+        item { if (fallback != null) InfoRow(tr(SettingsTree.Care.UPDATES), fallback) else if (!up.loaded) SkeletonRows(2, trailing = SkeletonTrailing.VALUE) }
         return
     }
     item { InfoRow(tr(SettingsTree.Care.UPDATES), u?.let { ServerInfo.updateLabel(it)?.text } ?: ServerInfo.behindLabel(v?.behind?.commits) ?: fallback ?: tr("Up to date")) }
@@ -477,9 +477,9 @@ internal fun LazyListScope.networkAdvanced(b: NetworkBlocks, api: Api, pairing: 
 
     // Advanced: Shared links, folded like the web's (CarePage's fold).
     item {
-        Row(Modifier.fillMaxWidth().clickable { b.advanced = !b.advanced }, verticalAlignment = Alignment.CenterVertically) {
-            Head(tr("Advanced"))
-            Text(if (b.advanced) "▾" else "▸", color = LocalPalette.current.inkFaint, modifier = Modifier.padding(start = 6.dp, top = 18.dp)) // i18n-ignore: a fold mark
+        Row(Modifier.fillMaxWidth().clickable { b.advanced = !b.advanced }.padding(start = 16.dp, top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Advanced"), style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.inkFaint)
+            Disclosure(b.advanced, Modifier.padding(start = 6.dp))
         }
     }
     if (b.advanced) sharedLinksBlock(api)

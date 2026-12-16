@@ -89,3 +89,28 @@ export function serverTextIn(lang: Lang, s: string): string {
   cache.set(s, out);
   return out;
 }
+
+/** A server text as a key with its parts (the one item model, web/noteitem.ts NotePart), so an app translates it with
+ *  its own table: an exact key of the table, else the first template that matches (the order serverTextIn tries). A
+ *  part whose name is DEEP and that is itself a server text or a UI word becomes a sub of its own; any other part stays
+ *  a var as it came. Null when the table does not know the text (an agent's own words, an error message). */
+export function serverPart(s: string, depth = 0): { key: string; vars?: Record<string, string>; subs?: Record<string, { key: string; vars?: Record<string, string>; subs?: Record<string, unknown> }> } | null {
+  if (!s || s.length > 4000) return null;
+  if (!s.includes('##') && Object.hasOwn(DE_SERVER, s)) return { key: s };
+  if (depth > 0 && !s.includes('##') && Object.hasOwn(DE, s)) return { key: s };
+  if (depth > 3) return null;
+  for (const tpl of allTemplates()) {
+    const m = tpl.re.exec(s);
+    if (!m) continue;
+    const vars: Record<string, string> = {};
+    const subs: Record<string, NonNullable<ReturnType<typeof serverPart>>> = {};
+    tpl.names.forEach((n, i) => {
+      const v = m[i + 1];
+      const sub = DEEP.has(n) ? serverPart(v, depth + 1) : null;
+      if (sub) subs[n] = sub;
+      else vars[n] = v;
+    });
+    return { key: tpl.key, ...(Object.keys(vars).length ? { vars } : {}), ...(Object.keys(subs).length ? { subs } : {}) };
+  }
+  return null;
+}
