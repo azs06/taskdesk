@@ -295,12 +295,45 @@ struct TaskChat: View {
                                       voiceRetry: { voiceAction("voice-retry", e) },
                                       reply: d.quotable.contains(e.id) ? { startQuote(e) } : nil,
                                       showQuote: { q in showQuoted(q, reply: e.id) },
+                                      canActNotice: !isWorking && activeNoticeIds.contains(e.id),
+                                      onNoticeAction: handleNoticeAction,
                                       openTask: openTask,
                                       jobNameOf: { jobId in jobName(for: jobId) },
                                       onOpenSchedule: task?.workflow != nil ? { showBot = true } : nil)
             .equatable()
         case let .tools(list): ToolGroup(tools: list, live: isWorking && r.id == last)
         case .turn: EmptyView()
+        }
+    }
+
+    private var activeNoticeIds: Set<String> {
+        guard !isWorking else { return [] }
+        let showLimitCard = task?.pending == "limit" && task?.status == "input"
+        var out: Set<String> = []
+        for e in events.reversed() {
+            if e.kind == "user" || e.kind == "assistant" { break }
+            if (e.kind == "status" || e.kind == "error"), case .notice(let n) = e.item, let action = n.action {
+                if showLimitCard && (action.key == .switchAccount || action.key == .signIn) { continue }
+                out.insert(e.id)
+            }
+        }
+        return out
+    }
+
+    private func handleNoticeAction(_ a: ChatItem.Action) {
+        switch a.key {
+        case .retry:
+            if let text = a.arg, !text.isEmpty {
+                Task { try? await store.api.reply(taskId, text: text, mode: "continue"); _ = await store.refresh() }
+            }
+        case .switchAccount, .signIn:
+            showAccounts = true
+        case .move:
+            if let t = task, let target = store.places.first(where: { !$0.isAuto && $0.id != (t.place ?? "mac") }) {
+                move(to: target, t)
+            }
+        case .unknown:
+            break
         }
     }
 
@@ -2058,6 +2091,8 @@ struct EventView: View {
     var reply: (() -> Void)? = nil
     /// A tap on the quote a reply carries: the chat shows the quoted message.
     var showQuote: ((Quote) -> Void)? = nil
+    var canActNotice: Bool = false
+    var onNoticeAction: ((ChatItem.Action) -> Void)? = nil
     var openTask: ((String) -> Void)? = nil
     var jobNameOf: ((String?) -> String?)? = nil
     var onOpenSchedule: (() -> Void)? = nil
@@ -2156,7 +2191,7 @@ struct EventView: View {
         case "command":
             ToolGroup(tools: [event])
         case "status", "error":
-            NoteRow(event: event)
+            NoteRow(event: event, canAct: canActNotice, onAction: onNoticeAction)
         case "slash":
             SlashOutput(event: event)
         default:
@@ -2184,6 +2219,7 @@ extension EventView: Equatable {
             && (a.voiceCancel == nil) == (b.voiceCancel == nil) && (a.voiceRetry == nil) == (b.voiceRetry == nil)
             && (a.retry == nil) == (b.retry == nil) && (a.discard == nil) == (b.discard == nil)
             && (a.reply == nil) == (b.reply == nil) && (a.showQuote == nil) == (b.showQuote == nil)
+            && a.canActNotice == b.canActNotice && (a.onNoticeAction == nil) == (b.onNoticeAction == nil)
             && (a.openTask == nil) == (b.openTask == nil) && (a.onOpenSchedule == nil) == (b.onOpenSchedule == nil)
     }
 }

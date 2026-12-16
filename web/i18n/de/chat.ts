@@ -632,6 +632,7 @@ export const DE_CHAT: Record<string, string> = {
   "Next card": "Nächste Karte",
   "Previous card": "Vorherige Karte",
   "Open diff": "Diff öffnen",
+  "Move task": "Aufgabe verschieben",
   "Open schedule": "Zeitplan öffnen",
   "From {title}": "Von {title}",
   "Open task": "Aufgabe öffnen",

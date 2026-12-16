@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +39,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.taskdesk.mobile.Notes
 import dev.taskdesk.mobile.api.ChatEvent
+import dev.taskdesk.mobile.gen.Action
+import dev.taskdesk.mobile.gen.ActionKey
+import dev.taskdesk.mobile.gen.NoticeItem
 import dev.taskdesk.mobile.tr
 
 /** The icon of each name the server gives a note (web/noteitem.ts NoteIcon); core icons and Glyphs only. */
@@ -53,17 +57,36 @@ fun noteIcon(icon: String?, kind: String): ImageVector = when (icon ?: if (kind 
     else -> Icons.Filled.Info
 }
 
+fun noticeActionLabel(key: ActionKey): String? = when (key) {
+    ActionKey.RETRY -> tr("Send again")
+    ActionKey.SWITCH_ACCOUNT -> tr("Switch account")
+    ActionKey.SIGN_IN -> tr("Sign in")
+    ActionKey.MOVE -> tr("Move task")
+    ActionKey.UNKNOWN -> null
+}
+
 /** Taskdesk's own line in the chat (a status line, an error, a message Taskdesk sent in the person's place: its first
  *  line only): one line at body size like a step line, muted; a warning in its color, an error in red. */
 @Composable
-fun NoteRow(e: ChatEvent) {
+fun NoteRow(e: ChatEvent, canAct: Boolean = false, onAction: ((Action) -> Unit)? = null) {
     val p = LocalPalette.current
+    var acted by rememberSaveable(e.id) { mutableStateOf(false) }
     val tone = Notes.tone(e)
     val text = Notes.text(e).let { if (e.kind == "user") it.substringBefore('\n') else it }
     val ink = when (tone) { "danger" -> p.danger; "warn" -> p.inkMuted; else -> p.inkFaint }
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
-        Icon(noteIcon(e.icon, e.kind), contentDescription = null, tint = when (tone) { "danger" -> p.danger; "warn" -> p.warn; else -> p.inkFaint }, modifier = Modifier.padding(top = 3.dp).size(16.dp))
-        SelectionContainer { Text(text, style = MaterialTheme.typography.bodyLarge, color = ink) }
+    val action = (e.item as? NoticeItem)?.action
+    val actionLabel = if (canAct && !acted && onAction != null && action != null) noticeActionLabel(action.key) else null
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(noteIcon(e.icon, e.kind), contentDescription = null, tint = when (tone) { "danger" -> p.danger; "warn" -> p.warn; else -> p.inkFaint }, modifier = Modifier.size(16.dp))
+        SelectionContainer(Modifier.weight(1f)) { Text(text, style = MaterialTheme.typography.bodyLarge, color = ink) }
+        if (actionLabel != null && action != null && onAction != null) {
+            OutlinedButton(
+                onClick = { acted = true; onAction(action) },
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 

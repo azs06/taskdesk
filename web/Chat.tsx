@@ -77,6 +77,7 @@ const tipFor = (task: Task, action: OwnerAction, tip: string) => (canDo(task, ac
 import { foldItems, toItems, turnFilesOf, type ChatItem, type Ev, type Item } from "./chatitems.ts";
 import { filesChangedLabel, foldLabel, type ChatSteps } from "./turnfold.ts";
 import { ToolGroup } from "./ToolSteps.tsx";
+import type { Action as NoticeAction } from "../shared/contracts/chatitem.gen.ts";
 import { noteText, partText, type NoteIcon } from "./noteitem.ts";
 import { activityItem, type ActIcon } from "./activityitem.ts";
 import { stepNote } from "./stepnote.ts";
@@ -1175,21 +1176,57 @@ function AgentSentRow({ ev, taskTitle, taskId, onOpenTask }: { ev: Ev<"user">; t
   );
 }
 
+function noticeActionLabel(key: NoticeAction["key"], tr: ReturnType<typeof useT>): string {
+  switch (key) {
+    case "retry": return tr("Send again");
+    case "switchAccount": return tr("Switch account");
+    case "signIn": return tr("Sign in");
+    case "move": return tr("Move task");
+  }
+}
+
 /** Taskdesk's own line in the chat (web/noteitem.ts): a status line, an error, or the message Taskdesk sent the agent
  *  in the person's place (only its first line). One line at body size with its icon; a warning and an error in their
  *  color. Its text from the server's key in the person's language; a text without a key as it came. */
-function NoteRow({ ev }: { ev: Ev<"status"> | Ev<"error"> | Ev<"user"> }) {
+function NoteRow({ ev, canAct = false, onAction }: { ev: Ev<"status"> | Ev<"error"> | Ev<"user">; canAct?: boolean; onAction?: (a: NoticeAction) => void }) {
   const tr = useT();
+  const [acted, setActed] = useState(false);
   const fallback = ev.kind === "user" ? { icon: "retry" as const, tone: "info" as const } : ev.kind === "error" ? { icon: "danger" as const, tone: "danger" as const } : { icon: "info" as const, tone: "info" as const };
   const tone = ev.tone ?? fallback.tone;
   const Icon = NOTE_ICON[ev.icon ?? fallback.icon] ?? I.info;
   const text = ev.labelKey ? noteText(ev, (k, v) => tr(k, v)) : serverText(ev.text);
+  const action = ev.item?.type === "notice" ? ev.item.action : undefined;
+  const showAction = !!(action && canAct && !acted && onAction);
   return (
-    <div className={`note-row ${tone}`} role={tone === "danger" ? "alert" : undefined} data-ev={ev.id}>
-      <span className="note-ico" aria-hidden>
-        <Icon />
-      </span>
-      <span className="note-text">{ev.kind === "user" ? text.split("\n")[0] : text}</span>
+    <div className={`note-row ${tone}${showAction ? " has-action" : ""}`} role={tone === "danger" ? "alert" : undefined} data-ev={ev.id}>
+      {showAction && action && onAction ? (
+        <>
+          <span className="note-main">
+            <span className="note-ico" aria-hidden>
+              <Icon />
+            </span>
+            <span className="note-text">{ev.kind === "user" ? text.split("\n")[0] : text}</span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="note-action"
+            onClick={() => {
+              setActed(true);
+              onAction(action);
+            }}
+          >
+            {noticeActionLabel(action.key, tr)}
+          </Button>
+        </>
+      ) : (
+        <>
+          <span className="note-ico" aria-hidden>
+            <Icon />
+          </span>
+          <span className="note-text">{ev.kind === "user" ? text.split("\n")[0] : text}</span>
+        </>
+      )}
     </div>
   );
 }
@@ -1630,6 +1667,7 @@ export function Chat(props: {
   onReopenPreview?: () => void;
   onOpenTask?: (id: string) => boolean | void;
   onOpenDiff?: (path: string) => void;
+  onMoveTask?: () => void;
   /** Shown right under the header: a Bot's stat tiles (web/Bots.tsx). */
   top?: ReactNode;
   /** A side chat in the side panel's Side chat tab (App.tsx): no header (the tab strip above names it), its own reply
@@ -2621,6 +2659,26 @@ export function Chat(props: {
       body
     );
   };
+  const showLimitCard = task.pending === "limit" && task.status === "input";
+  const activeNoticeIds = useMemo(() => {
+    const out = new Set<string>();
+    if (task.busy || !events?.length) return out;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      if (e.kind === "user" || e.kind === "assistant") break;
+      if ((e.kind === "status" || e.kind === "error") && e.item?.type === "notice" && e.item.action) {
+        const k = e.item.action.key;
+        if (showLimitCard && (k === "switchAccount" || k === "signIn")) continue;
+        out.add(e.id);
+      }
+    }
+    return out;
+  }, [events, task.busy, showLimitCard]);
+  const handleNoticeAction = (a: NoticeAction) => {
+    if (a.key === "retry" && a.arg) void props.onReply(a.arg, "continue");
+    else if (a.key === "switchAccount" || a.key === "signIn") props.onSwitchAccount();
+    else if (a.key === "move") props.onMoveTask?.();
+  };
   /** `after`: a row that belongs under an agent text (its turn's "N files changed"), before the text's Archive button. */
   const renderItem = (it: ChatItem, after?: ReactNode): ReactNode => {
   if (it.type === "turn") return <TurnFold key={it.id} turn={it} taskId={task.id} setupSession={props.setupSession}>{(inner) => inner.map((x) => renderItem(x))}</TurnFold>;
@@ -2777,7 +2835,7 @@ export function Chat(props: {
     case "compact":
       return <CompactRow key={ev.id} ev={ev} />;
     case "status":
-      return <NoteRow key={ev.id} ev={ev} />;
+      return <NoteRow key={ev.id} ev={ev} canAct={activeNoticeIds.has(ev.id)} onAction={handleNoticeAction} />;
     case "slash":
       // A slash command's printed result (server/slashout.ts), like Claude Code's output under the prompt.
       return (
@@ -2787,7 +2845,7 @@ export function Chat(props: {
         </div>
       );
     case "error":
-      return <NoteRow key={ev.id} ev={ev} />;
+      return <NoteRow key={ev.id} ev={ev} canAct={activeNoticeIds.has(ev.id)} onAction={handleNoticeAction} />;
     default:
       return null;
   }
