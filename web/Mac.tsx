@@ -21,7 +21,7 @@ import { Button as UiButton } from "./components/ui/button.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./components/ui/collapsible.tsx";
 import { Label } from "./components/ui/label.tsx";
-import { SetGroup } from "./Settings.tsx";
+import { SetGroup, SetRow } from "./Settings.tsx";
 import { LiveAccesses } from "./LiveAccess.tsx";
 
 type Ev<K extends ChatEvent["kind"]> = Extract<ChatEvent, { kind: K }>;
@@ -613,35 +613,35 @@ function MacGuard({ guard, online }: { guard: MacGuardState | null; online: bool
     : `${guard.on ? tr(guard.paired ? "Nothing runs on the computer for the server without your approval: unlock on the computer or on your paired phone" : "Nothing runs on the computer for the server without your approval: unlock on the computer") : tr("The server runs commands, chats and tools on the computer without asking you")} · ${tr(guard.paired ? "Phone approvals on" : "Phone approvals off: phone app › Settings › Your computer › Link with your computer")}${guard.unpairQueued ? ` ${tr("(stopping, waits for the computer)")}` : ""}`;
   const can = !!guard && online && guard.setOnMac;
   return (
-    <div className="mrow" data-tip={tip}>
-      <div className="mrow-main">
-        <span className={`team-state ${guard?.on ? "ok" : guard ? "bad" : "wait"}`} />
-        <span className="set-label">{tr("Approve commands first")}</span>
-        <Badge tone={guard?.on ? "ok" : "neutral"}>{!guard ? tr("Computer offline") : `${tr(guard.on ? "On" : "Off")}${guard.live === false ? ` · ${tr("offline")}` : ""}`}</Badge>
-        {can && (
-          <Button size="sm" variant={guard.on ? "ghost" : "primary"} busy={busy === "on" || busy === "off"} disabled={!!busy && busy !== "on" && busy !== "off"} onClick={() => void go(guard.on ? "off" : "on")} tip={tr("Your computer asks you to unlock (fingerprint, face or password); only then it changes")}>
-            {tr(guard.on ? "Turn off" : "Turn on")}
-          </Button>
-        )}
-        <RowMenu label={tr("Approve commands first")} items={can && guard.paired ? [{ label: tr("Forget the phone"), run: () => void go("forget") }] : []} />
+    <>
+      <div className="mrow" data-tip={tip}>
+        <div className="mrow-main">
+          <span className={`team-state ${guard?.on ? "ok" : guard ? "bad" : "wait"}`} />
+          <span className="set-label">{tr("Approve commands first")}</span>
+          <Badge tone={guard?.on ? "ok" : "neutral"}>{!guard ? tr("Computer offline") : `${tr(guard.on ? "On" : "Off")}${guard.live === false ? ` · ${tr("offline")}` : ""}`}</Badge>
+          {can && (
+            <Button size="sm" variant={guard.on ? "ghost" : "primary"} busy={busy === "on" || busy === "off"} disabled={!!busy && busy !== "on" && busy !== "off"} onClick={() => void go(guard.on ? "off" : "on")} tip={tr("Your computer asks you to unlock (fingerprint, face or password); only then it changes")}>
+              {tr(guard.on ? "Turn off" : "Turn on")}
+            </Button>
+          )}
+          <RowMenu label={tr("Approve commands first")} items={can && guard.paired ? [{ label: tr("Forget the phone"), run: () => void go("forget") }] : []} />
+        </div>
+        {busy && busy !== "window" && <div className="mrow-note">{tr("Confirm on your computer (fingerprint, face or password)…")}</div>}
+        {error && <div className="mrow-note bad">{error}</div>}
+        {guard && online && !guard.setOnMac && <div className="mrow-note">{tr("Update Taskdesk on your computer to switch the guard there.")}</div>}
       </div>
       {guard?.on && can && guard.setWindow && (
-        <div className="mrow-main">
-          <span className="set-label">{tr("One approval on the computer lasts")}</span>
+        <SetRow label={tr("One approval on the computer lasts")} tip={tr("The Touch ID sheet on your computer says this time, so you see what you approve")}>
           <Select
             value={String(guard.window ?? 120)}
             ariaLabel={tr("One approval on the computer lasts")}
-            tip={tr("The Touch ID sheet on your computer says this time, so you see what you approve")}
             disabled={!!busy}
             onChange={(v) => void setWindow(Number(v))}
             options={GUARD_WINDOWS.map((m) => ({ value: String(m), label: windowLabel(m, tr) }))}
           />
-        </div>
+        </SetRow>
       )}
-      {busy && busy !== "window" && <div className="mrow-note">{tr("Confirm on your computer (fingerprint, face or password)…")}</div>}
-      {error && <div className="mrow-note bad">{error}</div>}
-      {guard && online && !guard.setOnMac && <div className="mrow-note">{tr("Update Taskdesk on your computer to switch the guard there.")}</div>}
-    </div>
+    </>
   );
 }
 

@@ -857,7 +857,7 @@ button.media-tile:focus-visible { outline: 2px solid var(--ink); outline-offset:
 .mrow + .mrow { border-top: 1px solid var(--line); }
 .mrow.off { opacity: 0.55; }
 .mrow-default { border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.mrow-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; }
+.mrow-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 28px; }
 .mrow-mode { margin-top: 8px; }
 .mrow-mode .seg { margin: 0; flex: 0 0 auto; }
 .mrow-name { font-size: var(--fs-sm); font-weight: 500; min-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2069,7 +2069,7 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
   .bots-sum { order: 3; flex: 1 0 100%; }
 }
 .bots-intro { max-width: 640px; margin: -6px 0 18px; color: var(--ink-muted); line-height: 1.5; }
-.bots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.bots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: var(--space-3); }
 .bot-card:hover .bot-face.big { transform: rotate(-8deg) scale(1.08); }
 .bot-face.big { font-size: var(--fs-3xl); line-height: 32px; width: 34px; transition: transform 0.2s ease; }
 .bot-card-top { display: flex; align-items: center; gap: 12px; }
@@ -2939,7 +2939,7 @@ a.ib-at:hover { text-decoration: underline; }
 .set-label-2 { flex-direction: column; align-items: flex-start; gap: 1px; }
 .set-sub { font-size: var(--fs-sm); color: var(--ink-muted); }
 .live-word { color: var(--add); }
-.set-value { flex: none; text-align: right; color: var(--ink-muted); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 8px; }
+.set-value { flex: none; text-align: right; color: var(--ink-muted); font-size: var(--fs-sm); display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); }
 .set-value:has(> .nightly-line) { flex: 0 1 auto; min-width: 0; }
 .set-value .nightly-line { min-width: 0; text-align: right; overflow-wrap: anywhere; }
 /* Row actions in settings groups are outline buttons, never bare text (docs/ui.md rule 1). */
