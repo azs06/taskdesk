@@ -7657,7 +7657,6 @@ export function App() {
           : undefined
       }
       onSwitchAccount={() => setAccounts(true)}
-      onMoveTask={placesShown && !task.incognito && !(!isMine(task) && denied(task, "place")) ? () => setPlacesOpen(true) : undefined}
       top={(() => {
         const b = task.bot || task.channel ? bots.find((x) => x.id === task.id) : undefined;
         const activeSched = !task.bot && !task.channel ? (task.workflow?.jobs ?? []).filter((j) => !j.paused) : [];
@@ -7774,7 +7773,6 @@ export function App() {
       onExport={() => void exportMarkdown(sideChat)}
       onTogglePanel={togglePanel}
       onSwitchAccount={() => setAccounts(true)}
-      onMoveTask={placesShown && !sideChat.incognito && !(!isMine(sideChat) && denied(sideChat, "place")) ? () => setPlacesOpen(true) : undefined}
       onOpenTask={openLinkedTask}
     />
   ) : null;

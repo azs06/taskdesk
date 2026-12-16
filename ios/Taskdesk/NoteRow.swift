@@ -38,29 +38,11 @@ enum Notes {
         default: return "info.circle"
         }
     }
-    /// The label of a notice's action button.
-    static func actionLabel(_ key: ChatItem.ActionKey) -> String? {
-        switch key {
-        case .retry: return tr("Send again")
-        case .switchAccount: return tr("Switch account")
-        case .signIn: return tr("Sign in")
-        case .move: return tr("Move task")
-        case .unknown: return nil
-        }
-    }
 }
 
 /// One note at body size like a step line: muted, a warning in its color, an error in red.
 struct NoteRow: View {
     let event: ChatEvent
-    var canAct = false
-    var onAction: ((ChatItem.Action) -> Void)? = nil
-    @State private var acted = false
-
-    private var noticeAction: ChatItem.Action? {
-        if case .notice(let n) = event.item { return n.action }
-        return nil
-    }
 
     var body: some View {
         let tone = Notes.tone(event)
@@ -73,15 +55,6 @@ struct NoteRow: View {
                 .foregroundStyle(tone == "danger" ? Palette.danger : tone == "warn" ? Palette.inkMuted : Palette.inkFaint)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if canAct, !acted, let action = noticeAction, let label = Notes.actionLabel(action.key), let onAction {
-                Button(label) {
-                    acted = true
-                    onAction(action)
-                }
-                .font(.caption.weight(.medium))
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
         }
         .accessibilityElement(children: .combine)
     }

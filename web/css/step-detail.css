@@ -15,7 +15,3 @@
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   border-radius: var(--radius-xs);
 }
-.note-row .note-action {
-  margin-inline-start: auto;
-  flex: none;
-}
