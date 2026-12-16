@@ -1574,11 +1574,15 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (it
   return out;
 }
 
-/** Whether the provider can run now, in one line for the switch dialog. Uses a short TTL cache unless `refresh` is true. */
-export function providerStatus(p: Provider, person?: string | null, opts?: { refresh?: boolean }): Promise<ProviderStatus> {
+const CACHEABLE_KINDS: ReadonlySet<Kind> = new Set(['antigravity', 'codex', 'openrouter', 'acp']);
+
+/** Whether the provider can run now, in one line for the switch dialog. Pass `{ cached: true }` on UI read endpoints to reuse a recent ready result for `STATUS_CACHE_MS`. */
+export function providerStatus(p: Provider, person?: string | null, opts?: { cached?: boolean; refresh?: boolean }): Promise<ProviderStatus> {
   const key = `${p.id}\0${p.kind}\0${person ?? ''}`;
   const refresh = opts?.refresh === true;
-  if (!refresh && p.kind !== 'claude') {
+  const useCache = opts?.cached === true && !refresh && CACHEABLE_KINDS.has(p.kind);
+  const cacheable = CACHEABLE_KINDS.has(p.kind);
+  if (useCache) {
     const cached = statusCache.get(key);
     if (cached && Date.now() - cached.at < STATUS_CACHE_MS) {
       const cap = takesCap(p) ? getSettings(cached.status.sharedFrom ?? person).providerCaps?.[p.id] : cached.status.cap;
@@ -1594,7 +1598,7 @@ export function providerStatus(p: Provider, person?: string | null, opts?: { ref
     if (raw.ready) {
       if (raw.usage?.length) {
         lastGoodUsage.set(usageKey, { at: now, usage: raw.usage });
-      } else if (p.kind === 'antigravity' || p.kind === 'codex' || p.kind === 'openrouter' || p.kind === 'acp') {
+      } else if (cacheable) {
         const kept = fallbackUsage(raw.usage, lastGoodUsage.get(usageKey), now);
         if (kept?.length) status = { ...raw, usage: kept };
       }
@@ -1602,7 +1606,9 @@ export function providerStatus(p: Provider, person?: string | null, opts?: { ref
     const finalStatus = takesCap(p)
       ? { ...status, cap: getSettings(status.sharedFrom ?? person).providerCaps?.[p.id], checkedAt: now }
       : status;
-    if (p.kind !== 'claude') statusCache.set(key, { at: now, status: finalStatus });
+    // Only cache ready results: a transient failure or sign-out must allow immediate retry and sign-in polling.
+    if (cacheable && finalStatus.ready) statusCache.set(key, { at: now, status: finalStatus });
+    else statusCache.delete(key);
     return finalStatus;
   }).finally(() => {
     if (statusInFlight.get(key) === run) statusInFlight.delete(key);

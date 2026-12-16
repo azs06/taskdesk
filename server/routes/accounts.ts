@@ -376,7 +376,7 @@ export function register(router: Router) {
           });
         const refresh = url.searchParams.get('refresh') === '1';
         return json(res, 200, {
-          providers: foldAccounts(await mapLimit(listProviders(), 4, (p) => providerStatus(p, ctx.person, { refresh }).then((st) => withLimit(st, ctx.person))), ctx.person),
+          providers: foldAccounts(await mapLimit(listProviders(), 4, (p) => providerStatus(p, ctx.person, { cached: !refresh, refresh }).then((st) => withLimit(st, ctx.person))), ctx.person),
           use: shownUse(getSettings().use),
           subscriptions: subscriptionsShown(ctx.person).map((p) => p.id),
           fallback: getSettings(ctx.person).fallback,
@@ -416,7 +416,7 @@ export function register(router: Router) {
       const p = listProviders().find((x) => x.id === parts[2]);
       if (!p) return json(res, 404, { error: 'No such provider' });
       const refresh = url.searchParams.get('refresh') === '1';
-      return json(res, 200, withLimit(await providerStatus(p, ctx.person, { refresh }), ctx.person));
+      return json(res, 200, withLimit(await providerStatus(p, ctx.person, { cached: !refresh, refresh }), ctx.person));
     }
     // The add-provider wizard's list: every kind and ACP agent, whether its CLI is here, and for an admin the exact
     // install command (the pinned scripts; the app never installs as root itself). `canEdit`: may add any provider.
