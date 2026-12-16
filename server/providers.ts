@@ -386,6 +386,7 @@ export function updateProvider(id: string, patch: Partial<Pick<Provider, 'name' 
   }
   if (patch.models) next.models = patch.models.map((m) => m.trim()).filter((m, j, a) => (m || next.kind === 'codex' || next.kind === 'antigravity' || next.kind === 'acp') && a.indexOf(m) === j);
   if (next.baseUrl !== list[i].baseUrl || next.key !== list[i].key || next.keyless !== list[i].keyless) providerShares.forget(id);
+  invalidateProviderStatus(id);
   list[i] = next;
   save(list);
   return withCustomKey(next);
@@ -420,6 +421,7 @@ export function agentKeyEnv(p: Provider, person: string | null | undefined): Rec
 
 export function removeProvider(id: string) {
   providerShares.forget(id);
+  invalidateProviderStatus(id);
   save(loadSaved().filter((p) => p.id !== id));
 }
 
@@ -1412,7 +1414,7 @@ export const dropModels = (id: string) => {
 };
 
 export function refreshSignInModels(p: Provider, person?: string | null) {
-  statusInFlight.delete(`${p.id}\0${p.kind}\0${person ?? ''}`);
+  invalidateProviderStatus(p.id);
   modelCache.delete(scopedModelKey(p, person));
   agyCatalogs.delete(scopedModelKey(p, person));
   tierCache.delete(`${person ?? ''}\0${p.id}`);
@@ -1525,16 +1527,83 @@ export function signedInQuiet(p: Provider, person: string | null): boolean | nul
 
 /** Deduplicates concurrent live status checks for the same provider and person (e.g. several tasks hitting a limit at once). */
 const statusInFlight = new Map<string, Promise<ProviderStatus>>();
+/** Short TTL cache for live provider status checks (harmonized with Claude accounts: prevents spawning 20+ CLIs on every page open). */
+export const STATUS_CACHE_MS = 60_000;
+/** Keep last known usage windows briefly when a live probe succeeds (ready: true) but its optional usage sub-command times out. */
+export const USAGE_FALLBACK_MS = 15 * 60_000;
+const statusCache = new Map<string, { at: number; status: ProviderStatus }>();
+const lastGoodUsage = new Map<string, { at: number; usage: UsageWindow[] }>();
 
-/** Whether the provider can run now, in one line for the switch dialog. */
-export function providerStatus(p: Provider, person?: string | null): Promise<ProviderStatus> {
+/** Drop cached provider status (and in-flight dedup) after any mutation (sign-in, key, sharing, cap, edit, remove). */
+export function invalidateProviderStatus(id?: string): void {
+  if (!id) {
+    statusCache.clear();
+    statusInFlight.clear();
+    lastGoodUsage.clear();
+    return;
+  }
+  const prefix = `${id}\0`;
+  for (const k of statusCache.keys()) if (k.startsWith(prefix)) statusCache.delete(k);
+  for (const k of statusInFlight.keys()) if (k.startsWith(prefix)) statusInFlight.delete(k);
+  for (const k of lastGoodUsage.keys()) if (k.startsWith(prefix)) lastGoodUsage.delete(k);
+}
+
+/** Pure helper: fall back to recent non-expired usage windows when a live probe succeeded but returned no usage (e.g. CLI timeout). */
+export function fallbackUsage(
+  live: UsageWindow[] | undefined,
+  cached: { at: number; usage: UsageWindow[] } | undefined,
+  now = Date.now(),
+): UsageWindow[] | undefined {
+  if (live?.length) return live;
+  if (!cached || now - cached.at > USAGE_FALLBACK_MS) return live;
+  const fresh = cached.usage.filter((w) => w.resetsAt === null || w.resetsAt > now);
+  return fresh.length ? fresh : live;
+}
+
+/** Run async work with bounded concurrency so probing many providers does not starve short CLI timeouts. */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+/** Whether the provider can run now, in one line for the switch dialog. Uses a short TTL cache unless `refresh` is true. */
+export function providerStatus(p: Provider, person?: string | null, opts?: { refresh?: boolean }): Promise<ProviderStatus> {
   const key = `${p.id}\0${p.kind}\0${person ?? ''}`;
+  const refresh = opts?.refresh === true;
+  if (!refresh && p.kind !== 'claude') {
+    const cached = statusCache.get(key);
+    if (cached && Date.now() - cached.at < STATUS_CACHE_MS) {
+      const cap = takesCap(p) ? getSettings(cached.status.sharedFrom ?? person).providerCaps?.[p.id] : cached.status.cap;
+      return Promise.resolve({ ...cached.status, ...(takesCap(p) ? { cap } : {}) });
+    }
+  }
   const pending = statusInFlight.get(key);
-  if (pending) return pending;
-  const run = computeProviderStatus(p, person).then((status) => {
-    if (!takesCap(p)) return status;
-    const cap = getSettings(status.sharedFrom ?? person).providerCaps?.[p.id];
-    return { ...status, cap, checkedAt: Date.now() };
+  if (pending && !refresh) return pending;
+  const run = computeProviderStatus(p, person).then((raw) => {
+    const now = Date.now();
+    const usageKey = `${p.id}\0${raw.limitOn ?? raw.sharedFrom ?? person ?? ''}`;
+    let status = raw;
+    if (raw.ready) {
+      if (raw.usage?.length) {
+        lastGoodUsage.set(usageKey, { at: now, usage: raw.usage });
+      } else if (p.kind === 'antigravity' || p.kind === 'codex' || p.kind === 'openrouter' || p.kind === 'acp') {
+        const kept = fallbackUsage(raw.usage, lastGoodUsage.get(usageKey), now);
+        if (kept?.length) status = { ...raw, usage: kept };
+      }
+    }
+    const finalStatus = takesCap(p)
+      ? { ...status, cap: getSettings(status.sharedFrom ?? person).providerCaps?.[p.id], checkedAt: now }
+      : status;
+    if (p.kind !== 'claude') statusCache.set(key, { at: now, status: finalStatus });
+    return finalStatus;
   }).finally(() => {
     if (statusInFlight.get(key) === run) statusInFlight.delete(key);
   });

@@ -203,7 +203,8 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
     return () => void (live = false);
   }, []);
 
-  const loadProviders = useCallback(() => {
+  const loadProviders = useCallback((refresh?: unknown) => {
+    const force = refresh === true;
     const seq = ++loadSeq.current;
     const rev = modelsUseRev();
     setProvidersLoading(true);
@@ -226,12 +227,12 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         const claudeStub = fast.providers.find((p) => p.id === 'claude');
         const vendorGroups = byVendor(fast.providers.filter((p) => p.id !== 'claude'));
         // An agent with several accounts comes folded from the whole list (provideraccount.ts statusLoader).
-        const statuses = statusLoader(api.providerStatus, () => api.providers().then((r) => r.providers));
+        const statuses = statusLoader((id) => api.providerStatus(id, force), () => api.providers(force).then((r) => r.providers));
         const collected = new Map<string, ProviderStatus>();
 
         const claudeTask = claudeStub
           ? api
-              .providerStatus(claudeStub.id)
+              .providerStatus(claudeStub.id, force)
               .then((st) => {
                 if (seq !== loadSeq.current) return;
                 collected.set(st.id, st);
@@ -281,7 +282,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         seedModels(fetchedModels ?? modelsRef.current, orderedProviders, fast.use, rev);
       })
       .catch(() => {
-        return Promise.all([api.providers(), api.models()])
+        return Promise.all([api.providers(force), api.models()])
           .then(([r, m]) => {
             if (seq !== loadSeq.current) return;
             setStubs(r.providers.map((p) => ({ id: p.id, kind: p.kind, name: p.name, ...(p.agent ? { agent: p.agent } : {}) })));
@@ -315,7 +316,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         .then((a) => (setAccounts(a), setError('')))
         .catch((e) => setError((e as Error).message))
         .finally(() => setAccountsLoading(false));
-      loadProviders();
+      loadProviders(refresh === true);
     },
     [loadProviders],
   );
@@ -505,7 +506,7 @@ export function ModelsPage({ onClose, onSaved, onSignIn }: { onClose: () => void
         sub={[a.email !== a.name ? a.email : null, a.org, a.plan, a.connectors ? tr('claude.ai connectors') : '', a.cap ? tr('Usage cap ({cap})', { cap: capText(a.cap) }) : ''].filter(Boolean).join(' · ')}
         note={a.problem ?? (a.mayUse && !a.usage && a.hasToken ? tr('not checked yet') : undefined)}
         noteBad={!!a.problem}
-        bars={a.mayUse && !a.problem && a.usage ? <LimitBars wins={claudeWins(a.usage)} /> : undefined}
+        bars={a.mayUse && !a.problem && a.usage ? <LimitBars wins={claudeWins(a.usage)} noFiveHour={a.usage.noFiveHour} /> : undefined}
         items={items}
       >
         {capFor === a.id && <CapForm a={a} onCancel={() => setCapFor(null)} onSave={(cap) => saveCap(a, cap)} />}

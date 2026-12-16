@@ -44,10 +44,14 @@ test('grants stay bound to the exact provider and preserve sharing when email is
   const current = () => registry.list('antigravity-2', admin, people)[0];
   const id = current().id;
   registry.change('antigravity-2', id, admin, people, { owner: admin.id, sharedWith: ['bob'] });
-  // Learning the email later (or missing it on a later check) updates in place and keeps sharing intact.
+  // Learning the email later (or missing it on a later check, or different casing) updates in place and keeps sharing intact.
   registry.observe('antigravity-2', admin.id, 'first@example.com');
   assert.equal(current().id, id);
   assert.equal(current().email, 'first@example.com');
+  assert.deepEqual(current().sharedWith, ['bob']);
+  registry.observe('antigravity-2', admin.id, ' First@Example.COM ');
+  assert.equal(current().id, id);
+  assert.equal(current().owner, admin.id);
   assert.deepEqual(current().sharedWith, ['bob']);
   registry.observe('antigravity-2', admin.id);
   assert.equal(current().id, id);

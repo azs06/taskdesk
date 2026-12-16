@@ -7,7 +7,7 @@ import type { Router } from './router.ts';
 import { DEMO, DEMO_CONNECTIONS, DEMO_LOGIN, allowedOrigin, json, readBody, route } from './router.ts';
 import { checkProviderAgain, googleVerificationAt, noteProviderStatus, providerLimitedUntil, resumeAfterSignIn, resumeLimited, resumeOnServerAccount } from '../runner.ts';
 import { agentSpec } from '../acpagents.ts';
-import { type Provider, type ProviderStatus, KINDS, accountsOf, orderedAccountsOf, shownProviders, baseIdOf, accountOf as providerAccount, addProvider, allModels, catalogExisting, demoPending, demoSignIn, getProvider, providerCatalog, providerModels, keyCommand, listProviders, providerEmail, providerStatus, refreshSignInModels, removeProvider, updateProvider, takesCap, noteAccountEmail } from '../providers.ts';
+import { type Provider, type ProviderStatus, KINDS, accountsOf, orderedAccountsOf, shownProviders, baseIdOf, accountOf as providerAccount, addProvider, allModels, catalogExisting, demoPending, demoSignIn, getProvider, invalidateProviderStatus, mapLimit, providerCatalog, providerModels, keyCommand, listProviders, providerEmail, providerStatus, refreshSignInModels, removeProvider, updateProvider, takesCap, noteAccountEmail } from '../providers.ts';
 import { forgetProbe, openAgent } from '../acpprobe.ts';
 import {
   reloginNow,
@@ -104,7 +104,8 @@ const withLimit = (st: ProviderStatus, person: string | null | undefined): Provi
   const limitedUntil = providerLimitedUntil(who, st.id);
   const email = st.email ?? providerEmail(getSettings(person).providerEmails?.[st.id]);
   const viewer = person && mp() && st.kind !== 'claude' ? getPerson(person) : undefined;
-  if (viewer && st.ready && !st.sharedFrom) providerShares.observe(st.id, viewer.id, email);
+  // Pass only CLI-reported identity email (st.email) to observe(): a fallback manual label must never trigger an identity/sharing reset.
+  if (viewer && st.ready && !st.sharedFrom) providerShares.observe(st.id, viewer.id, st.email);
   if (email && st.email) noteAccountEmail(person, st.id, email);
   // The person's own computer as a place: why this provider's agent cannot run there now (not installed or signed in
   // there, agentready.ts). The pickers show it for a task on that computer (web/modelpicker.ts forPlace).
@@ -373,8 +374,9 @@ export function register(router: Router) {
             fallback: getSettings(ctx.person).fallback,
             switchModes: switchModes(ctx.person),
           });
+        const refresh = url.searchParams.get('refresh') === '1';
         return json(res, 200, {
-          providers: foldAccounts(await Promise.all(listProviders().map((p) => providerStatus(p, ctx.person).then((st) => withLimit(st, ctx.person)))), ctx.person),
+          providers: foldAccounts(await mapLimit(listProviders(), 4, (p) => providerStatus(p, ctx.person, { refresh }).then((st) => withLimit(st, ctx.person))), ctx.person),
           use: shownUse(getSettings().use),
           subscriptions: subscriptionsShown(ctx.person).map((p) => p.id),
           fallback: getSettings(ctx.person).fallback,
@@ -413,7 +415,8 @@ export function register(router: Router) {
     if (parts[1] === 'providers' && parts[3] === 'status' && parts.length === 4 && method === 'GET') {
       const p = listProviders().find((x) => x.id === parts[2]);
       if (!p) return json(res, 404, { error: 'No such provider' });
-      return json(res, 200, withLimit(await providerStatus(p, ctx.person), ctx.person));
+      const refresh = url.searchParams.get('refresh') === '1';
+      return json(res, 200, withLimit(await providerStatus(p, ctx.person, { refresh }), ctx.person));
     }
     // The add-provider wizard's list: every kind and ACP agent, whether its CLI is here, and for an admin the exact
     // install command (the pinned scripts; the app never installs as root itself). `canEdit`: may add any provider.
@@ -491,6 +494,7 @@ export function register(router: Router) {
         try {
           providerShares.change(p.id, String(body.accountId ?? ''), editor, listPeople(), body);
           dropModels(p.id);
+          invalidateProviderStatus(p.id);
           return json(res, 200, { ok: true });
         } catch (e) {
           return json(res, 400, { error: (e as Error).message });
@@ -502,6 +506,7 @@ export function register(router: Router) {
         const email = typeof body.email === 'string' ? body.email.trim() : null;
         if (email !== '' && !providerEmail(email)) return json(res, 400, { error: 'Enter a valid email address.' });
         saveAccountEmail(p.id, ctx.person, email ?? '');
+        invalidateProviderStatus(p.id);
         return json(res, 200, { ok: true });
       }
       if (parts[3] === 'authorize' && parts.length === 4 && p.kind === 'openrouter') {
@@ -539,6 +544,7 @@ export function register(router: Router) {
           if (cap) providerCaps[p.id] = cap;
           else delete providerCaps[p.id];
           saveSettings({ providerCaps }, owner);
+          invalidateProviderStatus(p.id);
           checkProviderAgain(ctx.person, p.id);
           return json(res, 200, { ok: true, cap });
         } catch (e) {
@@ -548,8 +554,9 @@ export function register(router: Router) {
       if (parts[3] === 'check' && parts.length === 4 && takesCap(p)) {
         if (ctx.actor.kind === 'agent' || ctx.via) return json(res, 403, { error: 'Only a person can check an account again.' });
         if (p.kind === 'acp' && p.agent) forgetProbe(p.agent, ctx.person);
+        invalidateProviderStatus(p.id);
         checkProviderAgain(ctx.person, p.id);
-        return json(res, 200, withLimit(await providerStatus(p, ctx.person), ctx.person));
+        return json(res, 200, withLimit(await providerStatus(p, ctx.person, { refresh: true }), ctx.person));
       }
       // The demo (providers.ts demoPending): a sign-in or a key only marks the provider signed in; nothing runs or is kept.
       if (demoPending(p.id) && (parts[3] === 'login' || parts[3] === 'key')) {

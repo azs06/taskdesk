@@ -126,7 +126,7 @@ export function UsageBars({ usage }: { usage: NonNullable<Account['usage']> }) {
  *  a quiet "No … limit" in the other column, so every row's week sits under every other row's week. Each bar says when
  *  it resets on a line of its own, also while the account is far from its limit; every window with its reset time is
  *  the tooltip of both. Nothing when it reports none. */
-export function LimitBars({ wins }: { wins: Win[] }) {
+export function LimitBars({ wins, noFiveHour }: { wins: Win[]; noFiveHour?: boolean }) {
   const tr = useT();
   const fullest = (list: Win[]) => list.reduce<Win | null>((best, x) => (!best || x.pct > best.pct ? x : best), null);
   const short = fullest(wins.filter((x) => !x.long));
@@ -137,8 +137,8 @@ export function LimitBars({ wins }: { wins: Win[] }) {
   const bar = (w: Win) => <Bar label={cap(w.name)} w={{ pct: w.pct, resetsAt: w.resetsAt }} tip={tip} resetBelow />;
   return (
     <span className="acct-bars">
-      {short ? bar(short) : <span className="ubar-nolimit">{tr('No 5-hour limit')}</span>}
-      {long ? bar(long) : <span className="ubar-nolimit">{tr('No weekly limit')}</span>}
+      {short ? bar(short) : noFiveHour ? <span className="ubar-nolimit">{tr('No 5-hour limit')}</span> : <span aria-hidden="true" />}
+      {long ? bar(long) : null}
     </span>
   );
 }
