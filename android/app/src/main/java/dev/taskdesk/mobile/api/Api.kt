@@ -248,6 +248,9 @@ class Api(private val pairing: Pairing) {
         if (seen["status"] == "304") return null to (seen["etag"] ?: etag)
         return json.decodeFromString(ListSerializer(TaskItem.serializer()), text) to seen["etag"]
     }
+    suspend fun slashCommands(id: String): List<dev.taskdesk.mobile.ChatHistory.Command> =
+        json.decodeFromString(send("/api/tasks/${enc(id)}?slash=1"))
+
     /** A notification may reference an archived task outside the pages loaded on this phone. */
     suspend fun task(id: String): TaskItem = json.decodeFromString(TaskItem.serializer(), send("/api/tasks/${enc(id)}"))
 

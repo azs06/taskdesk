@@ -1335,7 +1335,47 @@ class Store(app: Application) : AndroidViewModel(app) {
         action(id, "card-command", mapOf("askId" to card.id, "index" to index)) { toast.value = Toast(tr("Command sent")) }
     }
 
+    /** Fork and side both return a chat to open. Never jump away from a chat the person selected meanwhile. */
+    fun branch(id: String, eventId: String?) {
+        val p = pairing.value ?: return
+        viewModelScope.launch {
+            var next: ChatHistory.Opened? = null
+            var created: TaskItem? = null
+            val ok = call { api ->
+                val result = if (eventId == null) api.action(id, "side") else api.action(id, "fork", mapOf("eventId" to eventId))
+                val opened = dev.taskdesk.mobile.api.json.decodeFromString<ChatHistory.Opened>(result)
+                next = opened
+                created = runCatching { api.task(opened.newTaskId) }.getOrNull()
+            }
+            if (!ok || p != pairing.value) return@launch
+            val chat = next ?: return@launch
+            chat.text?.let { Drafts.set(getApplication(), chat.newTaskId, it) }
+            created?.let { includeTask(it) }
+            if (openTask.value == id) open(chat.newTaskId)
+        }
+    }
+
+    /** Archive pages are retained across polls, so remove a deleted row explicitly. */
+    fun deleteChat(id: String) {
+        val p = pairing.value ?: return
+        action(id, "delete") {
+            if (p != pairing.value) return@action
+            tasks.value = tasks.value.filter { it.id != id }
+            Drafts.set(getApplication(), id, "")
+            Drafts.setQuote(getApplication(), id, null)
+            if (openTask.value == id) open(null)
+        }
+    }
+
+    fun archiveSide(side: TaskItem) {
+        action(side.id, "archive") {
+            if (openTask.value == side.id) open(side.sideOf)
+            toast.value = Toast(tr("Archived"), undo = { action(side.id, "unarchive") })
+        }
+    }
+
     fun archive(id: String) {
+        tasks.value.find { it.id == id && it.sideOf != null }?.let { return archiveSide(it) }
         val wf = tasks.value.firstOrNull { it.id == id }?.hasWorkflow == true
         action(id, "archive") { decided(id, if (wf) tr("Back in Scheduled") else tr("Archived"), undo = { action(id, "unarchive") }, leave = true) }
     }
@@ -1537,6 +1577,7 @@ class Store(app: Application) : AndroidViewModel(app) {
     /** A row's swipe or long-press menu: archive, unarchive, remind (in 1 hour) or unremind. The row leaves at once;
      *  Archive and the reminder say so in the toast, with Undo. */
     fun listAction(t: TaskItem, name: String) {
+        if (name == "delete") return deleteChat(t.id)
         val id = t.id
         val until = System.currentTimeMillis() + 3_600_000
         hidden.value = hidden.value + id

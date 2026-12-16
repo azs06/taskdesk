@@ -13,6 +13,7 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Duplex } from 'node:stream';
+import { slashList } from '../web/slash.ts';
 import { isPlanTool } from '../web/plan.ts';
 import { cut, toolArgs, toolItem } from '../web/toolitem.ts';
 import { DATA_DIR, eventsVersion, getEvents, getTask, isHiddenTask, listTasks, ownerOnlyTask, shownTasks, tasksVersion, type ChatEvent, type Task } from './store.ts';
@@ -350,6 +351,8 @@ const KV_VALUE_MAX = 240;
 const RESULT_MAX = 1500;
 
 const TASK_ACTIONS = new Set(['reply', 'react', 'send-now', 'cancel-queued', 'explain', 'next', 'todo', 'archive', 'unarchive', 'stop', 'resume', 'start-now', 'compact', 'clear', 'remind', 'unremind', 'place', 'card-command', 'stack-pick', 'stack-undo', 'stack-close', 'stack-ask',
+  // One chat only. routes/tasks.ts checks its normal write right per action and handover.ts checks the owner.
+  'delete', 'rewind-preview', 'rewind', 'fork', 'side', 'context', 'slash', 'handover',
   // A Bot from the phone (docs/bots.md): its settings and End Bot, a rename, and its routines (pause, resume, run now).
   'bot', 'rename', 'pause-job', 'resume-job', 'run-job',
   // Take a Bot over that its owner offered to the person, or say no (handover.ts checks it is their own click; the
@@ -903,6 +906,11 @@ export function mobileHandler(api: ApiHandler, media: Handler, whois: Whois = ta
         if (parts[0] === 'api' && parts[1] === 'tasks' && parts.length === 3 && method === 'GET') {
           const task = getTask(parts[2]);
           if (!task || !can(ctx, task, 'read')) return json(res, 404, { error: 'No such chat' });
+          // Requested only by the open composer's slash menu. Keep the session's commands out of every list poll.
+          if (url.searchParams.get('slash') === '1') {
+            if (!can(ctx, task, 'model')) return json(res, 403, { error: 'Only the owner can list session commands.' });
+            return json(res, 200, slashList(task.commands));
+          }
           return json(res, 200, listed(task));
         }
         if (parts[0] === 'api' && parts[1] === 'tasks' && parts[3] === 'events' && parts.length === 4 && method === 'GET') {

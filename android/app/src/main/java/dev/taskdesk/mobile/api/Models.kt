@@ -75,6 +75,9 @@ data class TaskItem(
     val ownerOffer: OwnerOffer? = null,
     /** A side chat: its main chat's id (server Task.sideOf); a project holds it with its main chat (Projects.kt). */
     override val sideOf: String? = null,
+    val createdAt: Double = 0.0,
+    val channel: String? = null,
+    val contextWindow: Int? = null,
 ) : ViewTask, PeopleTask, dev.taskdesk.mobile.ProjectChat {
     /** `to`: the person it is offered to; `from`: the owner who offered it; `at`: when (ms). */
     @Serializable data class OwnerOffer(val to: String = "", val from: String? = null, val at: Double? = null, val taken: Boolean? = null)
@@ -200,6 +203,7 @@ data class ChatEvent(
     val command: String? = null,
     val exitCode: Int? = null,
     val queued: Boolean? = null,
+    val uuid: String? = null,
     val act: String? = null,
     val ref: Ref? = null,
     val who: String? = null,

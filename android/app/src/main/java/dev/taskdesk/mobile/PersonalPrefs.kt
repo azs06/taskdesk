@@ -27,6 +27,7 @@ data class PersonalPrefs(
     val todoStyle: String? = null,
     /** Settings › To-dos › Show done ones (web/issues.ts doneWindowOf): "1d", "7d", "14d" (the default) or "all". */
     val doneWindow: String? = null,
+    val fullContext: Boolean = false,
 ) {
     /** The To-dos tab shows the simple checklist (also before the settings are read, and on an older server). */
     val todoSimple: Boolean get() = IssueRules.simpleStyle(todoStyle)
@@ -56,6 +57,7 @@ data class PersonalPrefs(
                 smartOrder = b("smartOrder") ?: false,
                 bots = b("bots") ?: true,
                 onlyMine = b("onlyMine") ?: false,
+                fullContext = b("fullContext") ?: false,
                 features = feats ?: if (o.containsKey("gitSeen")) emptyMap() else null,
                 gitSeen = b("gitSeen") ?: false,
                 todoStyle = (o["todoStyle"] as? JsonPrimitive)?.contentOrNull,

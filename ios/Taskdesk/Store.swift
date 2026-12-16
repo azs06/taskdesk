@@ -812,6 +812,7 @@ final class Store: ObservableObject {
         var workflows: [TaskItem]?
         var reminders: [TaskItem]?
         var archived: [TaskItem]?
+        var rolledUp: [TaskItem]?
         var pinnedTasks: [TaskItem]?
         var todos: [TodoRow]?
         var doneTodos: [TodoRow]?
@@ -861,12 +862,13 @@ final class Store: ObservableObject {
     }
 
     /// Whose pins the list shows: the person ("" in single-user mode, as the server keys them).
+    private var rolledUp: [TaskItem] { memo(\.rolledUp) { ChatHistory.rollUp(tasks) } }
     var pinWho: String { me?.person ?? "" }
     /// The viewer's Pinned group (web/pins.ts): on top of every view but Archive, out of the lists below it.
-    var pinnedTasks: [TaskItem] { memo(\.pinnedTasks) { Pins.group(tasks.filter { shown($0) }, pinWho) } }
+    var pinnedTasks: [TaskItem] { memo(\.pinnedTasks) { Pins.group(rolledUp.filter { shown($0) }, pinWho) } }
     func isPinned(_ t: TaskItem) -> Bool { Pins.isPinned(t, pinWho) }
     /// Handovers offered to me (web/takeover.ts withOffers): on top of every view but Archive, above the pins.
-    var offeredTasks: [TaskItem] { tasks.filter { $0.offered(to: me?.person) && shown($0) } }
+    var offeredTasks: [TaskItem] { rolledUp.filter { $0.offered(to: me?.person) && shown($0) } }
     func isOffered(_ t: TaskItem) -> Bool { t.offered(to: me?.person) }
     /// Pin or unpin a task for me (anyone who can read it may; it changes only my own pin).
     func setPin(_ t: TaskItem, _ on: Bool) async {
@@ -884,7 +886,7 @@ final class Store: ObservableObject {
         _ = await run(t.id, "seen", body: ["unread": unread], patch: patch)
     }
 
-    private func inView(_ v: Section4) -> [TaskItem] { tasks.filter { $0.view == v && shown($0) } }
+    private func inView(_ v: Section4) -> [TaskItem] { rolledUp.filter { $0.view == v && shown($0) } }
 
     /// The Mine / Everyone filter. Mine keeps my tasks; a teammate's Bot shows there only in Needs you, when it asks me.
     func shown(_ t: TaskItem) -> Bool {

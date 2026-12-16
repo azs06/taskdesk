@@ -527,6 +527,8 @@ private fun SwipeRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    var delete by remember(t.id) { mutableStateOf(false) }
+    if (delete && act != null) DeleteChatDialog(t, { delete = false }) { act(t, "delete") }
     val pinItem: @Composable () -> Unit = {
         if (pin != null) DropdownMenuItem(text = { Text(if (pinned) tr("Unpin") else tr("Pin")) }, onClick = { menu = false; pin(t, !pinned) })
         if (seen != null) DropdownMenuItem(text = { Text(if (unread) tr("Mark as read") else tr("Mark as unread")) }, onClick = { menu = false; seen(t, !unread) })
@@ -577,6 +579,7 @@ private fun SwipeRow(
             actions.trailing?.let { (name, label) ->
                 DropdownMenuItem(text = { Text(rowActionLabel(label)) }, onClick = { menu = false; act(t, name) })
             }
+            DropdownMenuItem(text = { Text(tr("Delete"), color = p.danger) }, onClick = { menu = false; delete = true })
         }
     }
 }

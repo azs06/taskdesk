@@ -143,8 +143,9 @@ struct TaskItem: Codable, Identifiable, Equatable {
     /// Waiting for room (server/placement.ts): neither the server nor the person's computer has room; Start now
     /// (POST /api/tasks/:id/start-now) starts it on the server.
     var placeWait: PlaceWait?
-    /// A side chat: its main chat's id (server store.ts). The list does not split side chats out yet; a project counts
-    /// a side chat as its main chat's (Projects.swift).
+    var contextWindow: Int?
+    var channel: String?
+    /// A side chat's parent. Projects and the chat list group the tabs under it.
     var sideOf: String?
 
     struct PlaceWait: Codable, Equatable { var since: Double; var reason: String }
@@ -531,6 +532,7 @@ struct ChatEvent: Codable, Identifiable, Equatable {
     var person: String?
     /// A reply sent while the agent works that it has not read yet ("Queued": Send now or Cancel).
     var queued: Bool?
+    var uuid: String?
     /// Send now was pressed: the agent's step is being stopped and it reads this at once ("Sending now…").
     var sendingNow: Bool?
     /// An "Explain" click (asks.ts explainText): answers no card, so the open done card stays at the bottom.

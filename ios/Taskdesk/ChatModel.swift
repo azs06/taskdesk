@@ -23,6 +23,8 @@ struct ChatStoreView: Equatable {
     var flash: Store.Flash?
     var sharedInto: Store.SharedInto?
     var paired = false
+    var tabs: [TaskItem] = []
+    var fullContext = false
 }
 
 /// Everything the chat shows that is worked out from its events, in one pass whenever the events, the sent replies,
@@ -216,7 +218,8 @@ final class ChatModel: ObservableObject {
     private func snapshot() -> ChatStoreView {
         ChatStoreView(task: store.task(taskId), me: store.me, offline: store.offline, people: store.people, places: store.places,
                       browser: store.hasBrowser, bot: store.bot(taskId), flash: store.flash, sharedInto: store.sharedInto,
-                      paired: store.pairing != nil)
+                      paired: store.pairing != nil, tabs: ChatHistory.tabs(store.task(taskId), store.tasks),
+                      fullContext: store.personal?.fullContext == true)
     }
 
     private func key() -> DeriveKey {

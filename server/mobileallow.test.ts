@@ -114,7 +114,7 @@ test('the phone reads the Bots list, nothing more of the Bots API', () => {
 
 test('the phone manages a Bot: settings, End Bot, rename, its routines', () => {
   for (const a of ['bot', 'rename', 'pause-job', 'resume-job', 'run-job']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), true, a);
-  for (const a of ['unschedule', 'delete', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
+  for (const a of ['unschedule', 'command', 'terminal']) assert.equal(ok('POST', `/api/tasks/t1/${a}`), false, a);
 });
 
 test('the phone starts a task that waits for room and says the computer closes', () => {
@@ -186,7 +186,18 @@ test('the phone reads the models and sets the model of a task, nothing more', ()
   assert.equal(ok('POST', '/api/tasks/t1/model'), true);
   assert.equal(ok('POST', '/api/tasks/t1/traits'), true);
   assert.equal(ok('GET', '/api/tasks/t1/traits'), false);
-  assert.equal(ok('POST', '/api/tasks/t1/context'), false);
+  assert.equal(ok('POST', '/api/tasks/t1/context'), true);
+});
+
+test('phone history, side chats, commands and handover are exact per-chat POST actions', () => {
+  for (const action of ['delete', 'rewind-preview', 'rewind', 'fork', 'side', 'context', 'slash', 'handover']) {
+    const path = '/api/tasks/t1/' + action;
+    assert.equal(ok('POST', path), true, action);
+    for (const method of ['GET', 'DELETE', 'PUT']) assert.equal(ok(method, path), false, method + ' ' + action);
+    assert.equal(ok('POST', path + '/other'), false);
+    assert.equal(ok('POST', '/api/tasks/' + action), false);
+    assert.equal(ok('POST', '/api/other/t1/' + action), false);
+  }
 });
 
 test('the phone may read the Usage page and pick a Claude account\'s plan (the route checks who may)', () => {

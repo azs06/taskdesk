@@ -53,6 +53,7 @@ struct TaskListView: View {
     /// Back from a tile page (Later, Scheduled, Archived) to Chats: Chats comes back scrolled to the tiles at its end,
     /// where the person left it, instead of at its top (the tile pages share Chats' list, so its place is lost).
     @State private var backToTiles = false
+    @State private var deleting: TaskItem?
     @State private var showNew = false
     /// New task in a project (a project's header menu or its page): New task opens preset to it.
     @State private var newProject: ProjectsInfo.Project?
@@ -279,6 +280,9 @@ struct TaskListView: View {
                 .environmentObject(store)
             }
         }
+        .modifier(ChatDelete(task: $deleting, store: store) { id in
+            if selected == id { selected = nil }
+        })
         .sheet(isPresented: $showSettings) { SettingsView() }
         // Add server… (the pairing screen as a sheet), and another server becoming current (the switcher, Settings ›
         // Server): the open task and the page beside it were the old server's. One modifier, so this long chain stays
@@ -1438,7 +1442,10 @@ struct TaskListView: View {
                 Button(tr("Mark as unread"), systemImage: "envelope.badge") { Task { await store.markSeen(t, unread: true) } }
             }
         }
-        if own { ownMenu(t) }
+        if own {
+            ownMenu(t)
+            Button(tr("Delete"), systemImage: "trash", role: .destructive) { deleting = t }.disabled(store.offline)
+        }
     }
 
     @ViewBuilder private func ownMenu(_ t: TaskItem) -> some View {

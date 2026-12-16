@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
                 // cannot work: the list shows its shadow rows and no count, instead of everyone's tasks for a moment
                 // before it switches to mine.
                 val listMe = me ?: savedMe
-                val listTasks = if (listMe == null) emptyList() else tasks
+                val listTasks = remember(listMe, tasks) { if (listMe == null) emptyList() else ChatHistory.rollUp(tasks) }
                 val listLoaded = loaded && listMe != null
                 val needs = TeamRule.needsMe(listTasks, Viewer.of(listMe)).size
                 // To-dos: the board (IssuesScreen) when this Taskdesk has it for the phone (GET /api/issues answers), else the plain list.
@@ -538,6 +538,22 @@ class MainActivity : ComponentActivity() {
                                 ChatScreen(
                                     tasks.firstOrNull { it.id == id }, events, sending, error,
                                     boxId = id,
+                                    tabs = remember(id, tasks) { tasks.find { it.id == id }?.let { ChatHistory.tabs(it, tasks) }.orEmpty() },
+                                    own = tasks.find { it.id == id }?.let { TeamRule.isMine(it, Viewer.of(me)) } == true,
+                                    fullContext = personal.fullContext,
+                                    people = people.values.toList(),
+                                    openChat = store::open,
+                                    archiveSide = store::archiveSide,
+                                    branch = { eventId -> store.branch(id, eventId) },
+                                    deleteChat = { store.deleteChat(id) },
+                                    navigate = { page ->
+                                        store.open(null)
+                                        if (page != "search") {
+                                            store.setTab(Store.Tab.SETTINGS)
+                                            if (page == "connectors") subpage.value = page
+                                            else dev.taskdesk.mobile.ui.SettingsNav.page = page.takeIf { it.isNotBlank() }
+                                        }
+                                    },
                                     chatLoaded = chatLoaded,
                                     loadError = chatLoadError,
                                     onRetryLoad = store::reloadChat,

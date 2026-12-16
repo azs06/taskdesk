@@ -63,6 +63,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Spacer
+import dev.taskdesk.mobile.ChatHistory
 import dev.taskdesk.mobile.Drafts
 import dev.taskdesk.mobile.VoiceOutbox
 import dev.taskdesk.mobile.VoiceRules
@@ -215,6 +216,15 @@ fun ChatScreen(
     setupAction: (@Composable () -> Unit)? = null,
     /** The open task's id, also before its row is loaded: the reply box's recording belongs to it (Recordings). */
     boxId: String = task?.id.orEmpty(),
+    tabs: List<TaskItem>,
+    own: Boolean,
+    fullContext: Boolean,
+    people: List<dev.taskdesk.mobile.api.PersonItem>,
+    openChat: (String) -> Unit,
+    archiveSide: (TaskItem) -> Unit,
+    branch: (String?) -> Unit,
+    deleteChat: () -> Unit,
+    navigate: (String) -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val p = LocalPalette.current
@@ -291,6 +301,68 @@ fun ChatScreen(
         dock.done?.let { d ->
             val st = d.nextSteps.orEmpty()
             st.indices.filter { !st[it].isRemind }.getOrNull(i)?.let { cards.next(d, listOf(it)) }
+        }
+    }
+    val editable = task != null && own && !offline && previewApi != null
+    val canAdd = editable && !archived && task?.channel == null && task?.incognito != true
+    var deleting by remember(boxId) { mutableStateOf(false) }
+    var handover by remember(boxId) { mutableStateOf(false) }
+    var clear by remember(boxId) { mutableStateOf(false) }
+    var help by remember(boxId) { mutableStateOf(false) }
+    var rewind by remember(boxId) { mutableStateOf<ChatEvent?>(null) }
+    var choosing by remember(boxId) { mutableStateOf(false) }
+    val checkpoints = remember(events, task?.provider) { if (task == null) emptyList() else events.filter { ChatHistory.checkpoint(task, it) }.asReversed() }
+    val slash = editable && quote == null && files.isEmpty() && draft.startsWith("/")
+    var commands by remember(boxId) { mutableStateOf<List<ChatHistory.Command>?>(null) }
+    var slashError by remember(boxId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(slash, boxId) {
+        val api = previewApi
+        if (slash && api != null) {
+            slashError = null
+            try { commands = api.slashCommands(boxId) }
+            catch (e: Exception) { slashError = e.message ?: tr("Try again") }
+        }
+    }
+    fun pick(command: ChatHistory.Command) {
+        val text = draft
+        fun submit(action: String, data: Map<String, Any?> = emptyMap()) {
+            actions.act(action, data) { if (it && draft == text) draft = "" }
+        }
+        when (command.run.kind) {
+            "agent" -> draft = "/" + command.name + " "
+            "output" -> submit("slash", mapOf("name" to command.name))
+            "clear" -> clear = true
+            "command" -> {
+                when (command.run.id) {
+                    "compact" -> return submit("compact")
+                    "rewind" -> choosing = true
+                    "model" -> { actions.loadModels(); picking = true }
+                    "report-bug" -> actions.reportBug()
+                    "account" -> navigate("accounts")
+                    "settings" -> navigate("")
+                    "connectors", "search" -> navigate(command.run.id)
+                    "help" -> help = true
+                    else -> { slashError = tr("Open this command on your computer."); return }
+                }
+                draft = ""
+            }
+        }
+    }
+    if (deleting && editable) DeleteChatDialog(task, { deleting = false }, deleteChat)
+    if (handover && editable) HandoverDialog(task, people, { handover = false }) {
+        actions.act("handover", mapOf("to" to it)) {}
+    }
+    if (clear && editable) ClearChatDialog({ clear = false }) {
+        val previous = draft
+        actions.act("clear", emptyMap()) { if (it && previous == draft && previous.startsWith("/")) draft = "" }
+    }
+    if (help) HelpCommandsDialog(commands.orEmpty()) { help = false }
+    if (choosing && editable) CheckpointDialog(checkpoints, { choosing = false }) { rewind = it }
+    if (editable) rewind?.let { event ->
+        RewindDialog(previewApi, boxId, event, { rewind = null }) { text ->
+            if (text != null) { draft = Drafts.merge(text, draft); focusAsk++ }
+            rewind = null
+            onRetryLoad()
         }
     }
     // A tap on a quote: the chat scrolls to the message it quotes (by id, else the newest with that excerpt before the
@@ -399,6 +471,7 @@ fun ChatScreen(
             }
         },
         topBar = {
+            Column {
             TopAppBar(
                 title = {
                     Column {
@@ -459,6 +532,18 @@ fun ChatScreen(
                                 if (ChatMenu.stops(task)) DropdownMenuItem(text = { Text(tr("Stop")) }, onClick = { menu = false; actions.stop() })
                                 else if (task.pending in setOf("stopped", "error", "limit")) DropdownMenuItem(text = { Text(tr("Resume")) }, onClick = { menu = false; actions.resume() })
                                 if (task.isBot && botSheet != null) DropdownMenuItem(text = { Text(tr("Bot settings")) }, onClick = { menu = false; working = true })
+                                if (canAdd) DropdownMenuItem(text = { Text(tr("New side chat")) }, onClick = { menu = false; branch(null) })
+                                if (editable) {
+                                    if (task.incognito != true && (task.provider ?: "claude") == "claude") {
+                                        val full = task.contextWindow?.let { it >= 1_000_000 } ?: (fullContext && task.channel != "whatsapp")
+                                        DropdownMenuItem(text = { Text(if (full) tr("Context window: 400k for this chat") else tr("Context window: 1M for this chat")) },
+                                            onClick = { menu = false; actions.act("context", mapOf("window" to if (full) "default" else "full")) {} })
+                                    }
+                                    if (task.incognito != true && task.channel == null && !task.isBot && task.owner != null && people.any { it.id != task.owner })
+                                        DropdownMenuItem(text = { Text(tr("Hand over to…")) }, onClick = { menu = false; handover = true })
+                                    DropdownMenuItem(text = { Text(tr("Rewind")) }, onClick = { menu = false; choosing = true })
+                                    if (task.incognito != true) DropdownMenuItem(text = { Text(tr("Clear conversation")) }, onClick = { menu = false; clear = true })
+                                }
                                 DropdownMenuItem(text = { Text(tr("Rename")) }, onClick = { menu = false; renaming = true })
                                 // Compact the session now (Claude Code's /compact), only while the agent is idle.
                                 if (developer && ChatMenu.compacts(task)) DropdownMenuItem(
@@ -484,6 +569,7 @@ fun ChatScreen(
                                 }
                                 if (!archived && task.incognito != true) DropdownMenuItem(text = { Text(tr("Model…")) }, onClick = { menu = false; actions.loadModels(); picking = true })
                                 DropdownMenuItem(text = { Text(tr("Export as Markdown")) }, onClick = { menu = false; actions.exportMarkdown() })
+                                if (editable) DropdownMenuItem(text = { Text(tr("Delete"), color = p.danger) }, onClick = { menu = false; deleting = true })
                                 DropdownMenuItem(text = { Text(tr("Report a bug")) }, onClick = { menu = false; actions.reportBug() })
                             }
                         }
@@ -491,6 +577,8 @@ fun ChatScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = p.bg),
             )
+            SideTabs(tabs, boxId, openChat, if (editable) archiveSide else null, if (canAdd) ({ branch(null) }) else null)
+            }
         },
         bottomBar = {
             Column(Modifier.background(p.bg).navigationBarsPadding().imePadding().fillMaxWidth().wrapContentWidth().widthIn(max = dev.taskdesk.mobile.Wide.READABLE.dp).fillMaxWidth()) {
@@ -506,18 +594,23 @@ fun ChatScreen(
                 quote?.let { q ->
                     QuoteBlock(q, onClick = { showQuoted(q, quoteId) }, onRemove = { setQuote(null) }, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp))
                 }
+                if (slash) {
+                    slashError?.let { Text(it, color = p.danger, modifier = Modifier.padding(horizontal = 16.dp)) }
+                    ChatCommandMenu(ChatHistory.matches(draft, commands.orEmpty()), ::pick)
+                }
                 ReplyBox(
                     placeholder = dock.ask?.let { a -> a.input?.placeholder ?: tr("Answer") } ?: tr("Reply"),
                     text = draft,
                     onText = { draft = it },
                     files = files,
                     onFiles = { files = it },
-                    canSend = !sending && !offline && task != null,
+                    canSend = !sending && !offline && task != null && !(slash && commands == null && slashError == null),
                     voice = voiceOn,
                     // The box answers the open question card (askId), as on the web; else a plain reply. Text that was not
                     // sent comes back into the box.
                     // The quote goes first (Quotes.withQuote); text that was not sent comes back with its quote above the box.
-                    onSend = {
+                    onSend = send@{
+                        if (slash) ChatHistory.local(draft, commands.orEmpty())?.let { pick(it); return@send }
                         val text = Quotes.withQuote(draft.trim(), quote)
                         reply.send(text, dock.ask?.id, files, null) { back ->
                             val (q, rest) = Quotes.split(back)
@@ -563,6 +656,8 @@ fun ChatScreen(
                         e,
                         // Shared server: the name above a message someone else typed.
                         author = if (e.kind == "user" && e.by == "person" && e.person != null && me != null && e.person != me) nameOf(e.person) else null,
+                        onFork = if (editable && task.incognito != true && ChatHistory.message(e)) ({ branch(e.id) }) else null,
+                        onRewind = if (editable && ChatHistory.checkpoint(task, e)) ({ rewind = e }) else null,
                         onQuote = { q -> showQuoted(q, reply = e.id) },
                         onReply = if (task != null && !archived && !offline && Quotes.quotable(e, picks)) ({
                             setQuote(Quote(Quotes.whoOf(e.kind, e.by, e.person, me, nameOf), Quotes.excerptOf(e.text.orEmpty())), e.id)
@@ -694,22 +789,24 @@ fun QuoteBlock(quote: Quote, onClick: (() -> Unit)?, onRemove: (() -> Unit)? = n
 
 /** A long press on a message: Reply (quote it above the reply box) and Copy. */
 @Composable
-private fun ReplyMenu(text: String, onReply: (() -> Unit)?, content: @Composable () -> Unit) {
-    if (onReply == null) { content(); return }
+private fun ReplyMenu(text: String, onReply: (() -> Unit)?, onFork: (() -> Unit)? = null, onRewind: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    if (onReply == null && onRewind == null && onFork == null) { content(); return }
     var open by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
     Box(Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { dev.taskdesk.mobile.Haptics.longPress(haptic); open = true }) }) {
         content()
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(tr("Reply")) }, leadingIcon = { Icon(Glyphs.Reply, null) }, onClick = { open = false; onReply() })
+            if (onFork != null) DropdownMenuItem(text = { Text(tr("Fork")) }, onClick = { open = false; onFork() })
+            if (onRewind != null) DropdownMenuItem(text = { Text(tr("Rewind")) }, onClick = { open = false; onRewind() })
+            if (onReply != null) DropdownMenuItem(text = { Text(tr("Reply")) }, leadingIcon = { Icon(Glyphs.Reply, null) }, onClick = { open = false; onReply() })
             DropdownMenuItem(text = { Text(tr("Copy")) }, onClick = { open = false; clipboard.setText(AnnotatedString(text)) })
         }
     }
 }
 
 @Composable
-private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> Unit = {}, onReply: (() -> Unit)? = null) {
+private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> Unit = {}, onReply: (() -> Unit)? = null, onFork: (() -> Unit)? = null, onRewind: (() -> Unit)? = null) {
     val p = LocalPalette.current
     when (e.kind) {
         // A teammate's message (author set) sits on the left with its name on top; mine stay on the right (web/Chat.tsx).
@@ -723,7 +820,7 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
             val refs = remember(e.text) { Attachments.imageRefs(e.text.orEmpty()) }
             Column(horizontalAlignment = if (author == null) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 author?.let { Text(it, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = p.inkMuted) }
-                ReplyMenu(body, onReply) {
+                ReplyMenu(body, onReply, onFork, onRewind) {
                 Column(Modifier.widthIn(max = 320.dp).background(p.bubble, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     quote?.let { q -> QuoteBlock(q, onClick = { onQuote(q) }) }
                     e.voice?.let { v ->
@@ -755,6 +852,7 @@ private fun EventRow(e: ChatEvent, author: String? = null, onQuote: (Quote) -> U
         "tool" -> ToolGroup(listOf(e))
         "error" -> Text(e.text.orEmpty(), color = p.danger, style = MaterialTheme.typography.bodyMedium)
         "command" -> Text("$ " + (e.label ?: e.command.orEmpty()) + (e.exitCode?.let { " · " + tr("exit {code}", "code" to it) } ?: ""), style = MaterialTheme.typography.bodyLarge, color = p.inkFaint)
+        "slash" -> Markdown(e.text.orEmpty(), Modifier.fillMaxWidth())
         "orchestrator" -> OrchestratorRow(e)
         else -> {
             val text = e.text ?: e.summary ?: return

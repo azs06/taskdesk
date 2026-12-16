@@ -133,6 +133,18 @@ struct TaskChat: View {
     /// The setup session's chat: the checklist's open items (nil for every other chat), and its sheet.
     @State private var setupOpen: Int?
     @State private var showSetup = false
+    @State private var deleting: TaskItem?
+    @State private var rewindTarget: ChatRewindTarget?
+    @State private var handingOver = false
+    @State private var clearConversation = false
+    @State private var commands: [ChatHistory.Command]?
+    @State private var commandPage: CommandPage?
+    @State private var branching = false
+    @State private var visible = false
+    private enum CommandPage: String, Identifiable {
+        case settings, connectors, search, help
+        var id: String { rawValue }
+    }
     /// The bug report sheet (BugReport.swift): from the menu (…), or an offer card's "See it first".
     @State private var bugReport: BugReportRequest?
     /// Export as Markdown: the server renders the chat (GET /api/tasks/:id/export.md, web/exportmd.ts), the share sheet sends the file.
@@ -325,7 +337,8 @@ struct TaskChat: View {
                                                       voiceCancel: { voiceAction("voice-cancel", e) },
                                                       voiceRetry: { voiceAction("voice-retry", e) },
                                                       reply: d.quotable.contains(e.id) ? { startQuote(e) } : nil,
-                                                      showQuote: { q in showQuoted(q, reply: e.id) })
+                                                      showQuote: { q in showQuoted(q, reply: e.id) },
+                                                      fork: forkAction(e), rewind: rewindAction(e))
                             .equatable()
                         case let .tools(list): ToolGroup(tools: list, live: isWorking && r.id == allRows.last?.id)
                         }
@@ -491,6 +504,7 @@ struct TaskChat: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                sideTabs
                 topicBar
                     // The note after a decision ("Sent · nothing else needs you", Undo, Next) as a small pill in the title
                     // line for 3 s: it covers no button of the top bar and no option of a card. A swipe or a tap on it
@@ -569,6 +583,28 @@ struct TaskChat: View {
             // instead of sitting in a nested, folded "⋯" row.
             ToolbarItemGroup(placement: .secondaryAction) { menuItems }
         }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .modifier(ChatDelete(task: $deleting, store: store) { _ in if visible { close() } })
+        .sheet(item: $rewindTarget) { target in
+            if let api = store.api {
+                RewindSheet(api: api, id: taskId, messages: target.messages, restored: restoreDraft)
+            }
+        }
+        .sheet(item: $commandPage) { page in commandView(page).environmentObject(store) }
+        .confirmationDialog(tr("Hand over to…"), isPresented: $handingOver, titleVisibility: .visible) {
+            ForEach(recipients) { person in
+                Button(person.id == task?.owner ? tr("Take back offer") : person.name) {
+                    Task { await store.run(taskId, "handover", body: ["to": person.id]) }
+                }
+            }
+        }
+        .alert(tr("Clear conversation"), isPresented: $clearConversation) {
+            Button(tr("Cancel"), role: .cancel) {}
+            Button(tr("Clear conversation"), role: .destructive) {
+                Task { await runCommandAction("clear") }
+            }
+        } message: { Text(tr("Start a new conversation in this chat (its messages stay)")) }
         .sheet(isPresented: $showAccounts) { AccountSwitchView(login: task?.limitLogin == true, taskId: taskId) }
         .sheet(isPresented: $showBot) { BotSheet(taskId: taskId).environmentObject(store) }
         .sheet(isPresented: $showSetup, onDismiss: { Task { setupOpen = await SetupChecklist.openCount(store.api, taskId: taskId) } }) {
@@ -1240,6 +1276,10 @@ struct TaskChat: View {
     private var composerContent: some View {
         VStack(spacing: 4) {
             if let error { Text(error).font(.caption).foregroundStyle(Palette.danger) }
+            if slash {
+                ChatCommandMenu(items: ChatHistory.matches(draft, commands ?? []), pick: choose)
+                    .task { if commands == nil { _ = await loadCommands() } }
+            }
             DictationStatus(dictation: dictation, quietWhileRecording: true)
             DictationJobStatus(box: taskId)
             if let q = quote {
@@ -1418,6 +1458,23 @@ struct TaskChat: View {
     /// Priority and moving to another place: the owner's alone (server/authz.ts), so they show only on my own tasks.
     /// Later and Archive are in the top bar.
     @ViewBuilder private func ownerActions(_ t: TaskItem) -> some View {
+        if !store.offline {
+            Section {
+                if canAddSide { Button(tr("New side chat"), systemImage: "plus.bubble") { branch(nil) }.disabled(branching) }
+                if t.incognito != true, (t.provider ?? "claude") == "claude" {
+                    let full = t.contextWindow.map { $0 >= 1_000_000 } ?? (model.seen.fullContext && t.channel != "whatsapp")
+                    Button(full ? tr("Context window: 400k for this chat") : tr("Context window: 1M for this chat"), systemImage: "text.alignleft") {
+                        Task { await store.run(taskId, "context", body: ["window": full ? "default" : "full"]) }
+                    }
+                }
+                if t.incognito != true, t.channel == nil, t.bot == nil, t.owner != nil, !recipients.isEmpty {
+                    Button(tr("Hand over to…"), systemImage: "person.2") { handingOver = true }
+                }
+                Button(tr("Rewind"), systemImage: "backward.end") { chooseCheckpoint() }
+                if t.incognito != true { Button(tr("Clear conversation"), systemImage: "text.badge.minus") { clearConversation = true } }
+                Button(tr("Delete"), systemImage: "trash", role: .destructive) { deleting = t }
+            }
+        }
         // Rename and the model: the task action `rename` / `model` (server routes/tasks.ts), as Android's chat menu.
         Section {
             Button(tr("Rename"), systemImage: "pencil") { newTitle = t.title; renaming = true }
@@ -1668,6 +1725,7 @@ struct TaskChat: View {
     private func archive() {
         let id = taskId
         let s = store
+        if let side = task, side.sideOf != nil { archiveSide(side); return }
         let note = task?.isWorkflow == true ? tr("Back in Scheduled") : tr("Archived")
         Haptics.decide()
         Task { await s.run(id, "archive") }
@@ -1773,6 +1831,11 @@ struct TaskChat: View {
             let said = await dictation.finish(api: store.api)
             draft = dictation.boxText(said)
             sending = false
+        }
+        if slash {
+            let text = draft
+            guard let list = await loadCommands(), text == draft else { return }
+            if let command = ChatHistory.local(text, list) { choose(command); return }
         }
         // The box answers the focused card of the dock (docs/cards.md §1), never silently the newest one.
         send(draft, askId: focusedAsk?.id, attach: true)
@@ -1997,6 +2060,8 @@ struct EventView: View {
     var reply: (() -> Void)? = nil
     /// A tap on the quote a reply carries: the chat shows the quoted message.
     var showQuote: ((Quote) -> Void)? = nil
+    var fork: (() -> Void)? = nil
+    var rewind: (() -> Void)? = nil
 
     var body: some View {
         switch event.kind {
@@ -2034,7 +2099,7 @@ struct EventView: View {
                             .foregroundStyle(userInk)
                             .background(userFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .replyMenu(reply, copy: shown)
+                            .modifier(ReplyMenu(reply: reply, copy: shown, fork: fork, rewind: rewind))
                     }
                     if !picked.picks.isEmpty { PickedList(picks: picked.picks) }
                     MediaList(paths: media)
@@ -2048,6 +2113,8 @@ struct EventView: View {
                 .opacity(sending ? 0.55 : 1)
                 if author != nil { Spacer(minLength: 48) }
             }
+        case "slash":
+            Markdown(text: event.text ?? "").font(.callout)
         case "assistant":
             VStack(alignment: .leading, spacing: 10) {
                 // With a Reply menu the long press opens it (Reply, Copy) instead of the text's own selection.
@@ -2099,6 +2166,7 @@ extension EventView: Equatable {
             && (a.sendNow == nil) == (b.sendNow == nil) && (a.cancelQueued == nil) == (b.cancelQueued == nil)
             && (a.voiceCancel == nil) == (b.voiceCancel == nil) && (a.voiceRetry == nil) == (b.voiceRetry == nil)
             && (a.retry == nil) == (b.retry == nil) && (a.discard == nil) == (b.discard == nil)
+            && (a.fork == nil) == (b.fork == nil) && (a.rewind == nil) == (b.rewind == nil)
             && (a.reply == nil) == (b.reply == nil) && (a.showQuote == nil) == (b.showQuote == nil)
     }
 }
@@ -2621,10 +2689,14 @@ struct MediaView: View {
 private struct ReplyMenu: ViewModifier {
     let reply: (() -> Void)?
     let copy: String
+    var fork: (() -> Void)? = nil
+    var rewind: (() -> Void)? = nil
     @ViewBuilder func body(content: Content) -> some View {
-        if let reply {
+        if reply != nil || fork != nil || rewind != nil {
             content.contextMenu {
-                Button(tr("Reply"), systemImage: "arrowshape.turn.up.left", action: reply)
+                if let fork { Button(tr("Fork"), systemImage: "arrow.triangle.branch", action: fork) }
+                if let rewind { Button(tr("Rewind"), systemImage: "backward.end", action: rewind) }
+                if let reply { Button(tr("Reply"), systemImage: "arrowshape.turn.up.left", action: reply) }
                 Button(tr("Copy"), systemImage: "doc.on.doc") { UIPasteboard.general.string = copy }
             }
         } else {
@@ -2866,5 +2938,149 @@ struct ExportedFile: Identifiable {
         while cut.last == dash { cut.removeLast() }
         let slug = String(String.UnicodeScalarView(cut))
         return (slug.isEmpty ? "task" : slug) + ".md"
+    }
+}
+
+// MARK: - History and session commands
+private extension TaskChat {
+    var editable: Bool { own && !store.offline && task != nil && store.api != nil }
+    var canAddSide: Bool { editable && task?.status != "archived" && task?.channel == nil && task?.incognito != true }
+    var recipients: [PersonItem] {
+        store.people.values.filter { $0.id != task?.owner || task?.ownerOffer != nil }.sorted { $0.name < $1.name }
+    }
+
+    var sideTabs: some View {
+        SideTabs(tabs: model.seen.tabs, current: taskId, open: openTask, archive: editable ? archiveSide : nil,
+                 add: canAddSide && !branching ? { branch(nil) } : nil)
+    }
+
+    func forkAction(_ e: ChatEvent) -> (() -> Void)? {
+        guard editable, task?.incognito != true, ChatHistory.message(e) else { return nil }
+        return { branch(e.id) }
+    }
+
+    func rewindAction(_ e: ChatEvent) -> (() -> Void)? {
+        guard editable, ChatHistory.checkpoint(task, e) else { return nil }
+        return { rewindTarget = ChatRewindTarget(messages: [e]) }
+    }
+
+    func chooseCheckpoint() {
+        rewindTarget = ChatRewindTarget(messages: Array(events.filter { ChatHistory.checkpoint(task, $0) }.reversed()))
+    }
+
+    func restoreDraft(_ text: String?) {
+        if let text {
+            Drafts.restore(taskId, text)
+            if draft.isEmpty { draft = text }
+            else if !draft.contains(text) { draft = text + "\n\n" + draft }
+            focused = true
+        }
+        Task { await load(); await store.refresh(full: false) }
+    }
+
+    func archiveSide(_ side: TaskItem) {
+        let current = store.pairing
+        Task {
+            guard await store.run(side.id, "archive"), current == store.pairing else { return }
+            if visible, taskId == side.id, let parent = side.sideOf { openTask(parent) }
+            store.show(tr("Archived"), undo: { Task { await store.run(side.id, "unarchive") } }, reopen: side.id, icon: "archivebox")
+        }
+    }
+
+    func branch(_ eventId: String?) {
+        guard editable, let api = store.api, !branching else { return }
+        let current = store.pairing
+        branching = true
+        Task {
+            defer { branching = false }
+            do {
+                let result: ChatHistory.Opened
+                if let eventId { result = try await api.historyAction(taskId, "fork", ["eventId": eventId]) }
+                else { result = try await api.historyAction(taskId, "side") }
+                guard current == store.pairing else { return }
+                if let text = result.text { Drafts.set(result.newTaskId, text) }
+                let data = try await api.send("/api/tasks/\(API.pathPart(result.newTaskId))")
+                guard current == store.pairing else { return }
+                store.add(try JSONDecoder().decode(TaskItem.self, from: data))
+                if visible { openTask(result.newTaskId) }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    var slash: Bool { editable && quote == nil && files.isEmpty && draft.hasPrefix("/") }
+
+    func loadCommands() async -> [ChatHistory.Command]? {
+        if let commands { return commands }
+        guard let api = store.api else { return nil }
+        do {
+            let list = try await api.slashCommands(taskId)
+            commands = list
+            return list
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription }; return nil }
+    }
+
+    func runCommandAction(_ name: String, _ body: [String: Any] = [:]) async {
+        let previous = draft
+        if await store.run(taskId, name, body: body) {
+            if previous.hasPrefix("/"), draft == previous { draft = "" }
+            await load()
+        }
+    }
+
+    func choose(_ command: ChatHistory.Command) {
+        switch command.run.kind {
+        case "agent": draft = "/" + command.name + " "; focused = true
+        case "clear": clearConversation = true
+        case "output": Task { await runCommandAction("slash", ["name": command.name]) }
+        case "command":
+            switch command.run.id {
+            case "compact": Task { await runCommandAction("compact") }; return
+            case "rewind": chooseCheckpoint()
+            case "model": showModels = true
+            case "account": showAccounts = true
+            case "report-bug": openReport()
+            case "setup": showSetup = true
+            case "settings": commandPage = .settings
+            case "connectors": commandPage = .connectors
+            case "search": commandPage = .search
+            case "help": commandPage = .help
+            default: error = tr("Open this command on your computer."); return
+            }
+            draft = ""
+        default: break
+        }
+    }
+
+    @ViewBuilder private func commandView(_ page: CommandPage) -> some View {
+        switch page {
+        case .connectors: NavigationStack { LoginsView() }
+        case .settings: SettingsView()
+        case .search: HistorySearch(tasks: ChatHistory.rollUp(store.tasks).filter { store.shown($0) }, open: openTask)
+        case .help:
+            NavigationStack {
+                List(commands ?? []) { command in
+                    VStack(alignment: .leading) {
+                        Text("/" + command.name).font(.headline)
+                        Text(command.run.kind == "agent" ? command.description : tr(command.description))
+                    }
+                }.navigationTitle(tr("Help"))
+            }
+        }
+    }
+}
+
+private struct HistorySearch: View {
+    let tasks: [TaskItem]
+    let open: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    var body: some View {
+        NavigationStack {
+            List(tasks.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { task in
+                Button(task.title) { dismiss(); open(task.id) }
+            }
+            .searchable(text: $query)
+            .navigationTitle(tr("Chats"))
+        }
     }
 }
