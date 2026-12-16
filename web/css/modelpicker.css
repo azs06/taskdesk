@@ -100,14 +100,14 @@
 .mp-foot .seg button > svg { width: 12px; height: 12px; }
 
 /* Trigger under the reply box and the docked popup above it */
-.mp-trigger-wrap { position: relative; display: inline-flex; }
-.mp-trigger { height: 26px; min-width: 52px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-xs); background: none; color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; transition: transform 0.1s; }
+.mp-trigger-wrap { position: relative; display: inline-flex; min-width: 0; flex: 0 1 auto; max-width: 100%; }
+.mp-trigger { height: 26px; min-width: 52px; max-width: 100%; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-xs); background: none; color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: 500; cursor: pointer; transition: transform 0.1s; }
 .mp-trigger:hover, .mp-trigger.open { background: var(--surface-hover); color: var(--ink); }
 .mp-trigger:active { transform: scale(0.97); }
 .mp-trigger:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ink); }
 .mp-trigger > svg { width: 14px; height: 14px; flex: none; }
-.mp-trigger-name { max-width: 224px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp-trigger-detail { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); max-width: 140px; overflow: hidden; white-space: nowrap; font-weight: 400; }
+.mp-trigger-name { min-width: 0; flex: 1 1 auto; max-width: 224px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-trigger-detail { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); flex: none; max-width: 140px; overflow: hidden; white-space: nowrap; font-weight: 400; }
 .mp-trigger:hover .mp-trigger-detail, .mp-trigger.open .mp-trigger-detail { color: var(--ink); }
 /* The docked popup is a Popover (ModelTrigger): its content draws nothing, the .mp card inside is the look. In the
    reply box it opens above the whole box (.composer, its virtual anchor) at the box's edge, like T3's composer picker. */

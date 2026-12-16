@@ -3209,7 +3209,7 @@ export function Chat(props: {
                   <DictationState box={task.id} />
                 )}
                 {/* The mic sits next to the send button; while its text is written down the pill takes its place. */}
-                {!dictation.working && <VoiceMic voice={voice} />}
+                {!dictation.working && !hold.phase && <VoiceMic voice={voice} />}
                 {voice.recording ? null : task.busy && !draft.trim() && !files.items.length && !dictation.working ? (
                   <IconButton className="send stop" onClick={() => actions.stop(task)} tip={tr("Stop · X")} data-hint="stop" label={tr("Stop")}>
                     <I.stop />
