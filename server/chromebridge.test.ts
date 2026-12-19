@@ -1075,3 +1075,121 @@ test('popup: Reconnect shows only after another Chrome took over, and takes the 
     g.window = orig.window;
   }
 });
+
+test('extension status waits for loadCfg() on service worker wake-up so replace-server warning is not skipped (#5434)', async () => {
+  const ext = await import(new URL('../chrome-extension/extension/shared.js', import.meta.url).href);
+  const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
+  const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-cold-'));
+  for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
+
+  const saved = {
+    server: 'ws://127.0.0.1:41000/chromebridge/v2',
+    token: 'a'.repeat(48),
+    off: false,
+  };
+  const pendingGets: ((val: Record<string, unknown>) => void)[] = [];
+  let onMessage: ((m: unknown, sender: { id: string }, reply: (r: unknown) => void) => unknown) | null = null;
+
+  class FakeWebSocket {
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    send() {}
+    close() { this.readyState = 3; }
+  }
+
+  const mockChrome = {
+    storage: {
+      local: {
+        get() {
+          return new Promise<Record<string, unknown>>((resolve) => {
+            pendingGets.push(resolve);
+          });
+        },
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: {
+      id: 'ext-test-id',
+      getManifest: () => ({ version: '1000.0.0' }),
+      onMessage: { addListener: (fn: (m: unknown, s: { id: string }, reply: (r: unknown) => void) => unknown) => { onMessage = fn; } },
+      onStartup: { addListener() {} },
+      onInstalled: { addListener() {} },
+      reload() {},
+    },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
+    debugger: {
+      async getTargets() { return []; },
+      onEvent: { addListener() {} },
+      onDetach: { addListener() {} },
+    },
+    tabs: {
+      onCreated: { addListener() {} },
+      onUpdated: { addListener() {} },
+      onRemoved: { addListener() {} },
+    },
+  };
+
+  const g = globalThis as Record<string, unknown>;
+  const origChrome = g.chrome;
+  const origWs = g.WebSocket;
+  const origSetInterval = globalThis.setInterval;
+  const timers: ReturnType<typeof setInterval>[] = [];
+  g.chrome = mockChrome;
+  g.WebSocket = FakeWebSocket;
+  globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+    const t = origSetInterval(...args);
+    t.unref?.();
+    timers.push(t);
+    return t;
+  }) as typeof setInterval;
+
+  try {
+    await import(new URL(`file://${path.join(tmp, 'background.js')}`).href);
+    assert.ok(pendingGets.length >= 1, 'initial loadCfg() is still in flight');
+
+    // Ask for status immediately on cold wake-up before chrome.storage.local.get has resolved.
+    let replied: Record<string, unknown> | null = null;
+    const keepOpen = onMessage!({ type: 'status' }, { id: 'ext-test-id' }, (r) => {
+      replied = r as Record<string, unknown>;
+    });
+    assert.equal(keepOpen, true, 'must return true to keep the Chrome message channel open while loadCfg() finishes');
+    assert.equal(replied, null, 'must not reply prematurely with unconfigured empty cfg');
+
+    // Now resolve all in-flight storage reads.
+    while (pendingGets.length) pendingGets.shift()!({ ...saved });
+    await new Promise<void>((r) => setTimeout(r, 20));
+
+    assert.ok(replied, 'replied once loadCfg() resolved');
+    assert.equal((replied as Record<string, unknown>).configured, true);
+    assert.equal((replied as Record<string, unknown>).server, saved.server);
+
+    // confirmState in connect.js sees the real configured server and requires the replace confirmation.
+    const st = ext.confirmState({
+      framed: false,
+      inTab: true,
+      server: 'ws://127.0.0.1:41001/chromebridge/v2',
+      code: '0123456789abcdef0123456789abcdef',
+      current: (replied as Record<string, unknown>).configured ? String((replied as Record<string, unknown>).server) : '',
+    });
+    assert.deepEqual(st, { state: 'replace', replaces: '127.0.0.1:41000' });
+
+    // Subsequent status calls once cfgLoaded is true reply synchronously.
+    let syncReply: Record<string, unknown> | null = null;
+    const syncRet = onMessage!({ type: 'status' }, { id: 'ext-test-id' }, (r) => {
+      syncReply = r as Record<string, unknown>;
+    });
+    assert.equal(syncRet, undefined);
+    assert.equal((syncReply as Record<string, unknown> | null)?.configured, true);
+    assert.equal((syncReply as Record<string, unknown> | null)?.server, saved.server);
+  } finally {
+    for (const t of timers) clearInterval(t);
+    globalThis.setInterval = origSetInterval;
+    g.chrome = origChrome;
+    g.WebSocket = origWs;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

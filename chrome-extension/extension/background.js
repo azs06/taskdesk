@@ -194,19 +194,26 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     return true
   }
   if (m?.type !== 'status') return
-  const now = Date.now()
-  const inUse = [...claims.values()].filter((c) => now - c.lastAt < CLAIM_IDLE_MS && clients.has(c.cid))
-  reply({
-    configured: configured(),
-    server: cfg.server,
-    // Connected only once the server accepted this Chrome (through the relay: the challenge answered, {authed}); an
-    // open socket the server has not accepted yet is still connecting.
-    connected: !!(ws && ws.readyState === 1 && wsReady),
-    connecting: !!(ws && ws.readyState <= 1 && !wsReady),
-    error: lastError,
-    tabs: tabCount,
-    claims: inUse.map((c) => ({ label: c.label || 'An agent', url: c.url || '' })),
-  })
+  const statusPayload = () => {
+    const now = Date.now()
+    const inUse = [...claims.values()].filter((c) => now - c.lastAt < CLAIM_IDLE_MS && clients.has(c.cid))
+    return {
+      configured: configured(),
+      server: cfg.server,
+      // Connected only once the server accepted this Chrome (through the relay: the challenge answered, {authed}); an
+      // open socket the server has not accepted yet is still connecting.
+      connected: !!(ws && ws.readyState === 1 && wsReady),
+      connecting: !!(ws && ws.readyState <= 1 && !wsReady),
+      error: lastError,
+      tabs: tabCount,
+      claims: inUse.map((c) => ({ label: c.label || 'An agent', url: c.url || '' })),
+    }
+  }
+  if (!cfgLoaded) {
+    void loadCfg().then(() => reply(statusPayload()), () => reply(statusPayload()))
+    return true
+  }
+  reply(statusPayload())
 })
 
 // --- targets & claims ---------------------------------------------------------
