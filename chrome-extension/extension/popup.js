@@ -38,6 +38,7 @@ $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('connect
 $('disconnect').addEventListener('click', async () => {
   await chrome.storage.local.set({ off: true })
   await chrome.storage.local.remove(['server', 'token'])
+  await chrome.runtime.sendMessage({ type: 'reconnect' }).catch(() => null)
   await render()
 })
 

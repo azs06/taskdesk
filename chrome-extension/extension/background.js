@@ -47,15 +47,16 @@ let cfg = { server: '', token: '' }
 let cfgLoaded = false
 async function loadCfg() {
   const s = await chrome.storage.local.get(['server', 'token', 'off'])
-  if (s.server && s.token) cfg = { server: s.server, token: s.token }
-  else if (!s.off && CONFIG.server && CONFIG.token) cfg = { server: CONFIG.server, token: CONFIG.token }
+  if (s.off) cfg = { server: '', token: '' }
+  else if (s.server && s.token) cfg = { server: s.server, token: s.token }
+  else if (CONFIG.server && CONFIG.token) cfg = { server: CONFIG.server, token: CONFIG.token }
   else cfg = { server: '', token: '' }
   cfgLoaded = true
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local' || !('server' in changes || 'token' in changes || 'off' in changes)) return
   void loadCfg().then(() => {
-    if (ws) { try { ws.close(4003, 'config changed') } catch {} ws = null }
+    closeBridge(4003, 'config changed')
     lastError = ''
     connect()
   })
@@ -73,17 +74,29 @@ function configured() {
 }
 
 // --- connection ---------------------------------------------------------------
+function resetBridge() {
+  wsReady = false
+  tabCount = 0
+  for (const cid of [...clients.keys()]) dropClient(cid)
+  claims.clear()
+  for (const tabId of [...attached]) maybeDetach(tabId)
+}
+function closeBridge(code, reason) {
+  const cur = ws
+  ws = null
+  resetBridge()
+  if (cur) { try { cur.close(code, reason) } catch {} }
+}
 function connect() {
   clearTimeout(reconnectTimer)
   if (!cfgLoaded) { void loadCfg().then(connect); return }
   if (!configured()) {
-    if (ws) { try { ws.close(4003, 'not configured') } catch {} ws = null }
+    closeBridge(4003, 'not configured')
     return
   }
   if (ws) {
     if (ws.readyState === 1 && Date.now() - lastRx > STALE_WS_MS) {
-      try { ws.close(4002, 'stale') } catch {}
-      ws = null
+      closeBridge(4002, 'stale')
     } else if (ws.readyState <= 1) {
       return
     }
@@ -138,10 +151,7 @@ function connect() {
     if (ws !== me) return // replaced by a newer connection (config changed)
     lastError = closeReason(e?.code)
     ws = null
-    wsReady = false
-    tabCount = 0
-    for (const cid of [...clients.keys()]) dropClient(cid)
-    claims.clear()
+    resetBridge()
     retry()
   }
   ws.onerror = () => {}
@@ -172,7 +182,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return
   if (m?.type === 'reconnect') {
     void loadCfg().then(() => {
-      if (ws && !wsReady) { try { ws.close(4003, 'reconnect') } catch {} ws = null }
+      if (ws && !wsReady) closeBridge(4003, 'reconnect')
       lastError = ''
       connect()
       reply({ ok: true })
