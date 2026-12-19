@@ -1015,3 +1015,63 @@ test('extension stops auto-retrying after 4000 (replaced) and 4001 (unauthorized
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('popup: Reconnect shows only after another Chrome took over, and takes the connection back (#5426)', async () => {
+  type El = { id: string; hidden: boolean; disabled: boolean; className: string; textContent: string; value: string; title: string; children: unknown[]; on: Record<string, (e?: unknown) => unknown>; append: (...c: unknown[]) => void; addEventListener: (t: string, fn: (e?: unknown) => unknown) => void; click: () => unknown };
+  const el = (id: string): El => {
+    const e: El = {
+      id, hidden: false, disabled: false, className: '', textContent: '', value: '', title: '', children: [], on: {},
+      append: (...c) => { e.children.push(...c); },
+      addEventListener: (t, fn) => { e.on[t] = fn; },
+      click: () => e.on.click?.(),
+    };
+    return e;
+  };
+  const els = new Map<string, El>();
+  const g = globalThis as Record<string, unknown>;
+  const orig = { document: g.document, chrome: g.chrome, window: g.window, setInterval: globalThis.setInterval };
+  let status: Record<string, unknown> = { configured: true, server: 'ws://127.0.0.1:5270/chromebridge', connected: false, connecting: false, error: 'replaced', tabs: 0, claims: [] };
+  const sent: Record<string, unknown>[] = [];
+  g.document = { getElementById: (id: string) => els.get(id) ?? (els.set(id, el(id)), els.get(id)), createElement: () => el('') };
+  g.window = { close() {} };
+  g.chrome = {
+    runtime: {
+      async sendMessage(m: Record<string, unknown>) {
+        sent.push(m);
+        if (m.type === 'reconnect') status = { ...status, connected: true, error: '' };
+        return m.type === 'status' ? status : { ok: true };
+      },
+    },
+    storage: { local: { async set() {}, async remove() {} } },
+    tabs: { async create() {} },
+  };
+  globalThis.setInterval = (() => 0) as unknown as typeof setInterval;
+  const flush = () => new Promise<void>((r) => setTimeout(r, 20));
+  try {
+    await import(new URL(`../chrome-extension/extension/popup.js?t=${Date.now()}`, import.meta.url).href);
+    await flush();
+    const btn = els.get('reconnect')!;
+    assert.equal(btn.hidden, false, 'replaced: Reconnect is offered');
+    assert.match(els.get('counts')!.textContent, /took over/);
+    assert.doesNotMatch(els.get('counts')!.textContent, /tries again by itself/);
+
+    await btn.click();
+    await flush();
+    assert.ok(sent.some((m) => m.type === 'reconnect'), 'Reconnect asks the background to connect again');
+    assert.equal(btn.hidden, true, 'connected again: the button is gone');
+    assert.equal(btn.disabled, false);
+
+    // Other states never show it: unreachable retries by itself, unauthorized needs a new Connect.
+    for (const error of ['unreachable', 'unauthorized', '']) {
+      status = { ...status, connected: false, error };
+      await els.get('disconnect')!.on.click?.();
+      await flush();
+      assert.equal(btn.hidden, true, `${error || 'no error'}: no Reconnect`);
+    }
+  } finally {
+    globalThis.setInterval = orig.setInterval;
+    g.document = orig.document;
+    g.chrome = orig.chrome;
+    g.window = orig.window;
+  }
+});

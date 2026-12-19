@@ -12,6 +12,8 @@ async function render() {
   $('onDot').className = s.connected ? 'dot' : 'dot off'
   $('onText').textContent = ''
   $('onText').append(s.connected ? 'Connected to ' : shouldRetry(s.error) ? 'Connecting to ' : 'Disconnected from ', Object.assign(document.createElement('b'), { textContent: host }))
+  // Another Chrome took over: this one stays off (no ping-pong, #5426) until the person takes it back here.
+  $('reconnect').hidden = s.connected || s.error !== 'replaced'
   const n = s.claims.length
   $('counts').textContent = s.connected ? `${s.tabs} tab${s.tabs === 1 ? '' : 's'} visible · ${n} in use by an agent` : (s.error && shouldRetry(s.error) ? `${bridgeErrorText(s.error, s.server)} It tries again by itself.` : bridgeErrorText(s.error, s.server)) || (s.connecting ? 'Waiting for Dreamshift to accept this Chrome…' : 'Dreamshift is not reachable right now. It tries again by itself.')
   const list = $('claims')
@@ -35,6 +37,12 @@ $('connect').addEventListener('click', async () => {
   window.close()
 })
 $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('connect').click() })
+$('reconnect').addEventListener('click', async () => {
+  $('reconnect').disabled = true
+  await chrome.runtime.sendMessage({ type: 'reconnect' }).catch(() => null)
+  $('reconnect').disabled = false
+  await render()
+})
 $('disconnect').addEventListener('click', async () => {
   await chrome.storage.local.set({ off: true })
   await chrome.storage.local.remove(['server', 'token'])
