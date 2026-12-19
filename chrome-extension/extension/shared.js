@@ -84,6 +84,15 @@ export function closeReason(code) {
   return 'unreachable'
 }
 
+/**
+ * Whether the bridge should keep reconnecting on its own after closing with `reason` (from closeReason): false when
+ * another Chrome took over (`replaced`: retrying would kick each other off in a loop) or the server refused this key
+ * (`unauthorized`: needs a new Connect).
+ */
+export function shouldRetry(reason) {
+  return reason !== 'replaced' && reason !== 'unauthorized'
+}
+
 /** Who answers at `server`, in the person's words: the desktop app's relay, or Dreamshift on this computer itself. */
 const whoAt = (server) => (isRelay(server) ? 'the Dreamshift desktop app' : 'Dreamshift on this computer')
 

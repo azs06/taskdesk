@@ -784,3 +784,234 @@ test('extension disconnect and server switch detach debuggers, clear clients/cla
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('extension stops auto-retrying after 4000 (replaced) and 4001 (unauthorized), including across SW restarts (#5426)', async () => {
+  const ext = await import(new URL('../chrome-extension/extension/shared.js', import.meta.url).href);
+  assert.equal(ext.shouldRetry('replaced'), false);
+  assert.equal(ext.shouldRetry('unauthorized'), false);
+  assert.equal(ext.shouldRetry('unreachable'), true);
+  assert.equal(ext.shouldRetry(''), true);
+
+  const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
+  const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-retry-'));
+  for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
+
+  const store: Record<string, unknown> = {
+    server: 'ws://127.0.0.1:5270/chromebridge',
+    token: 'a'.repeat(48),
+    off: false,
+  };
+  const onChanged: ((changes: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void)[] = [];
+  const onAlarm: (() => void)[] = [];
+  const onStartup: (() => void)[] = [];
+  let onMessage: ((m: unknown, sender: { id: string }, reply: (r: unknown) => void) => unknown) | null = null;
+  const intervalFns: (() => void)[] = [];
+  const retryTimeouts: (() => void)[] = [];
+
+  type FakeSock = {
+    url: string;
+    readyState: number;
+    onopen: (() => void) | null;
+    onmessage: ((e: { data: string }) => void) | null;
+    onclose: ((e: { code?: number; reason?: string }) => void) | null;
+    onerror: (() => void) | null;
+    send: (s: string) => void;
+    close: (code?: number, reason?: string) => void;
+    openNow: () => void;
+    serverClose: (code: number, reason: string) => void;
+  };
+  const sockets: FakeSock[] = [];
+  class FakeWebSocket {
+    url: string;
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: ((e: { data: string }) => void) | null = null;
+    onclose: ((e: { code?: number; reason?: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(url: string) {
+      this.url = url;
+      sockets.push(this);
+    }
+    send() {}
+    close(code?: number, reason?: string) {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      queueMicrotask(() => this.onclose?.({ code, reason }));
+    }
+    openNow() {
+      this.readyState = 1;
+      this.onopen?.();
+    }
+    serverClose(code: number, reason: string) {
+      this.readyState = 3;
+      this.onclose?.({ code, reason });
+    }
+  }
+
+  const fireChanged = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => {
+    for (const fn of onChanged) fn(changes, 'local');
+  };
+  const mockChrome = {
+    storage: {
+      local: {
+        async get(keys: string[]) {
+          const out: Record<string, unknown> = {};
+          for (const k of keys) if (k in store) out[k] = store[k];
+          return out;
+        },
+        async set(obj: Record<string, unknown>) {
+          const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+          for (const [k, v] of Object.entries(obj)) {
+            changes[k] = { oldValue: store[k], newValue: v };
+            store[k] = v;
+          }
+          fireChanged(changes);
+        },
+        async remove(keys: string | string[]) {
+          const list = Array.isArray(keys) ? keys : [keys];
+          const changes: Record<string, { oldValue?: unknown; newValue?: unknown }> = {};
+          for (const k of list) {
+            if (k in store) {
+              changes[k] = { oldValue: store[k] };
+              delete store[k];
+            }
+          }
+          if (Object.keys(changes).length) fireChanged(changes);
+        },
+      },
+      onChanged: { addListener: (fn: (c: Record<string, { oldValue?: unknown; newValue?: unknown }>, area: string) => void) => onChanged.push(fn) },
+    },
+    runtime: {
+      id: 'ext-test-id',
+      getManifest: () => ({ version: '1000.0.0' }),
+      onMessage: { addListener: (fn: (m: unknown, s: { id: string }, reply: (r: unknown) => void) => unknown) => { onMessage = fn; } },
+      onStartup: { addListener: (fn: () => void) => onStartup.push(fn) },
+      onInstalled: { addListener() {} },
+      reload() {},
+    },
+    alarms: { create() {}, onAlarm: { addListener: (fn: () => void) => onAlarm.push(fn) } },
+    debugger: {
+      async getTargets() { return []; },
+      async attach() {},
+      async detach() {},
+      async sendCommand() { return {}; },
+      onEvent: { addListener() {} },
+      onDetach: { addListener() {} },
+    },
+    tabs: {
+      async create() { return { id: 1 }; },
+      async query() { return []; },
+      async get() { return null; },
+      async reload() {},
+      async remove() {},
+      onCreated: { addListener() {} },
+      onUpdated: { addListener() {} },
+      onRemoved: { addListener() {} },
+    },
+  };
+
+  const ask = (msg: Record<string, unknown>) =>
+    new Promise<Record<string, unknown>>((resolve) => {
+      onMessage!(msg, { id: 'ext-test-id' }, (r) => resolve(r as Record<string, unknown>));
+    });
+  const origSetTimeout = globalThis.setTimeout;
+  const origSetInterval = globalThis.setInterval;
+  const flush = () => new Promise<void>((r) => origSetTimeout(r, 20));
+
+  const g = globalThis as Record<string, unknown>;
+  const origChrome = g.chrome;
+  const origWs = g.WebSocket;
+  const timers: ReturnType<typeof setInterval>[] = [];
+  g.chrome = mockChrome;
+  g.WebSocket = FakeWebSocket;
+  globalThis.setInterval = ((fn: () => void, ms?: number) => {
+    if (ms === 20_000) intervalFns.push(fn);
+    const t = origSetInterval(() => {}, 60_000);
+    t.unref?.();
+    timers.push(t);
+    return t;
+  }) as typeof setInterval;
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    if (ms === 3000) {
+      retryTimeouts.push(fn);
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }
+    return origSetTimeout(fn, ms);
+  }) as typeof setTimeout;
+
+  try {
+    await import(new URL(`file://${path.join(tmp, 'background.js')}?boot=1`).href);
+    await flush();
+    assert.equal(sockets.length, 1);
+    sockets[0].openNow();
+    await flush();
+
+    // 1. Close 4000 (replaced): must NOT schedule retry, and alarm/interval/startup must NOT reconnect.
+    sockets[0].serverClose(4000, 'replaced');
+    await flush();
+    assert.equal(retryTimeouts.length, 0, '4000 replaced does not schedule retry()');
+    assert.equal(store.stopped, 'replaced', '4000 replaced is persisted across SW restarts');
+    for (const fn of intervalFns) fn();
+    for (const fn of onAlarm) fn();
+    for (const fn of onStartup) fn();
+    await flush();
+    assert.equal(sockets.length, 1, 'interval, alarm, and startup do not reconnect after 4000 replaced');
+    const stReplaced = await ask({ type: 'status' });
+    assert.equal(stReplaced.error, 'replaced');
+    assert.equal(stReplaced.connected, false);
+    assert.equal(stReplaced.connecting, false);
+
+    // 2. Simulate MV3 service worker restart (fresh module instance, same chrome.storage.local): still does NOT reconnect.
+    onChanged.length = 0;
+    onAlarm.length = 0;
+    onStartup.length = 0;
+    intervalFns.length = 0;
+    await import(new URL(`file://${path.join(tmp, 'background.js')}?boot=2`).href);
+    await flush();
+    assert.equal(sockets.length, 1, 'restarted service worker stays stopped after 4000 replaced');
+    assert.equal((await ask({ type: 'status' })).error, 'replaced');
+
+    // 3. Explicit reconnect message clears stopped and reconnects.
+    await ask({ type: 'reconnect' });
+    await flush();
+    assert.equal(sockets.length, 2, 'explicit reconnect opens a new socket');
+    assert.equal(store.stopped, undefined);
+    sockets[1].openNow();
+    await flush();
+
+    // 4. Close 4001 (unauthorized): stops retrying until new config is saved.
+    sockets[1].serverClose(4001, 'unauthorized');
+    await flush();
+    assert.equal(retryTimeouts.length, 0, '4001 unauthorized does not schedule retry()');
+    assert.equal(store.stopped, 'unauthorized');
+    for (const fn of intervalFns) fn();
+    for (const fn of onAlarm) fn();
+    await flush();
+    assert.equal(sockets.length, 2, '4001 unauthorized does not auto-reconnect');
+
+    // Saving a new token clears stopped and reconnects.
+    await mockChrome.storage.local.set({ server: 'ws://127.0.0.1:5270/chromebridge', token: 'b'.repeat(48), off: false });
+    await flush();
+    assert.equal(sockets.length, 3, 'saving new credentials clears stopped and reconnects');
+    assert.equal(store.stopped, undefined);
+    sockets[2].openNow();
+    await flush();
+
+    // 5. Close 1006 (unreachable): still schedules retry() normally and does not persist stopped.
+    sockets[2].serverClose(1006, '');
+    await flush();
+    assert.equal(retryTimeouts.length, 1, '1006 unreachable still schedules retry()');
+    assert.equal(store.stopped, undefined);
+    retryTimeouts[0]();
+    await flush();
+    assert.equal(sockets.length, 4, '1006 retry opens a new socket');
+  } finally {
+    for (const t of timers) clearInterval(t);
+    globalThis.setInterval = origSetInterval;
+    globalThis.setTimeout = origSetTimeout;
+    g.chrome = origChrome;
+    g.WebSocket = origWs;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

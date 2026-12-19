@@ -1,4 +1,4 @@
-import { bridgeErrorText, hostOf, parseCode } from './shared.js'
+import { bridgeErrorText, hostOf, parseCode, shouldRetry } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -11,9 +11,9 @@ async function render() {
   const host = hostOf(s.server)
   $('onDot').className = s.connected ? 'dot' : 'dot off'
   $('onText').textContent = ''
-  $('onText').append(s.connected ? 'Connected to ' : 'Connecting to ', Object.assign(document.createElement('b'), { textContent: host }))
+  $('onText').append(s.connected ? 'Connected to ' : shouldRetry(s.error) ? 'Connecting to ' : 'Disconnected from ', Object.assign(document.createElement('b'), { textContent: host }))
   const n = s.claims.length
-  $('counts').textContent = s.connected ? `${s.tabs} tab${s.tabs === 1 ? '' : 's'} visible · ${n} in use by an agent` : (s.error && s.error !== 'unauthorized' ? `${bridgeErrorText(s.error, s.server)} It tries again by itself.` : bridgeErrorText(s.error, s.server)) || (s.connecting ? 'Waiting for Dreamshift to accept this Chrome…' : 'Dreamshift is not reachable right now. It tries again by itself.')
+  $('counts').textContent = s.connected ? `${s.tabs} tab${s.tabs === 1 ? '' : 's'} visible · ${n} in use by an agent` : (s.error && shouldRetry(s.error) ? `${bridgeErrorText(s.error, s.server)} It tries again by itself.` : bridgeErrorText(s.error, s.server)) || (s.connecting ? 'Waiting for Dreamshift to accept this Chrome…' : 'Dreamshift is not reachable right now. It tries again by itself.')
   const list = $('claims')
   list.textContent = ''
   for (const c of s.claims) {

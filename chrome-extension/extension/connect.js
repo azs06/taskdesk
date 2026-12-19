@@ -1,4 +1,4 @@
-import { ARM_MS, CONNECT_WAIT_MS, bridgeErrorText, confirmState, fetchFailText, hostOf, originOf, pairUrl, permissionsPage } from './shared.js'
+import { ARM_MS, CONNECT_WAIT_MS, bridgeErrorText, confirmState, fetchFailText, hostOf, originOf, pairUrl, permissionsPage, shouldRetry } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -28,7 +28,7 @@ async function waitConnected(server) {
   while (Date.now() < until) {
     s = await status()
     if (s?.connected && s.server === server) return ''
-    if (s?.error === 'unauthorized') return s.error
+    if (s?.error && !shouldRetry(s.error)) return s.error
     await sleep(400)
   }
   return s?.error || 'unreachable'
@@ -83,8 +83,8 @@ async function main() {
       return
     }
     $('failText').textContent = bridgeErrorText(error, server)
-    // A refused key needs a new Connect from Dreamshift; anything else this Chrome retries by itself.
-    $('failKeep').hidden = error === 'unauthorized'
+    // A refused key needs a new Connect from Dreamshift; replaced also stops retrying until the person asks again.
+    $('failKeep').hidden = !shouldRetry(error)
     $('retry').hidden = error === 'unauthorized'
     $('perm3').hidden = error !== 'unreachable'
     only('fail')
