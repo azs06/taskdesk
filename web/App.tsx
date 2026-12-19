@@ -3115,7 +3115,8 @@ export function App() {
 
   // What the service found in the archive for the search box's text (below).
   const [archiveFound, setArchiveFound] = useState<ArchiveFound>({ q: "", ids: new Set() });
-  const byTab = useMemo(() => {
+  // The lists for a search text; "" is every chat, as the lists show them without a search.
+  const listsFor = (query: string) => {
     const searching = terms(query).length > 0;
     const pr = prQuery(query.trim().toLowerCase()); // "#123", "repo#123", a PR link (web/prs.ts)
     const match = (t: Task) =>
@@ -3151,7 +3152,12 @@ export function App() {
     out.input = rankFirst(out.input); // smart order (server/rank.ts), quiet
     for (const v of Object.keys(out) as View[]) out[v] = priorityFirst(out[v], now);
     return out;
-  }, [tasks, query, archiveFound, now, who, mp]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  // The lists without the search box's text: what needs the person is counted from these (the tab title, the sound,
+  // the notification), never from the searched lists. A search only filters what the list shows: it must not lower
+  // the count, and the chats it hid are not new in Needs you when it is cleared (#5352).
+  const byTabAll = useMemo(() => listsFor(""), [tasks, now, who, mp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const byTab = useMemo(() => (terms(query).length > 0 ? listsFor(query) : byTabAll), [byTabAll, query, archiveFound]); // eslint-disable-line react-hooks/exhaustive-deps
   // An open Inbox conversation shows its own session's chat on the right (its research, reasoning and your questions).
   const [inboxHidden, setInboxHidden] = useState<string[]>(() => {
     try {
@@ -3841,10 +3847,10 @@ export function App() {
     api.setBrandRevealed(true).catch(() => {});
   }, [brandOverride]);
 
-  // Needs the person: Needs you plus the workflows with a badge.
+  // Needs the person: Needs you plus the workflows with a badge. From the lists without the search (byTabAll).
   const needing = useMemo(
-    () => [...byTab.input, ...byTab.workflows.filter((r) => needsYouShown(r))],
-    [byTab],
+    () => [...byTabAll.input, ...byTabAll.workflows.filter((r) => needsYouShown(r))],
+    [byTabAll],
   );
   useEffect(() => {
     if (!brandReady) return;
@@ -3870,7 +3876,7 @@ export function App() {
   useEffect(() => {
     if (!loaded || inElectron) return;
     if (notifyNew(needing, (id) => openNeedsYou.current(id)).length && soundRef.current) chime();
-  }, [byTab.input, loaded]);
+  }, [byTabAll.input, loaded]);
   // Web Push (web/webpush.ts): with notifications allowed, this browser subscribes, so a task reaches the person also
   // with no tab open. A click on one while a tab is open comes here; an opened task's notification goes away.
   useEffect(() => {
