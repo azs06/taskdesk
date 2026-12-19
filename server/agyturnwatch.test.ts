@@ -17,9 +17,11 @@ process.env.HOME = dir;
 process.env.TASKDESK_PEOPLE_HOME = log;
 process.env.TASKDESK_MODE = 'server';
 process.env.TASKDESK_ACCOUNT_USAGE = 'off';
+process.env.TASKDESK_MEMORY = 'off';
 process.env.TASKDESK_RELAY = 'off';
-// 0.6 s of silence ends the turn (checked every 200 ms).
-process.env.TASKDESK_TURN_SILENCE_MIN = '0.01';
+// 1.8 s of silence ends the turn (checked every 450 ms) — enough headroom for the fake agent to start and emit its
+// first updates before going silent.
+process.env.TASKDESK_TURN_SILENCE_MIN = '0.03';
 
 fs.writeFileSync(path.join(dir, 'sudo'), `#!/bin/bash\n[ "$1" = -n ] || exit 1\nshift\nexec "$@"\n`, { mode: 0o755 });
 
@@ -57,6 +59,7 @@ user=$1 mode=$2 unit=$3; shift 3
 while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
 [ "$1" = -- ] && shift
 [ "$mode" = pty ] && exec bash "$@"
+[ "$mode" = agy ] || exit 1
 FAKE_LOG=$L exec '${process.execPath}' '${fakeAgy}'
 `,
   { mode: 0o755 },
