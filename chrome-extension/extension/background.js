@@ -110,12 +110,15 @@ function connect() {
   const hostPort = relay ? new URL(cfg.server.replace(/^ws/, 'http')).host : ''
   let authed = !relay
   wsReady = false
+  const sock = ws
   const ready = async () => {
+    if (ws !== sock || sock.readyState !== 1) return
     wsReady = true
     lastError = ''
     void chrome.storage.local.remove('stopped').catch(() => {})
     log('connected')
     const tabs = await pageTargets().catch(() => [])
+    if (ws !== sock || sock.readyState !== 1) return
     for (const t of tabs) known.set(t.tabId, t.id)
     send({
       hello: {
@@ -128,18 +131,19 @@ function connect() {
     tabCount = tabs.length
     publishClaims()
   }
-  const sock = ws
   ws.onopen = () => {
+    if (ws !== sock) return
     lastRx = Date.now()
     if (authed) void ready()
   }
   ws.onmessage = (e) => {
+    if (ws !== sock) return
     lastRx = Date.now()
     let m; try { m = JSON.parse(e.data) } catch { return }
     if (!authed) {
       // Relay: first the server's challenge, answered with the proof (never the token), then {authed}.
       if (typeof m?.challenge === 'string' && /^[0-9a-f]{64}$/.test(m.challenge)) {
-        void bridgeProof(token, m.challenge, hostPort).then((auth) => { try { sock.send(JSON.stringify({ auth })) } catch {} })
+        void bridgeProof(token, m.challenge, hostPort).then((auth) => { if (ws === sock) try { sock.send(JSON.stringify({ auth })) } catch {} })
       } else if (m?.authed === true) {
         authed = true
         void ready()
@@ -312,6 +316,13 @@ function newSession(cid, tabId) {
   s.sessions.set(sessionId, tabId); s.tabSession.set(tabId, sessionId)
   return sessionId
 }
+function clearChildTabs(tabId) {
+  for (const [sid, t] of childTab) if (t === tabId) childTab.delete(sid)
+}
+function tabInUse(tabId) {
+  for (const s of clients.values()) if (s.tabSession.has(tabId)) return true
+  return false
+}
 const attaching = new Map() // tabId -> the attach in flight
 async function ensureAttached(tabId) {
   if (attached.has(tabId)) return
@@ -321,15 +332,21 @@ async function ensureAttached(tabId) {
   if (!p) {
     p = chrome.debugger.attach({ tabId }, '1.3').then(() => {
       attached.add(tabId)
+      if (!tabInUse(tabId)) {
+        void maybeDetach(tabId)
+        return
+      }
       // keep timers/rendering running although the tab is in the background
       chrome.debugger.sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
     }).finally(() => attaching.delete(tabId))
     attaching.set(tabId, p)
   }
   await p
+  if (!attached.has(tabId)) throw new Error('detached')
 }
 async function maybeDetach(tabId) {
-  for (const s of clients.values()) if (s.tabSession.has(tabId)) return
+  if (tabInUse(tabId)) return
+  clearChildTabs(tabId)
   if (attached.delete(tabId)) chrome.debugger.detach({ tabId }).catch(() => {})
 }
 function dropClient(cid) {
@@ -534,6 +551,7 @@ async function onMessage(m) {
 chrome.debugger.onEvent.addListener((source, method, params) => {
   const tabId = source.tabId; if (tabId == null) return
   if (method === 'Target.attachedToTarget' && params?.sessionId) childTab.set(params.sessionId, tabId)
+  if (method === 'Target.detachedFromTarget' && params?.sessionId) childTab.delete(params.sessionId)
   for (const [cid, s] of clients) {
     const top = s.tabSession.get(tabId); if (!top) continue
     send({ cid, method, params, sessionId: source.sessionId ?? top })
@@ -541,6 +559,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 })
 chrome.debugger.onDetach.addListener((source, reason) => {
   const tabId = source.tabId; attached.delete(tabId)
+  clearChildTabs(tabId)
   releaseClaim(tabId)
   for (const [cid, s] of clients) {
     const top = s.tabSession.get(tabId); if (!top) continue
@@ -583,6 +602,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, change) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   scheduleTabCount()
   attached.delete(tabId)
+  clearChildTabs(tabId)
   releaseClaim(tabId)
   for (const [cid, s] of clients) {
     const top = s.tabSession.get(tabId)

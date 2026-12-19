@@ -1193,3 +1193,164 @@ test('extension status waits for loadCfg() on service worker wake-up so replace-
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a client that leaves while the debugger attaches does not leave the tab attached (#5440)', async () => {
+  const extDir = path.join(import.meta.dirname, '../chrome-extension/extension');
+  const tmp = fs.mkdtempSync(path.join('/tmp', 'td-ext-life-'));
+  for (const f of ['background.js', 'shared.js']) fs.copyFileSync(path.join(extDir, f), path.join(tmp, f));
+  fs.writeFileSync(path.join(tmp, 'config.js'), 'export const CONFIG = {}\n');
+
+  const store: Record<string, unknown> = {
+    server: 'ws://127.0.0.1:5270/chromebridge',
+    token: 'a'.repeat(48),
+    off: false,
+  };
+  let onMessage: ((m: unknown, sender: { id: string }, reply: (r: unknown) => void) => unknown) | null = null;
+  let nextTabId = 10;
+  const tabs: { id: number; targetId: string; url: string; title: string }[] = [
+    { id: 1, targetId: 't-1', url: 'https://a.example', title: 'A' },
+    { id: 2, targetId: 't-2', url: 'https://b.example', title: 'B' },
+    { id: 3, targetId: 't-3', url: 'https://c.example', title: 'C' },
+  ];
+  const deferred: { attach: (() => void) | null } = { attach: null };
+  let delayNextAttach = false;
+  const detachedTabs: number[] = [];
+  const commandsSent: { target: Record<string, unknown>; method: string }[] = [];
+
+  type FakeSock = {
+    readyState: number;
+    sent: Record<string, unknown>[];
+    onopen: (() => void) | null;
+    onmessage: ((e: { data: string }) => void) | null;
+    onclose: ((e: { code?: number; reason?: string }) => void) | null;
+    onerror: (() => void) | null;
+    send: (s: string) => void;
+    close: (code?: number, reason?: string) => void;
+    openNow: () => void;
+    receive: (msg: Record<string, unknown>) => void;
+  };
+  const sockets: FakeSock[] = [];
+  class FakeWebSocket {
+    readyState = 0;
+    sent: Record<string, unknown>[] = [];
+    onopen: (() => void) | null = null;
+    onmessage: ((e: { data: string }) => void) | null = null;
+    onclose: ((e: { code?: number; reason?: string }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() { sockets.push(this); }
+    send(s: string) { this.sent.push(JSON.parse(s) as Record<string, unknown>); }
+    close(code?: number, reason?: string) {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      queueMicrotask(() => this.onclose?.({ code, reason }));
+    }
+    openNow() { this.readyState = 1; this.onopen?.(); }
+    receive(msg: Record<string, unknown>) { this.onmessage?.({ data: JSON.stringify(msg) }); }
+  }
+
+  const mockChrome = {
+    storage: {
+      local: {
+        async get(keys: string[]) {
+          const out: Record<string, unknown> = {};
+          for (const k of keys) if (k in store) out[k] = store[k];
+          return out;
+        },
+        async remove() {},
+      },
+      onChanged: { addListener() {} },
+    },
+    runtime: {
+      id: 'ext-test-id',
+      getManifest: () => ({ version: '1000.0.0' }),
+      onMessage: { addListener: (fn: (m: unknown, s: { id: string }, reply: (r: unknown) => void) => unknown) => { onMessage = fn; } },
+      onStartup: { addListener() {} },
+      onInstalled: { addListener() {} },
+      reload() {},
+    },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
+    debugger: {
+      getTargets() {
+        return Promise.resolve(tabs.map((t) => ({ id: t.targetId, type: 'page', tabId: t.id, title: t.title, url: t.url, attached: false })));
+      },
+      attach() {
+        if (delayNextAttach) {
+          delayNextAttach = false;
+          return new Promise<void>((resolve) => { deferred.attach = resolve; });
+        }
+        return Promise.resolve();
+      },
+      async detach({ tabId }: { tabId: number }) { detachedTabs.push(tabId); },
+      async sendCommand(target: Record<string, unknown>, method: string) {
+        commandsSent.push({ target, method });
+        return { ok: true };
+      },
+      onEvent: { addListener() {} },
+      onDetach: { addListener() {} },
+    },
+    tabs: {
+      async create({ url }: { url: string }) {
+        const id = nextTabId++;
+        tabs.push({ id, targetId: `target-${id}`, url, title: 'Tab' });
+        return { id };
+      },
+      async query() { return []; },
+      async get() { return null; },
+      async reload() {},
+      async remove() {},
+      onCreated: { addListener() {} },
+      onUpdated: { addListener() {} },
+      onRemoved: { addListener() {} },
+    },
+  };
+
+  const origSetTimeout = globalThis.setTimeout;
+  const origSetInterval = globalThis.setInterval;
+  const flush = () => new Promise<void>((r) => origSetTimeout(r, 20));
+
+  const g = globalThis as Record<string, unknown>;
+  const origChrome = g.chrome;
+  const origWs = g.WebSocket;
+  const timers: ReturnType<typeof setInterval>[] = [];
+  g.chrome = mockChrome;
+  g.WebSocket = FakeWebSocket;
+  globalThis.setInterval = ((...args: Parameters<typeof setInterval>) => {
+    const t = origSetInterval(...args);
+    t.unref?.();
+    timers.push(t);
+    return t;
+  }) as typeof setInterval;
+
+  try {
+    await import(new URL(`file://${path.join(tmp, 'background.js')}`).href);
+    await flush();
+    assert.equal(sockets.length, 1);
+
+    const sock = sockets[0];
+    sock.openNow();
+    await flush();
+
+    // The client leaves while chrome.debugger.attach is still in flight.
+    sock.receive({ cid: 1, label: 'Agent 1', id: 1, method: 'Target.createTarget', params: { url: 'https://one.example' } });
+    await flush();
+    sock.receive({ cid: 1, label: 'Agent 1', id: 2, method: 'Target.attachToTarget', params: { targetId: 'target-10' } });
+    await flush();
+    delayNextAttach = true;
+    sock.receive({ cid: 1, label: 'Agent 1', id: 3, sessionId: 'c1t10', method: 'Page.enable' });
+    await flush();
+    assert.ok(deferred.attach, 'attach is in flight');
+    sock.receive({ cid: 1, clientGone: true });
+    await flush();
+    deferred.attach();
+    await flush();
+    assert.deepEqual(detachedTabs, [10], 'debugger detaches once in-flight attach resolves with no remaining clients');
+    assert.equal(commandsSent.filter((c) => c.target.tabId === 10).length, 0, 'no debugger commands sent to detached tab');
+
+  } finally {
+    for (const t of timers) clearInterval(t);
+    globalThis.setInterval = origSetInterval;
+    g.chrome = origChrome;
+    g.WebSocket = origWs;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
