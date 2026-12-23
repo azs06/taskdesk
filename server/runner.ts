@@ -73,7 +73,7 @@ import { computerCua, computerPlatform, execOnMac, liveComputerPlatform, macAway
 import { CUA_CONNECTORS, CUA_OFF_TOOLS, CUA_SERVER_NAMES, localCuaReady } from './computercua.ts';
 import { cuaPermissions } from './macperms.ts';
 import { computerUseOn } from '../web/features.ts';
-import { clip } from '../web/imagerefs.ts';
+import { clip, cutLine } from '../web/imagerefs.ts';
 import { claudeRun, reasoningOf } from '../web/modeloptions.ts';
 import { changeStatsScript, parseRestore, parseSnapshot, restoreScript, snapshotScript } from './gitsnap.ts';
 import { CLOSE_WAIT_MS, clearClosing, closingNote, closingNow, continueNote, markClosing, parseWips, touchedOf, wipAllScript, wipLines, type WipAt } from './closing.ts';
@@ -8538,6 +8538,8 @@ function resumeAfterRestart(t: Task, waiting: Task['queue'], asked: boolean) {
   // A busy task was in a turn, also when it already asked the person and kept working: it goes on where it stopped.
   if (t.status === 'archived') return;
   const note = `The Dreamshift service restarted while you were working. Check where you stopped and continue.${stillOpen(t.id)}`;
+  // Only for the agent: the chat row stays the one sentence the apps translate.
+  const context = stoppedEarlier(getEvents(t.id)) || undefined;
   // The turn answered the person's question (Task.questionTurn): it goes on as that question turn, in its mode, and
   // ends as it would have without the restart, back where the task was and with no orchestrator (settleTurn).
   const question = t.questionTurn ?? null;
@@ -8548,7 +8550,7 @@ function resumeAfterRestart(t: Task, waiting: Task['queue'], asked: boolean) {
     if (unsent) void deliver(t, unsent, unsent.text, unsent.text + whileWorked(t, queued), unsent.mode ?? 'continue', 'person', undefined, unsent.person ?? null, {});
     // Incognito: only the person's own words (or one neutral line) reach the agent.
     else if (t.incognito) void send(t.id, queued.length ? queued.join('\n\n') : INCOGNITO_CONTINUE, mode, 'system', undefined, { verbatim: true, resume: true });
-    else void send(t.id, note + whileWorked(t, queued), mode, 'system', undefined, { resume: true });
+    else void send(t.id, note + whileWorked(t, queued), mode, 'system', undefined, { resume: true, context });
     // Its open question still waits for the person: keep the task under Needs input while it works.
     if (asked) updateTask(t.id, { status: 'input', pending: 'ask' });
   });
@@ -8617,6 +8619,20 @@ async function reattach(t: Task, snap: RelaySnap, queued: Task['queue'], asked: 
     updateTask(t.id, { busy: false });
     resumeAfterRestart(getTask(t.id) ?? t, waitingQueue(t.id, run.inbox.left(snap.run.firstUuid ?? undefined), run.mode), asked);
   }
+}
+
+/** For the restart note: the requests the person ended with Stop before the turn the restart cut off. In the agent's
+ *  session a stopped command looks like one the restart cut off, and "continue" then ran it again. A "Sent now" row
+ *  has the same `act` but ends no request. Only the last few: a long chat can have many. */
+export function stoppedEarlier(events: ChatEvent[]): string {
+  const asked: string[] = [];
+  let last = '';
+  for (const e of events) {
+    if (e.kind === 'user' && !e.resume) last = e.text.trim().replace(/\s+/g, ' ');
+    else if (e.kind === 'activity' && e.act === 'stop' && e.text === 'Stopped' && last && asked.at(-1) !== last) asked.push(last);
+  }
+  if (!asked.length) return '';
+  return `(The person pressed Stop earlier in this chat. That work did not end because of the restart below, they ended it: do not go back to it or run it again, unless a message after the Stop asks for it. What they had asked for when they pressed Stop:\n${asked.slice(-3).map((a) => `- ${cutLine(a, 200)}`).join('\n')})\n`;
 }
 
 /** The messages that came while the service restarted: the person's, and the prompts of scheduled runs (never "the

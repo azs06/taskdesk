@@ -278,3 +278,46 @@ test('an abrupt restart delivers two buffered follow-ups once, in order, and cle
   assert.deepEqual(resumed.match(/Keep the draft|Add the appendix/g), ['Keep the draft', 'Add the appendix']);
   assert.deepEqual(JSON.parse(queued), []);
 });
+
+test('a restart tells the agent which request the person had stopped before, and the chat row stays as it was', () => {
+  fs.writeFileSync(path.join(log, 'turn-mode'), 'hang');
+  fs.writeFileSync(path.join(log, 'judge-mode'), 'escalate');
+  const { id, file } = JSON.parse(runChild(`
+    import fs from 'node:fs';
+    import { until } from './server/testuntil.ts';
+    import * as store from './server/store.ts';
+    import { send, stop, isRunning } from './server/runner.ts';
+    import { unitForTask } from './server/runas.ts';
+    const person = ${server} ? 'sam' : null;
+    const t = store.createTask({ prompt: 'Run the migration', cwd: ${JSON.stringify(work)}, model: 'opus', owner: person });
+    store.updateTask(t.id, { status: 'input', pending: 'reply', sessionId: 'migration' });
+    const file = ${JSON.stringify(log)} + '/' + (person ? unitForTask(t.id) : 'turn') + '.msgs';
+    fs.rmSync(file, { force: true });
+    const read = (text) => until('the agent reads: ' + text, () => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(text));
+    void send(t.id, 'Run the migration', 'continue', 'person', undefined, { person });
+    await read('Run the migration');
+    stop(t.id);
+    await until('stopped', () => !isRunning(t.id) && store.getEvents(t.id).some((e) => e.kind === 'activity' && e.text === 'Stopped'), 15_000);
+    void send(t.id, 'Run the tests', 'continue', 'person', undefined, { person });
+    await read('Run the tests');
+    store.flushTasks();
+    console.log(JSON.stringify({ id: t.id, file }));
+    process.exit(0);
+  `));
+  fs.writeFileSync(path.join(log, 'turn-mode'), 'answer');
+  fs.rmSync(file); // Only what the new service sends.
+  const row = JSON.parse(runChild(`
+    import { until } from './server/testuntil.ts';
+    import * as store from './server/store.ts';
+    import { recover, isRunning } from './server/runner.ts';
+    const id = ${JSON.stringify(id)};
+    recover();
+    await until('the resumed turn answered', () => !isRunning(id) && store.getEvents(id).some((e) => e.kind === 'assistant'), 15_000);
+    console.log(JSON.stringify(store.getEvents(id).findLast((e) => e.kind === 'user' && e.by === 'system').text));
+    process.exit(0);
+  `));
+  const resumed = fs.readFileSync(file, 'utf8');
+  assert.match(resumed, /pressed Stop earlier.*- Run the migration\).*service restarted while you were working/s);
+  assert.doesNotMatch(resumed, /- Run the tests/, 'the request the restart cut off was not stopped');
+  assert.equal(row, 'The Dreamshift service restarted while you were working. Check where you stopped and continue.');
+});
